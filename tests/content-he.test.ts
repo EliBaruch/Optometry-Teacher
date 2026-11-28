@@ -169,6 +169,7 @@ describe('Hebrew chart wording', () => {
     expect(v('Grade 1 (closure possible), shallow chamber')).toBe('דרגה 1 (סגירה אפשרית), לשכה רדודה');
     expect(v('Cells 3+, flare 2+, hypopyon')).toBe('תאים 3+, פלייר 2+, היפופיון');
     expect(v('Cup filled in by swelling')).toBe('הקעירה התמלאה מהנפיחות');
+    expect(v('20/20 (6/6) · improves from 20/32')).toBe('20/20 (6/6) · משתפרת מ־20/32');
   });
   it('keeps the standard terms', () => {
     expect(v('optic nerve head ischaemia (exclude giant cell arteritis) or branch artery occlusion')).toContain('דלקת עורקים של תאי ענק');
@@ -208,5 +209,13 @@ describe('Hebrew page shell', () => {
     // the bright Clinic Glass page background (--lm-canvas), not the old dark night colour
     const canvas = readFileSync(resolve(__dirname, '../src/ui-kit/styles/tokens.css'), 'utf8').match(/--lm-canvas:\s*(#[0-9a-f]{3,8})/i)?.[1];
     expect(html).toContain(`<meta name="theme-color" content="${canvas}"`);
+  });
+});
+
+describe('Hebrew chart isolates', () => {
+  it('keeps sentence punctuation outside the number isolate', () => {
+    expect(localizeFinding({ label: 'Colour plates', value: '10/10 (R-G 8/8, B-Y 2/2)' }, 'he').value)
+      .toBe('⁦10/10⁩ (אדום־ירוק ⁦8/8⁩, כחול־צהוב ⁦2/2⁩)');
+    expect(localizeFinding({ label: 'Cup:disc', value: '0.3, ISNT rim intact' }, 'he').value).toBe('⁦0.3⁩, טבעת העצב שומרת על כלל ⁦ISNT⁩');
   });
 });

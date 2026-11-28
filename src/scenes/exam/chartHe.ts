@@ -311,7 +311,7 @@ const RULES: Rule[] = [
   [/\((OD|OS) higher\)/g, '($1 גבוה יותר)'],
   // ---- acuity / pinhole
   [/^NI · /g, 'ללא שיפור · '],
-  [/improves from/g, 'משתפרת מ־'],
+  [/improves from /g, 'משתפרת מ־'],
   [/not needed \(sc ([\d/]+)\)/g, 'לא נדרש (בלי תיקון $1)'],
   // ---- visual fields
   [/Full fields OU — no pathway defect/g, 'שדות מלאים בשתי העיניים: אין פגם במסלול הראייה'],
@@ -359,7 +359,11 @@ export function chartValueHe(value: string): string {
 const LTR_TOKEN = String.raw`(?:[+−]?\d[\d.,/:@×Δ°%]*|[A-Za-z][A-Za-z0-9:/\-]*)`;
 const LTR_RUN = new RegExp(`${LTR_TOKEN}(?:[ ]?(?:\\([\\d/.]+\\)|[+−×@/]|${LTR_TOKEN}))*`, 'g');
 export function isolateLtr(text: string): string {
-  return /[\u0590-\u05FF]/.test(text) ? text.replace(LTR_RUN, '\u2066$&\u2069') : text;
+  // Sentence punctuation after a number ("8/8, כחול־צהוב") belongs to the Hebrew sentence, not inside the isolate,
+  // or the comma would be drawn on the wrong side of the number.
+  return /[\u0590-\u05FF]/.test(text)
+    ? text.replace(LTR_RUN, (run) => { const [, body, tail] = run.match(/^(.*?)([.,:]*)$/s)!; return `\u2066${body}\u2069${tail}`; })
+    : text;
 }
 
 /** Row text in the player's language. English passes through untouched. */
