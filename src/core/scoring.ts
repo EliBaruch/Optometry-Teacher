@@ -59,9 +59,19 @@ export interface ScoreBreakdown {
   guessed?: boolean;
 }
 
-/** Par time grows with difficulty; emergencies use their own clock. */
+/**
+ * Par for the DECISION time (talking to the patient, reading the chart, deciding; time inside a
+ * hand-played instrument is never counted). 2:30 for the easiest case up to 5:30 for the hardest:
+ * a case holds about 250 words of history to read whatever its difficulty, and a hard work-up takes
+ * roughly 2-3x a simple one in a real clinic (a 20-30 min routine sight test against 45-90 min for a
+ * complex or dilated examination). Emergencies use their own clock.
+ */
+export const PAR_BASE_SEC = 105;
+export const PAR_PER_DIFFICULTY_SEC = 45;
 export function parTimeSec(kase: ClinicalCase): number {
-  return kase.emergency?.timeLimitSec ? Math.round(kase.emergency.timeLimitSec * 0.6) : 60 + kase.difficulty * 30;
+  return kase.emergency?.timeLimitSec
+    ? Math.round(kase.emergency.timeLimitSec * 0.6)
+    : PAR_BASE_SEC + kase.difficulty * PAR_PER_DIFFICULTY_SEC;
 }
 
 /**
