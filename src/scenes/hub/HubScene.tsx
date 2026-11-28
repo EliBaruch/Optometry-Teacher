@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { beginRun, modeText, playerNameOf, type ModeModule, type SceneProps } from '@core';
-import { HudSlot, Icon, IconButton, Screen, useReducedMotion, useRegistry, useSignal, useStrings } from '@ui-kit';
+import { advanceRun, beginRun, modeText, playerNameOf, type ModeModule, type SceneProps } from '@core';
+import { Button, HudSlot, Icon, IconButton, Modal, Screen, useReducedMotion, useRegistry, useSignal, useStrings } from '@ui-kit';
 import { S } from './strings';
 import { useNarrow } from './useNarrow';
 import { ModeCard, SoonCard, WingTile } from './Cards';
@@ -32,7 +32,10 @@ export function HubScene({ services }: SceneProps) {
   const entries = useRegistry(services.registries.hub);
   const scenes = useRegistry(services.registries.scenes);
   const hud = useRegistry(services.registries.hud);
+  const run = useSignal(services.run.state);
   const [door, setDoor] = useState<string | null>(null);
+  /** Asked before a different session replaces the one in progress. */
+  const [swap, setSwap] = useState<{ mode: ModeModule; el: HTMLElement } | null>(null);
   const [soonNote, setSoonNote] = useState('');
   const busy = useRef(false);
   const timer = useRef<number>(0);
@@ -69,15 +72,40 @@ export function HubScene({ services }: SceneProps) {
   const hasBanner = hud.some((w) => w.slot === 'hub-banner');
   const hasSidebar = hud.some((w) => w.slot === 'hub-sidebar');
 
-  const start = (mode: ModeModule, el: HTMLElement) => {
+  /**
+   * Pick the open run up where it stands: back to the patient on the chair, to results that were
+   * never reported, or on to the next patient.
+   */
+  const resumeRun = (): boolean => {
+    const open = services.run.state.get();
+    if (!open) return false;
+    const s = services.session.state.get();
+    if (s && !s.submitted && !s.failed) {
+      services.router.go('exam', { caseId: s.caseId, modeId: s.modeId });
+      return true;
+    }
+    if (s && !open.completed.includes(s.caseId) && !open.failed.includes(s.caseId) && services.registries.scenes.has('results')) {
+      services.router.go('results', { caseId: s.caseId, modeId: s.modeId, ...(s.failed === 'timeout' ? { timeout: true } : {}) });
+      return true;
+    }
+    return advanceRun(services);
+  };
+
+  const start = (mode: ModeModule, el: HTMLElement, confirmed = false) => {
     if (busy.current) return;
+    const open = services.run.state.get();
+    // A different session while one is in progress: ask first, so a shift is never ended by a stray tap.
+    if (open && open.modeId !== mode.id && !confirmed) {
+      setSwap({ mode, el });
+      return;
+    }
     busy.current = true;
     const r = el.getBoundingClientRect();
     services.audio.unlock();
     services.audio.play('door');
     services.fx.burst(r.left + r.width / 2, r.top + r.height / 2, { kind: 'sparks', count: 24, color: mode.accent });
     const go = () => {
-      const ok = beginRun(services, mode.id);
+      const ok = open && open.modeId === mode.id ? resumeRun() : beginRun(services, mode.id);
       busy.current = false;
       if (!ok) setDoor(null);
     };
@@ -141,7 +169,12 @@ export function HubScene({ services }: SceneProps) {
         <section class="hub-modes" aria-label={t.chooseSession}>
           <SectionHead n={1} title={t.chooseSession} />
           {none && <p class="hub-empty">{t.preparing}</p>}
-          {playable.map((m, i) => <ModeCard key={m.id} mode={m} index={i} pending={!!door} onStart={start} />)}
+          {playable.map((m, i) => (
+            <ModeCard
+              key={m.id} mode={m} index={i} pending={!!door} onStart={start}
+              progress={run && run.modeId === m.id ? { seen: run.completed.length + run.failed.length, total: typeof m.rules.length === 'number' ? m.rules.length : null } : undefined}
+            />
+          ))}
         </section>
 
         {soon.length > 0 && (
@@ -171,6 +204,29 @@ export function HubScene({ services }: SceneProps) {
         </div>
       </div>
       {door && <DoorTransition accent={door} onCancel={cancel} />}
+      {(() => {
+        const current = run ? modes.find((m) => m.id === run.modeId) : undefined;
+        const currentTitle = current ? modeText(current, locale).title : '';
+        const nextTitle = swap ? modeText(swap.mode, locale).title : '';
+        return (
+          <Modal
+            open={!!swap && !!run}
+            onClose={() => setSwap(null)}
+            size="sm"
+            icon="info"
+            title={t.swapTitle}
+            class="hub-swap"
+            footer={
+              <>
+                <Button variant="primary" onClick={() => { setSwap(null); if (current) start(current, document.body, true); }}>{t.swapKeep}</Button>
+                <Button variant="glass" onClick={() => { const next = swap; setSwap(null); if (next) start(next.mode, next.el, true); }}>{t.swapGo}</Button>
+              </>
+            }
+          >
+            <p>{t.swapBody(currentTitle, run ? run.completed.length + run.failed.length : 0, nextTitle)}</p>
+          </Modal>
+        );
+      })()}
     </Screen>
   );
 }

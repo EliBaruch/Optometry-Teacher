@@ -404,3 +404,7 @@ html[dir='rtl'] .hub-hero__title { line-height: 1.2; }
 
 /* the bar has no centre title on the hub: keep the right-hand controls in the right column */
 .hub .lm-screen__side--right { grid-column: 3; }
+
+/* A session in progress: the card's tagline becomes its status line. */
+.hub-mode__open { color: var(--lm-accent-text); font-weight: 650; }
+

@@ -52,8 +52,10 @@ export function reportPinhole(f: PatientFindings, p: PatientProfile, locale: Loc
     if (verdict === 'improves') {
       return { label: t.lblPh, value: t.phImproves(formatFeet(ph), formatMetric(ph), formatFeet(sc)), eye, flag };
     }
-    // No improvement: refractive blur is ruled out as the main cause — pathology until proven otherwise.
-    const escalate = flag === 'normal' && acuityFlag(sc, p.age) !== 'normal';
-    return { label: t.lblPh, value: t.phNi(formatFeet(ph), formatMetric(ph)), eye, flag: escalate ? 'abnormal' : flag };
+    // No improvement: when the pinhole acuity is still below the age norm, refractive blur is ruled
+    // out as the main cause (pathology until proven otherwise) and acuityFlag already says so. An eye
+    // that reaches the norm through the pinhole (20/32 sc → PH 20/25 in an adult: one line, so "NI"
+    // by the 2-line rule) has no unexplained loss, so its line stays normal.
+    return { label: t.lblPh, value: t.phNi(formatFeet(ph), formatMetric(ph)), eye, flag };
   });
 }

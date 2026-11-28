@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildFindings, createRng, pickStrings, type PatientProfile } from '@core';
 import { ETDRS, SNELLEN, expectedLevel, expectedLineIndex, lineSymbols, defaultOptotype, canUseOptotype } from './charts';
-import { acuityFlag, chartValue, formatFeet, formatMetric, formatLogmar2, lowVisionLevel, snellenFeet } from './notation';
+import { acuityFlag, chartValue, formatFeet, formatMetric, formatLogmar2, lowVisionLevel, normalLimit, snellenFeet } from './notation';
 import { binocularLogmar, defocusShape, effectiveLogmar, eyeBlur, pinholeImproves, pinholeLogmar, viewBlur } from './optics';
 import { readLine } from './reader';
 import { pinholeExpected, reportAcuity, reportPinhole } from './report';
@@ -38,13 +38,26 @@ describe('notation', () => {
     expect(formatLogmar2(0.3)).toBe('0.30');
     expect(chartValue(0.3)).toBe('20/40 (6/12) · logMAR 0.30');
   });
-  it('flags abnormal worse than 20/40 and critical at 20/200 or worse', () => {
-    expect(acuityFlag(0.3, 40)).toBe('normal');
-    expect(acuityFlag(0.4, 40)).toBe('abnormal');
+  it('flags an adult abnormal worse than 20/25 and critical at 20/200 or worse', () => {
+    expect(acuityFlag(0.0, 40)).toBe('normal');
+    expect(acuityFlag(0.1, 40)).toBe('normal'); // 20/25
+    expect(acuityFlag(0.2, 40)).toBe('abnormal'); // 20/32
+    expect(acuityFlag(0.3, 40)).toBe('abnormal'); // 20/40: a driving standard, not normal vision
     expect(acuityFlag(0.9, 40)).toBe('abnormal');
     expect(acuityFlag(1.0, 40)).toBe('critical');
     expect(acuityFlag(1.9, 40)).toBe('critical');
+    expect(acuityFlag(0.2, 80)).toBe('abnormal'); // no laxer norm for the elderly
+  });
+  it('uses the AAPOS age-based limits for young children', () => {
+    expect(normalLimit(3)).toBe(0.4);
     expect(acuityFlag(0.4, 3)).toBe('normal'); // 20/50 passes at age 3
+    expect(acuityFlag(0.5, 3)).toBe('abnormal');
+    expect(acuityFlag(0.3, 4)).toBe('normal'); // 20/40 at age 4
+    expect(acuityFlag(0.4, 4)).toBe('abnormal');
+    expect(acuityFlag(0.2, 5)).toBe('normal'); // 20/32 from age 5
+    expect(acuityFlag(0.3, 6)).toBe('abnormal');
+    expect(acuityFlag(0.2, 7)).toBe('abnormal'); // adult limit from age 7
+    expect(acuityFlag(0.1, 7)).toBe('normal');
   });
 });
 
@@ -178,6 +191,16 @@ describe('report', () => {
     expect(r[0]).toEqual({ label: 'PH', value: '20/25 (6/7.5) · improves from 20/100', eye: 'OD', flag: 'normal' });
     expect(r[1]!.value).toMatch(/^not needed/);
     expect(reportPinhole(amd, patient(80))[0]).toEqual({ label: 'PH', value: 'NI · 20/125 (6/38)', eye: 'OD', flag: 'abnormal' });
+  });
+  it('flags an adult 20/32 or 20/40 sc as abnormal, and the pinhole line by the pinhole acuity', () => {
+    const myope = buildFindings(30, { va: { OD: { uncorrected: 0.3, pinhole: 0.0 }, OS: { uncorrected: 0.2, pinhole: 0.2 } } });
+    expect(reportAcuity(myope, patient(30)).map((x) => x.flag)).toEqual(['abnormal', 'abnormal']);
+    const ph = reportPinhole(myope, patient(30));
+    expect(ph[0]).toMatchObject({ value: '20/20 (6/6) · improves from 20/40', flag: 'normal' });
+    expect(ph[1]).toMatchObject({ value: 'NI · 20/32 (6/9.5)', flag: 'abnormal' }); // unexplained loss
+    // Reaching the norm through the pinhole is not an unexplained loss, even when the gain is under 2 lines.
+    const fellow = buildFindings(72, { va: { OD: { uncorrected: 0.2, pinhole: 0.1 } } });
+    expect(reportPinhole(fellow, patient(72))[0]).toMatchObject({ value: 'NI · 20/25 (6/7.5)', flag: 'normal' });
   });
 });
 

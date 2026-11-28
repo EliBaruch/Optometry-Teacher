@@ -79,15 +79,27 @@ export function chartValue(logmar: number, locale: Locale = 'en'): string {
   return `20/${feet} (${metricFor(feet)}) · logMAR ${formatLogmar2(logmar)}`;
 }
 
-/** Upper limit of normal monocular distance VA by age (logMAR). */
+/**
+ * Upper limit of normal monocular distance VA by age (logMAR): worse than this is flagged.
+ *   Under 4: 20/50 · age 4: 20/40 · ages 5–6: 20/32 — the AAPOS / AAP age-based optotype referral
+ *   criteria (AAPOS Vision Screening Recommendations 2021; AAP Pediatrics 2016;137:e20153596:
+ *   36–47 mo 20/50, 48–59 mo 20/40, 60 mo and older 20/32).
+ *   Age 7 and older (adult-level acuity is reached by about 6–7): 20/25. Normal adult monocular
+ *   distance VA is 20/20 or better; 20/25 is the conventional upper limit of normal, matching the
+ *   pinhole "not needed" line here and the phoropter's reduced-BCVA line. 20/40 is a driving
+ *   standard, not the limit of normal: an adult reading 20/32 or 20/40 uncorrected has reduced
+ *   vision that needs explaining (refraction first, then pinhole).
+ */
 export function normalLimit(age: number): number {
-  if (age < 4) return 0.4; // 3-year-olds: 20/50 passes
-  return 0.3; // 20/40
+  if (age < 4) return 0.4; // 20/50
+  if (age < 5) return 0.3; // 20/40
+  if (age < 7) return 0.2; // 20/32
+  return 0.1; // 20/25
 }
 
 const EPS = 1e-6;
 
-/** abnormal when worse than the age norm (20/40 from age 4), critical at 20/200 or worse. */
+/** abnormal when worse than the age norm (20/25 from age 7), critical at 20/200 or worse. */
 export function acuityFlag(logmar: number, age: number): RevealedFinding['flag'] {
   if (logmar >= 1.0 - EPS) return 'critical';
   if (logmar > normalLimit(age) + EPS) return 'abnormal';

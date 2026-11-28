@@ -7,7 +7,7 @@
 import { drawEye, drawSlitSection, eyeGeometry, eyeState, type EyeState } from '@render';
 import { gateState, type PresentSigns } from './gate';
 import { beamWidth, clarity, conePos, RESOLVABLE, technique, windowMm, ZOOM, type LampSetting } from './model';
-import { clampPan, mmToScreen, type Pan } from './geo';
+import { clampPan, cropBlits, mmToScreen, skinAreaOf, type Pan } from './geo';
 
 const WS = 1200;
 const TAU = Math.PI * 2;
@@ -49,6 +49,17 @@ export function createPainter(canvas: HTMLCanvasElement): LampPainter {
   const pxmm = geo.pxmm;
   const ix = geo.ix;
   const iy = geo.iy;
+  // The dark optical-section world fills the whole bitmap; the white-light eye leaves bands unpainted.
+  const skinArea = skinAreaOf(geo.cy, pxmm, WS);
+  const fullArea = { x: 0, y: 0, w: WS, h: WS };
+  // A 1/16-scale copy of the world: the skin continued past its edge is stretched from this, so the
+  // film grain of a single row does not smear into streaks.
+  const EDGE_K = 16;
+  const EDGE = { inset: EDGE_K, size: EDGE_K };
+  const small = document.createElement('canvas');
+  small.width = WS / EDGE_K;
+  small.height = WS / EDGE_K;
+  const sctx = small.getContext('2d')!;
 
   const keyOf = (p: FrameParams, st: EyeState): string => {
     const s = p.setting;
@@ -91,6 +102,9 @@ export function createPainter(canvas: HTMLCanvasElement): LampPainter {
     if (key !== worldKey) {
       worldKey = key;
       renderWorld(p, st);
+      sctx.clearRect(0, 0, small.width, small.height);
+      sctx.imageSmoothingQuality = 'high';
+      sctx.drawImage(world, 0, 0, WS, WS, 0, 0, small.width, small.height);
     }
     composite(p, st);
   };
@@ -116,7 +130,12 @@ export function createPainter(canvas: HTMLCanvasElement): LampPainter {
     const cy = tech === 'section' || tech === 'conical' ? iy : iy + pan.y * pxmm;
     if (s.filter === 'redfree' && 'filter' in c) c.filter = 'contrast(1.3) saturate(0.35) brightness(1.05)';
     c.imageSmoothingQuality = 'high';
-    c.drawImage(world, cx - side / 2, cy - side / 2, side, side, 0, 0, d, d);
+    const area = tech === 'section' || tech === 'conical' ? fullArea : skinArea;
+    const crop = cropBlits(cx - side / 2, cy - side / 2, side, area, d, EDGE);
+    crop.blits.forEach((b, i) => {
+      if (i < crop.outer) c.drawImage(small, b.sx / EDGE_K, b.sy / EDGE_K, b.sw / EDGE_K, b.sh / EDGE_K, b.dx, b.dy, b.dw, b.dh);
+      else c.drawImage(world, b.sx, b.sy, b.sw, b.sh, b.dx, b.dy, b.dw, b.dh);
+    });
     if ('filter' in c) c.filter = 'none';
 
     const sc = (d / 34) * z; // px per mm on screen
@@ -208,6 +227,8 @@ export function createPainter(canvas: HTMLCanvasElement): LampPainter {
     dispose() {
       world.width = 1;
       world.height = 1;
+      small.width = 1;
+      small.height = 1;
     },
   };
 }
