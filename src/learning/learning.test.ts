@@ -406,6 +406,27 @@ describe('attachLearning', () => {
     expect(l.card('acute-angle-closure')?.reps).toBe(0);
   });
 
+  it('a blind right answer never resets progress already earned on that diagnosis', () => {
+    const { c, services, reviewed } = wired();
+    const l = services.learning;
+    if (!isLumenLearning(l)) throw new Error('expected lumen learning');
+    // Earn the card properly first.
+    services.session.start(kase, 'shift');
+    services.session.ask('h1');
+    services.session.recordTest({ testId: 'tonometry', accuracy: 1, timeMs: 1, findings: [] });
+    services.session.submit('acute-angle-closure', 'emergency');
+    const earned = { ...l.card('acute-angle-closure')! };
+    expect(earned.reps).toBe(1);
+    // Later the same diagnosis is called correctly with no work-up: no evidence either way.
+    c.advance(DAY);
+    services.session.clear();
+    services.session.start(kase, 'rush');
+    services.session.submit('acute-angle-closure', 'emergency');
+    const { reps, lapses, ease, intervalDays, due, lastReviewed, lastQuality } = earned;
+    expect(l.card('acute-angle-closure')).toMatchObject({ reps, lapses, ease, intervalDays, due, lastReviewed, lastQuality }); // not advanced, not lapsed
+    expect(reviewed).toHaveLength(1); // only the earned review was reported
+  });
+
   it('treats a timeout as a lapse but ignores abandoned cases', () => {
     const { services, reviewed } = wired();
     services.bus.emit('case:failed', { caseId: kase.id, modeId: 'code-red', reason: 'abandoned' });

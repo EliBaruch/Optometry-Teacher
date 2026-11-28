@@ -36,6 +36,10 @@ export function attachLearning(services: GameServices): () => void {
       const learning = services.learning;
       const id = score.correctDiagnosisId;
       const quality = learningQuality(score);
+      // A right answer with none of the essential work-up proves nothing either way. It still
+      // introduces a new card (so the diagnosis comes back for review), but it must never reset
+      // progress the player has already earned on that diagnosis.
+      if (score.guessed && learning.seen(id)) return;
       learning.record(id, quality);
       const chosen = score.chosenDiagnosisId;
       if (!score.diagnosisCorrect && chosen && chosen !== id && hasCase(chosen)) {

@@ -93,8 +93,8 @@ describe('rewards follow learning, not luck or time', () => {
   });
 
   it('measures work-up mastery from tests, history and technique only', () => {
-    expect(blind.total / blind.max).toBeGreaterThan(0.65); // core grade still looks decent…
-    expect(workupMastery(blind)).toBe(0); // …but nothing was proven
+    expect(blind.total / blind.max).toBeLessThan(0.65); // a blind guess no longer earns a decent core grade…
+    expect(workupMastery(blind)).toBe(0); // …and nothing was proven
     expect(workupMastery(full)).toBeGreaterThan(0.9);
   });
 
