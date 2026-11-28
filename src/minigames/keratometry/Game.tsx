@@ -7,7 +7,7 @@ import { LocaleContext } from './locale';
 import { Drum } from './Drum';
 import { Eyepiece } from './Eyepiece';
 import {
-  clamp, DRUM, eighth, FOCUS, fusedH, fusedV, layout, MIRE_GRADES, normalizeK, radiusMm, readingOf, wrapAxis,
+  clamp, DRUM, eighth, FOCUS, fusedH, fusedV, layout, MIRE_GRADES, normalizeK, orientation, radiusMm, readingOf, wrapAxis,
   type Instrument, type MireGrade,
 } from './optics';
 import type { ViewScene } from './painter';
@@ -34,13 +34,6 @@ interface EyeSession {
 
 type Phase = 'measure' | 'challenge' | 'debrief';
 
-/** Rule category from the steep-meridian axis (with-the-rule: steep near 90). */
-function ruleOf(steepAxis: number): 'with-the-rule' | 'against-the-rule' | 'oblique' {
-  const a = ((steepAxis % 180) + 180) % 180;
-  const fromVert = Math.abs(a - 90);
-  return fromVert <= 20 ? 'with-the-rule' : fromVert >= 70 ? 'against-the-rule' : 'oblique';
-}
-
 export function Game({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDone }) {
   const f = ctx.findings;
   const t = pickStrings(S, ctx.locale);
@@ -54,18 +47,20 @@ export function Game({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDone }
       seed: { OD: r.int(1, 9999), OS: r.int(1, 9999) } as Record<Eye, number>,
       irisSeed: r.int(1, 99999),
       startK: d < 0.4 ? 43 : eighth(r.float(40, 46)),
+      // the instrument starts at a random rotation 25-65° off the principal meridians, so they have to be found
+      startTheta: { OD: wrapAxis(truth.OD.axisK1 + r.int(25, 65)) % 180, OS: wrapAxis(truth.OS.axisK1 + r.int(25, 65)) % 180 } as Record<Eye, number>,
     };
   }, []);
   const challenge = useMemo<Challenge | null>(() => (ctx.mode === 'practice' ? makeChallenge(f, ctx.rng.fork('challenge'), ctx.locale) : null), []);
 
-  const fresh = (): EyeSession => ({
-    ins: { focus: 0, theta: 0, pH: hidden.startK, pV: hidden.startK },
+  const fresh = (e: Eye): EyeSession => ({
+    ins: { focus: 0, theta: hidden.startTheta[e], pH: hidden.startK, pV: hidden.startK },
     mires: null,
     touched: { focus: false, rot: false, h: false, v: false },
     locked: null,
   });
   const [eye, setEye] = useState<Eye>('OD');
-  const [eyes, setEyes] = useState<Record<Eye, EyeSession>>(() => ({ OD: fresh(), OS: fresh() }));
+  const [eyes, setEyes] = useState<Record<Eye, EyeSession>>(() => ({ OD: fresh('OD'), OS: fresh('OS') }));
   const [tutorial, setTutorial] = useState(() => !tutorialSeen());
   const [phase, setPhase] = useState<Phase>('measure');
   const [result, setResult] = useState<Assessment | null>(null);
@@ -168,7 +163,7 @@ export function Game({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDone }
       return;
     }
     if (!s.mires) return;
-    const reading: EyeReading = { ins: { ...s.ins, theta: wrapAxis(s.ins.theta) % 180 }, focusErr: s.ins.focus - hidden.focus[eye], mires: s.mires };
+    const reading: EyeReading = { ins: { ...s.ins, theta: wrapAxis(s.ins.theta) % 180 }, focusErr: s.ins.focus - hidden.focus[eye], mires: s.mires, touched: { ...s.touched } };
     update((x) => ({ ...x, locked: reading }));
     ctx.audio.play('select', { pitch: 1.2 });
     const r = lockRef.current?.getBoundingClientRect();
@@ -351,7 +346,7 @@ export function Game({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDone }
             <p>
               {cylNow < 0.25
                 ? t.sphericalNote
-                : fix(ctx.locale, t.cylNote(cylNow.toFixed(2), t.rule[ruleOf(rd.axisK1 + 90)], String(wrapAxis(rd.axisK1 + 90)).padStart(3, '0')))}
+                : fix(ctx.locale, t.cylNote(cylNow.toFixed(2), t.rule[orientation(rd.axisK1)], String(wrapAxis(rd.axisK1 + 90)).padStart(3, '0')))}
             </p>
             <p class="kr-note__sub">{fix(ctx.locale, t.cylSub)}</p>
           </div>

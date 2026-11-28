@@ -24,6 +24,8 @@ export interface EyeAssess {
   axisErr: number | null;
   wdOk: boolean;
   forgotWd: boolean;
+  /** a meridian was locked while the reflex still moved (not at neutral) */
+  offNeutral: boolean;
   reflexSaid: RetinoscopyReflex | null;
   reflexTrue: RetinoscopyReflex;
   reflexOk: boolean;
@@ -43,7 +45,7 @@ const SLACK: Partial<Record<RetinoscopyReflex, number>> = { scissors: 0.25, irre
 export function assessEye(eye: Eye, findings: PatientFindings, wdTrue: number, entry: EyeEntry | null): EyeAssess {
   const truth = trueRx(findings, eye);
   const reflexTrue = findings.retinoscopyReflex?.[eye] ?? 'normal';
-  const base = { eye, truth, reflexTrue, wdOk: true, forgotWd: false, axisErr: null, reflexSaid: entry?.reflex ?? null, perfect: false };
+  const base = { eye, truth, reflexTrue, wdOk: true, forgotWd: false, offNeutral: false, axisErr: null, reflexSaid: entry?.reflex ?? null, perfect: false };
   if (!entry || (!entry.net && !entry.noReflex)) {
     return { ...base, state: 'skipped', net: null, err: NaN, acc: 0, reflexOk: false };
   }
@@ -60,15 +62,18 @@ export function assessEye(eye: Eye, findings: PatientFindings, wdTrue: number, e
   const reflexOk = entry.reflex === reflexTrue;
   const wdOk = Math.abs(entry.wdUsed - wdTrue) < 0.01;
   const forgotWd = entry.wdUsed < 0.01 && wdTrue > 0;
+  const offNeutral = entry.m1?.neutral === false || entry.m2?.neutral === false;
   const hasCyl = Math.abs(truth.cylinder) >= 0.5 && entry.m1;
   let axisErr: number | null = null;
   if (hasCyl && entry.m1) {
     const p = principalMeridians(truth);
     axisErr = Math.min(axisError(entry.m1.phi, p.phiA), axisError(entry.m1.phi, p.phiB));
   }
-  const acc = accuracyFromError(eff) * (reflexOk ? 1 : 0.88);
-  const perfect = eff <= 0.25 && reflexOk && wdOk;
-  return { ...base, state: 'measured', net: entry.net, err, acc, axisErr, wdOk, forgotWd, reflexOk, perfect };
+  // procedure counts as well as the number: a lock off neutral or the wrong working-distance lens can
+  // land near the right Rx by luck (an untouched lens on a plano eye with no WD lens subtracted)
+  const acc = accuracyFromError(eff) * (reflexOk ? 1 : 0.88) * (wdOk ? 1 : 0.6) * (offNeutral ? 0.6 : 1);
+  const perfect = eff <= 0.25 && reflexOk && wdOk && !offNeutral;
+  return { ...base, state: 'measured', net: entry.net, err, acc, axisErr, wdOk, forgotWd, offNeutral, reflexOk, perfect };
 }
 
 export function assess(

@@ -39,7 +39,8 @@ interface EyeSession {
   step: Step;
   m1: MeridianLock | null;
   m2: MeridianLock | null;
-  wd: number;
+  /** working-distance lens chosen by the player; null until a choice is made */
+  wd: number | null;
   reflex: RetinoscopyReflex | null;
   net: Rx | null;
   noReflex: boolean;
@@ -67,7 +68,7 @@ export function Game({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDone }
   const challenge = useMemo<Challenge | null>(() => (ctx.mode === 'practice' ? makeChallenge(f, wdCm, ctx.rng.fork('challenge'), loc) : null), []);
 
   const fresh = (eye: Eye): EyeSession => ({
-    phi: eye === 'OD' ? seeds.startOD : seeds.startOS, lens: 0, step: 'm1', m1: null, m2: null, wd: 0, reflex: null, net: null, noReflex: false,
+    phi: eye === 'OD' ? seeds.startOD : seeds.startOS, lens: 0, step: 'm1', m1: null, m2: null, wd: null, reflex: null, net: null, noReflex: false,
     touched: { sweep: false, lens: false, rot: false },
   });
   const [eye, setEye] = useState<Eye>('OD');
@@ -230,7 +231,7 @@ export function Game({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDone }
     const tol = TOL[L.quality];
     const neutral = tol > 0 && g.q <= tol;
     if (guide && d >= 0.5) assisted.current = true;
-    const lock: MeridianLock = { phi: s.phi, gross: s.lens };
+    const lock: MeridianLock = { phi: s.phi, gross: s.lens, neutral };
     setNote(neutral
       ? { text: t.noteNeutral(fmtGross(s.lens)), tone: 'ok' }
       : { text: g.motion === 'with' ? t.noteWith : g.motion === 'against' ? t.noteAgainst : t.noteBroken, tone: 'warn' });
@@ -249,8 +250,9 @@ export function Game({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDone }
     }
     if (s.reflex === 'absent') {
       update((x) => ({ ...x, noReflex: true, net: null, step: 'done' }));
-    } else if (s.m1 && s.m2 && s.reflex) {
-      update((x) => ({ ...x, net: netFromLocks(s.m1!, s.m2!, s.wd), step: 'done' }));
+    } else if (s.m1 && s.m2 && s.reflex && s.wd !== null) {
+      const wd = s.wd;
+      update((x) => ({ ...x, net: netFromLocks(s.m1!, s.m2!, wd), step: 'done' }));
     } else return;
     ctx.audio.play('success', { pitch: 1.1 });
     burstAt(lockRef.current, true);
@@ -274,7 +276,7 @@ export function Game({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDone }
   const entryOf = (e: Eye): EyeEntry | null => {
     const s = eyes[e];
     if (s.step !== 'done') return null;
-    return { net: s.net, noReflex: s.noReflex, reflex: s.reflex, wdUsed: s.wd, m1: s.m1, m2: s.m2 };
+    return { net: s.net, noReflex: s.noReflex, reflex: s.reflex, wdUsed: s.wd ?? 0, m1: s.m1, m2: s.m2 };
   };
   const anyDone = EYES.some((e) => eyes[e].step === 'done');
   const record = () => {
@@ -362,7 +364,7 @@ export function Game({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDone }
       : cur.reflex === 'absent'
         ? t.hintAbsent
         : cur.step === 'wd'
-          ? t.hintWd(fmtGross(m1!.gross), fmtGross(m2!.gross), wdNote)
+          ? (m1!.neutral === false || m2!.neutral === false ? t.hintWdOff : t.hintWd)(fmtGross(m1!.gross), fmtGross(m2!.gross), wdNote)
           : cur.step === 'm2'
             ? t.hintM2
             : ui.neutral && d < 0.6
@@ -379,10 +381,10 @@ export function Game({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDone }
     : cur.reflex === 'absent' ? t.confirmNoReflex
       : cur.step === 'm1' ? t.lockM(1, fmtAxis(Math.round(cur.phi) || 180))
         : cur.step === 'm2' ? t.lockM(2, fmtAxis(Math.round(cur.phi) || 180))
-          : !cur.reflex ? t.describeReflex : t.confirmNet;
-  const primaryDisabled = busy || (cur.step === 'wd' && !cur.reflex && true);
+          : !cur.reflex ? t.describeReflex : cur.wd === null ? t.chooseWd : t.confirmNet;
+  const primaryDisabled = busy || (cur.step === 'wd' && (!cur.reflex || cur.wd === null));
 
-  const net = m1 && m2 ? netFromLocks(m1, m2, cur.wd) : null;
+  const net = m1 && m2 && cur.wd !== null ? netFromLocks(m1, m2, cur.wd) : null;
   const look = useMemo<EyeLook>(() => {
     const dark = f.pupils?.sizeDarkMm?.[eye] ?? 6;
     return { skin: ctx.patient.avatar.skin, iris: ctx.patient.avatar.irisColor, seed: eye === 'OD' ? seeds.OD : seeds.OS, pupilFrac: clamp(dark / 11.8, 0.5, 0.6) };
@@ -530,15 +532,15 @@ export function Game({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDone }
 }
 
 /** Power cross: the two locked meridians drawn at their real angles with gross (or net) values. */
-function PowerCross({ cur, wd }: { cur: EyeSession; wd: number }) {
+function PowerCross({ cur, wd }: { cur: EyeSession; wd: number | null }) {
   const tx = useT();
   const arm = (lock: MeridianLock | null, idx: number): JSX.Element | null => {
     if (!lock) return null;
     const t = (lock.phi * Math.PI) / 180;
     const x = Math.cos(t);
     const y = -Math.sin(t);
-    const showNet = cur.step === 'wd' || cur.step === 'done';
-    const v = lock.gross - (showNet ? wd : 0);
+    const showNet = (cur.step === 'wd' || cur.step === 'done') && wd !== null;
+    const v = lock.gross - (showNet ? wd! : 0);
     return (
       <g key={idx} class="rt-cross__arm">
         <line x1={60 - x * 40} y1={60 - y * 40} x2={60 + x * 40} y2={60 + y * 40} />

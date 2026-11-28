@@ -117,6 +117,10 @@ describe('readings & formatting', () => {
     expect(orientation(10)).toBe('with-the-rule');
     expect(orientation(90)).toBe('against-the-rule');
     expect(orientation(45)).toBe('oblique');
+    // one rule for the live panel, the quiz and the chart: flat 0-30 / 150-180 WTR, 60-120 ATR
+    for (const a of [25, 30, 150, 155]) expect(orientation(a)).toBe('with-the-rule');
+    for (const a of [60, 120]) expect(orientation(a)).toBe('against-the-rule');
+    for (const a of [31, 59, 121, 149]) expect(orientation(a)).toBe('oblique');
   });
   it('formats K and minus-cylinder corneal astigmatism', () => {
     expect(fmtReading({ k1: 43, k2: 45, axisK1: 180 })).toBe('43.00 @ 180 / 45.00 @ 090');

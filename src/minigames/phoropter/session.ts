@@ -27,8 +27,9 @@ export interface SessionState {
 
 const copy = (l: Lens): Lens => ({ ...l });
 
-export function initSession(start: Record<Eye, Lens>): SessionState {
-  return {
+/** With `models`, an eye whose starting lenses already fog it (≥ +0.50 D over) counts as fogged from the start. */
+export function initSession(start: Record<Eye, Lens>, models?: Record<Eye, EyeModel>): SessionState {
+  const s: SessionState = {
     lenses: { OD: copy(start.OD), OS: copy(start.OS) },
     base: { OD: copy(start.OD), OS: copy(start.OS) },
     start: { OD: copy(start.OD), OS: copy(start.OS) },
@@ -40,6 +41,7 @@ export function initSession(start: Record<Eye, Lens>): SessionState {
     seOwed: { OD: 0, OS: 0 },
     balanceChecked: false,
   };
+  return models ? withFog(s, [...EYES], models) : s;
 }
 
 export const eyesOf = (b: Battery): Eye[] => (b === 'OU' ? [...EYES] : [b]);
@@ -48,7 +50,7 @@ function withFog(s: SessionState, eyes: Eye[], models: Record<Eye, EyeModel>): S
   const proto = { ...s.proto };
   for (const e of eyes) {
     if (proto[e].fogged) continue;
-    if (effectiveResidual(models[e], s.lenses[e]).raw.M <= -0.5) proto[e] = { ...proto[e], fogged: true };
+    if (effectiveResidual(models[e], s.lenses[e]).raw.M <= -0.5 + 1e-9) proto[e] = { ...proto[e], fogged: true };
   }
   return { ...s, proto };
 }

@@ -71,6 +71,7 @@ function EyeRow(p: { a: EyeAssess }) {
             <p><span class="rt-db__k">{t.truth}</span><b class="rt-num"><bdi>{a.reflexTrue === 'absent' ? t.noReflexToMeasure : fmtRx(a.truth)}</bdi></b>{Number.isFinite(a.err) && <em class="rt-num">{t.errorD(a.err.toFixed(2))}</em>}</p>
             <p class="rt-db__chips">
               <span class={a.wdOk ? 'is-ok' : 'is-off'}>{a.wdOk ? t.wdOk : a.forgotWd ? t.wdForgot : t.wdWrong}</span>
+              {a.offNeutral && <span class="is-off">{t.offNeutral}</span>}
               {a.axisErr !== null && <span class={a.axisErr <= 10 ? 'is-ok' : 'is-off'}>{a.axisErr <= 1 ? t.meridianOn : t.meridianOff(Math.round(a.axisErr))}</span>}
               <span class={a.reflexOk ? 'is-ok' : 'is-off'}>{t.reflexSaid(a.reflexSaid ? reflexShort(a.reflexSaid, loc) : '—', a.reflexOk, reflexShort(a.reflexTrue, loc))}</span>
             </p>

@@ -20,6 +20,26 @@ describe('retinoscopy scoring', () => {
     expect(a.perfect).toBe(false);
     expect(a.acc).toBeLessThan(0.6);
   });
+  it('a plano eye locked untouched with no WD lens is not a measurement (off neutral, wrong WD)', () => {
+    const plano = buildFindings(30, { refraction: { OD: { sphere: 0, cylinder: 0, axis: 180 } } });
+    // the lens never touched: gross 0 in both meridians, both with motion (not neutral), "None" for WD
+    const lazy = entry({ net: { sphere: 0, cylinder: 0, axis: 180 }, wdUsed: 0, m1: { phi: 180, gross: 0, neutral: false }, m2: { phi: 90, gross: 0, neutral: false } });
+    const a = assessEye('OD', plano, 1.5, lazy);
+    expect(a.err).toBe(0); // the numbers cancel...
+    expect(a.offNeutral).toBe(true);
+    expect(a.wdOk).toBe(false);
+    expect(a.perfect).toBe(false);
+    expect(a.acc).toBeLessThan(0.4); // ...but the procedure does not
+    // the proper exam: neutral at +1.50 gross in both meridians, +1.50 WD lens subtracted
+    const proper = entry({ net: { sphere: 0, cylinder: 0, axis: 180 }, wdUsed: 1.5, m1: { phi: 180, gross: 1.5, neutral: true }, m2: { phi: 90, gross: 1.5, neutral: true } });
+    expect(assessEye('OD', plano, 1.5, proper)).toMatchObject({ acc: 1, perfect: true, offNeutral: false });
+  });
+  it('a lock off neutral costs accuracy even with the right WD lens', () => {
+    const a = assessEye('OD', f, 1.5, entry({ m1: { phi: 90, gross: -0.5, neutral: false } }));
+    expect(a.offNeutral).toBe(true);
+    expect(a.acc).toBeCloseTo(0.6, 5);
+    expect(a.perfect).toBe(false);
+  });
   it('a wrong reflex description costs a little', () => {
     const a = assessEye('OD', f, 1.5, entry({ reflex: 'dull' }));
     expect(a.reflexOk).toBe(false);

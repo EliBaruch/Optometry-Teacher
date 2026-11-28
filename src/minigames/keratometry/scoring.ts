@@ -11,6 +11,8 @@ export interface EyeReading {
   ins: Instrument;
   focusErr: number;
   mires: MireGrade;
+  /** Which controls the player moved before locking (absent = not tracked, e.g. older callers). */
+  touched?: { focus: boolean; rot: boolean; h: boolean; v: boolean };
 }
 
 export interface EyeAssessment {
@@ -55,13 +57,18 @@ export function assessEye(eye: Eye, truthRaw: Keratometry, r: EyeReading): EyeAs
   const axisErr = axisTol === null ? null : axisDiff(reading.axisK1, truth.axisK1);
   const focusOk = Math.abs(r.focusErr) <= FOCUS.tolerance + 1e-9;
   const miresOk = r.mires === truth.mires;
-  const kScore = clamp01(1 - Math.max(0, kErr - kTol) / 1);
-  const axisScore = axisErr === null || axisTol === null ? 1 : clamp01(1 - Math.max(0, axisErr - axisTol) / 25);
+  // an untouched instrument is not a measurement: no K credit unless a drum was turned, and no axis
+  // credit for a reading without cylinder on a toric cornea or with the instrument never rotated
+  const drumsTouched = !r.touched || r.touched.h || r.touched.v;
+  const readingCyl = reading.k2 - reading.k1;
+  const axisMeasured = readingCyl >= 0.125 && (!r.touched || r.touched.rot);
+  const kScore = drumsTouched ? clamp01(1 - Math.max(0, kErr - kTol) / 1) : 0;
+  const axisScore = axisErr === null || axisTol === null ? 1 : axisMeasured ? clamp01(1 - Math.max(0, axisErr - axisTol) / 25) : 0;
   const focusScore = focusOk ? 1 : clamp01(1 - (Math.abs(r.focusErr) - FOCUS.tolerance) / 0.6);
   const gap = Math.abs(MIRE_GRADES.indexOf(r.mires) - MIRE_GRADES.indexOf(truth.mires));
   const miresScore = gap === 0 ? 1 : gap === 1 ? 0.4 : 0;
   const score = 0.45 * kScore + 0.25 * axisScore + 0.1 * focusScore + 0.2 * miresScore;
-  const perfect = kErr <= kTol + 1e-9 && (axisErr === null || axisErr <= (axisTol ?? 0)) && focusOk && miresOk;
+  const perfect = drumsTouched && kErr <= kTol + 1e-9 && (axisErr === null || (axisMeasured && axisErr <= (axisTol ?? 0))) && focusOk && miresOk;
   return { eye, reading, truth, kErr, axisErr, axisTol, focusOk, miresOk, score, perfect };
 }
 

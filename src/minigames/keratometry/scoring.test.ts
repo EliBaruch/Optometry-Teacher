@@ -44,6 +44,26 @@ describe('assessEye', () => {
     expect(missed.miresOk).toBe(false);
     expect(missed.score).toBeCloseTo(0.8);
   });
+  it('an untouched instrument earns no K or axis credit on a normal toric cornea', () => {
+    const normal: Keratometry = { k1: 43.25, k2: 43.75, axisK1: 180, mires: 'regular' };
+    const none = { focus: false, rot: false, h: false, v: false };
+    for (const theta of [0, 37, 91]) {
+      const a = assessEye('OD', normal, { ...reading(theta, 43, 43, 'regular', 1), touched: none });
+      expect(a.score).toBeLessThanOrEqual(0.25);
+      expect(a.perfect).toBe(false);
+    }
+    // drums turned to the right powers, but the reading has no cylinder: no axis credit
+    const flat = assessEye('OD', normal, { ...reading(0, 43.5, 43.5), touched: { focus: true, rot: true, h: true, v: true } });
+    expect(flat.score).toBeLessThanOrEqual(0.75);
+    // the right reading, but the instrument was never rotated (it happened to start on the meridian): no axis credit
+    const lucky = assessEye('OD', normal, { ...reading(0, 43.25, 43.75), touched: { focus: true, rot: false, h: true, v: true } });
+    expect(lucky.score).toBeCloseTo(0.75);
+    expect(lucky.perfect).toBe(false);
+    // the full measurement is still perfect
+    expect(assessEye('OD', normal, { ...reading(0, 43.25, 43.75), touched: { focus: true, rot: true, h: true, v: true } }).perfect).toBe(true);
+    // a spherical cornea has no axis to find, so rotation is not required
+    expect(assessEye('OD', { k1: 43, k2: 43, axisK1: 180, mires: 'regular' }, { ...reading(12, 43, 43), touched: { focus: true, rot: false, h: true, v: true } }).perfect).toBe(true);
+  });
   it('allows a wider K tolerance on a distorted cornea', () => {
     expect(assessEye('OD', kc, reading(60, 48.5, 52.5, 'distorted')).perfect).toBe(true);
   });

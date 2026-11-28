@@ -83,6 +83,30 @@ describe('retinoscopy mount / cleanup', () => {
     cleanup();
   });
 
+  it('the working-distance lens starts unselected and must be chosen before the net Rx is confirmed', async () => {
+    const host = document.createElement('div');
+    document.body.append(host);
+    const cleanup = retinoscopy.mount(host, ctxFor('practice', true), () => {});
+    await flush(80);
+    const btn = (text: RegExp) => [...host.querySelectorAll('button')].find((x) => text.test(x.textContent ?? ''));
+    click(host, /^Lock meridian 1/);
+    await flush(700);
+    click(host, /^Lock meridian 2/);
+    await flush(700);
+    click(host, /^Normal$/);
+    await flush(30);
+    expect(host.querySelector('.rt-wd .rt-chip.is-on')).toBeNull();
+    const gate = btn(/Choose the working-distance lens/);
+    expect(gate).toBeTruthy();
+    expect(gate!.disabled).toBe(true);
+    click(host, /^\+1\.50$/);
+    await flush(30);
+    const go = btn(/Confirm net Rx/);
+    expect(go).toBeTruthy();
+    expect(go!.disabled).toBe(false);
+    cleanup();
+  });
+
   it('respects reduced motion (no auto-sweep) and unmounts cleanly', async () => {
     const host = document.createElement('div');
     document.body.append(host);

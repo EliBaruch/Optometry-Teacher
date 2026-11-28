@@ -151,6 +151,8 @@ export interface MeridianLock {
   phi: number;
   /** gross sphere lens that neutralised it */
   gross: number;
+  /** whether the reflex was within neutral tolerance when the meridian was locked (absent = not recorded) */
+  neutral?: boolean;
 }
 
 /** Power-cross to minus-cyl. `m2` is 90 deg from `m1`. */

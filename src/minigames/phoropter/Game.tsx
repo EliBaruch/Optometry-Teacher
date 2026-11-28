@@ -58,7 +58,7 @@ export function Game({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDone }
   /** Spectacles come off behind the refractor. */
   const avatarSpec = useMemo(() => ({ ...ctx.patient.avatar, glasses: 'none' as const }), []);
 
-  const [s, setS] = useState<SessionState>(() => initSession(start));
+  const [s, setS] = useState<SessionState>(() => initSession(start, models));
   const live = useRef(s);
   live.current = s;
   const [present, setPresent] = useState<Present | null>(null);

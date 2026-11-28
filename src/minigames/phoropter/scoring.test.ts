@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { assess, efficiency, emptyProtocol, eyeScore, protocolScore, rxError } from './scoring';
+import { makeEyeModel } from './optics';
+import { initSession, stages, stepSphere } from './session';
 
 const L = (sphere: number, cyl = 0, axis = 180) => ({ sphere, cyl, axis });
 
@@ -63,5 +65,23 @@ describe('assess', () => {
     const a = assess(truth, truth, { OD: idle, OS: idle }, ctx, false);
     expect(a.accuracy).toBeLessThan(0.5);
     expect(a.perfect).toBe(false);
+  });
+});
+
+describe('fogging from the starting lenses', () => {
+  const models = {
+    OD: makeEyeModel({ sphere: -2, cylinder: -0.5, axis: 180 }, 0, 4),
+    OS: makeEyeModel({ sphere: 1, cylinder: 0, axis: 180 }, 0, 4),
+  };
+  it('an eye that starts exactly +0.50 D over its Rx is fogged before any click', () => {
+    const s = initSession({ OD: L(-1.5, -0.5, 180), OS: L(1.25) }, models);
+    expect(s.proto.OD.fogged).toBe(true);
+    expect(s.proto.OS.fogged).toBe(false); // +0.25 over is not a fog
+    expect(stages(s, 'OD').fog).toBe(true);
+    // still fogged after the player starts unfogging
+    expect(stepSphere(s, -1, models).proto.OD.fogged).toBe(true);
+  });
+  it('without the eye models the start is not judged (no false credit)', () => {
+    expect(initSession({ OD: L(-1.5, -0.5, 180), OS: L(1.5) }).proto.OD.fogged).toBe(false);
   });
 });
