@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildFindings, createRng, type PatientFindings } from '@core';
-import { eyeCoverage, interpret, needsRedCap, redSaturationPct, report, scoreSession, typeCredit, type SessionLog } from './clinical';
+import { eyeCoverage, eyeScreened, interpret, needsRedCap, redSaturationPct, report, scoreSession, typeCredit, unscreenedEyes, type SessionLog } from './clinical';
 import { BOOKLET } from './plates';
 import { practiceScenario } from './practice';
 import mod from './index';
@@ -106,6 +106,32 @@ describe('technique scoring', () => {
     const s = scoreSession(deutan, log({ type: 'deutan', eye: 'OU' }, { shown: { OD: ALL, OS: [] } }));
     expect(s.parts.coverage).toBeCloseTo(0.5);
     expect(eyeCoverage([0, 1, 2], false)).toBeCloseTo((1 + 2 / 3) / 4);
+  });
+
+  it('"Normal" signed after the demo and one plate to OD only cannot pass', () => {
+    const s = scoreSession(normal, log({ type: 'normal', eye: null }, { shown: { OD: [0, 1], OS: [] } }));
+    expect(s.accuracy).toBeLessThan(0.4);
+    expect(s.perfect).toBe(false);
+    expect(unscreenedEyes(normal, { OD: [0, 1], OS: [] })).toEqual(['OD', 'OS']);
+  });
+
+  it('the screening set is the demo plate plus three screening plates, per eye', () => {
+    const screen = [0, 1, 2, 3];
+    expect(eyeScreened(screen, false)).toBe(true);
+    expect(eyeScreened([0, 1, 2], false)).toBe(false);
+    expect(eyeScreened([1, 2, 3, 4], false)).toBe(false); // no demo plate
+    expect(eyeScreened([0, 9, 10, 8], false)).toBe(false); // tritan/classify plates do not screen red-green
+    expect(eyeScreened([0], true)).toBe(true); // cannot read the demo: the demo is the whole test
+    expect(unscreenedEyes(normal, { OD: screen, OS: screen })).toEqual([]);
+    expect(unscreenedEyes(normal, { OD: screen, OS: [0] })).toEqual(['OS']);
+    // an eye too blurred to read the demo plate is screened by the demo alone
+    expect(unscreenedEyes(crao, { OD: [0], OS: screen })).toEqual([]);
+  });
+
+  it('a minimal two-eye screen of a normal patient, called normal, passes', () => {
+    const screen = [0, 1, 2, 3];
+    const s = scoreSession(normal, log({ type: 'normal', eye: null }, { shown: { OD: screen, OS: screen } }));
+    expect(s.accuracy).toBeGreaterThan(0.8);
   });
 
   it('wrong eye for an acquired defect loses eye credit', () => {

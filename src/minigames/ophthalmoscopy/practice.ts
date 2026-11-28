@@ -97,7 +97,15 @@ const both = (p: object) => ({ OD: p, OS: p });
 const post = (eye: Eye, p: object, fellow?: object) => ({ posterior: { [eye]: p, ...(fellow ? { [otherEye(eye)]: fellow } : {}) } }) as unknown as Patch;
 
 const ARCHES: Arch[] = [
-  { key: 'healthy', age: [18, 70], weight: (d) => 0.5 * (1 - d) + 0.1, build: (rng) => ({ posterior: { OD: { disc: { cdr: f2(rng, 0.15, 0.5) } }, OS: { disc: { cdr: f2(rng, 0.15, 0.5) } } } }) as unknown as Patch },
+  {
+    key: 'healthy', age: [18, 70], weight: (d) => 0.5 * (1 - d) + 0.1,
+    build: (rng) => {
+      // healthy cups are near-symmetric: the fellow is within 0.1 (an asymmetry of 0.2 or more is suspicious)
+      const cdr = f2(rng, 0.15, 0.5);
+      const fellow = Math.min(0.5, Math.max(0.15, Math.round((cdr + rng.float(-0.1, 0.1)) * 20) / 20));
+      return { posterior: { OD: { disc: { cdr } }, OS: { disc: { cdr: fellow } } } } as unknown as Patch;
+    },
+  },
   {
     key: 'glaucoma', age: [52, 84], weight: () => 0.5,
     build: (rng, d, eye) => {

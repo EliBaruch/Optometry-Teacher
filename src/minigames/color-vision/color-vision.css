@@ -256,7 +256,8 @@
 }
 .cv-progress__pips i.is-ok { background: var(--lm-normal); box-shadow: 0 0 8px rgba(0, 168, 112, 0.55); }
 .cv-progress__pips i.is-miss { background: var(--lm-critical); box-shadow: 0 0 8px rgba(225, 29, 72, 0.55); }
-.cv-foot__actions { display: flex; gap: 10px; flex: none; }
+.cv-foot__actions { display: flex; gap: 10px; flex: none; align-items: center; }
+.cv-foot__why { margin: 0; max-width: 260px; font-size: 0.76rem; line-height: 1.3; color: var(--lm-ink-2); }
 
 /* ── overlays ───────────────────────────────────────────────────────────── */
 .cv-overlay {
@@ -439,7 +440,8 @@
   .cv-patient__talk { min-height: 56px; }
   .cv-foot { padding: 8px 12px; gap: 8px; flex-wrap: wrap; margin: 0 10px 8px; border-radius: 22px; }
   .cv-progress__pips i { width: 9px; }
-  .cv-foot__actions { flex: 1; justify-content: flex-end; }
+  .cv-foot__actions { flex: 1; justify-content: flex-end; flex-wrap: wrap; }
+  .cv-foot__why { order: -1; flex: 1 1 100%; max-width: none; }
   .cv-choicegroup { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .cv-choice--acquired { grid-column: span 2; }
   .cv-capstep__body { grid-template-columns: 1fr; }

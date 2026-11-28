@@ -1,16 +1,17 @@
 /**
  * Scoring — pure.
  *  technique   : did the probes cover the field (8 sectors: 4 quadrants x central/peripheral),
- *                land inside the defect, and do so economically? (an automated
- *                full-grid sweep covers everything but costs efficiency)
+ *                land inside the defect, and do so economically? A complete 24-2 is the
+ *                standard test and is never penalised; only probing beyond it costs efficiency.
  *  classify    : per-eye pattern (family + side)
  *  localisation: binocular call of where the lesion sits
  */
 import type { Eye, FieldDefect } from '@core';
-import { blindSpotDepth, defectDepth, type FieldPoint } from './model';
+import { blindSpotDepth, defectDepth, grid242, type FieldPoint } from './model';
 import { FAMILY_SIDES, samePattern, type Family, type Localisation, type Pattern } from './interpret';
 
-export const IDEAL_POINTS = 28;
+/** The full Humphrey 24-2 (54 points): a complete standard test is never over-testing. */
+export const IDEAL_POINTS = grid242('OD').length;
 export const MIN_POINTS = 6;
 
 /** Sector 0..7: quadrant (0 sup-right, 1 sup-left, 2 inf-left, 3 inf-right) + 4 if beyond 12°. */

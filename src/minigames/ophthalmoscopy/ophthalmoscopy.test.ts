@@ -118,6 +118,17 @@ describe('scoring', () => {
     expect(scoreExam([s1, s1], 1000).perfect).toBe(true);
     expect(scoreExam([s1, s1], 900_000).accuracy).toBeLessThan(scoreExam([s1, s1], 1000).accuracy);
   });
+  it('an oedematous disc listed with blurred margins is truthed as swollen, as it is drawn and charted', () => {
+    const f = withPost({ disc: { edema: true, margins: 'blurred', color: 'hyperemic', cdr: 0.5 } });
+    const t = truthFor(f, 'OD', 1).disc;
+    expect(t.margins).toBe('elevated');
+    expect(report(f, patient).find((l) => l.label === 'Disc' && l.eye === 'OD')!.value).toContain('swollen');
+    expect(discScore({ ...t, margins: 'elevated' }, t).score).toBe(1);
+    expect(discScore({ ...t, margins: 'blurred' }, t).score).toBeLessThan(1);
+    // without oedema, margins are taken as listed
+    expect(truthFor(withPost({ disc: { margins: 'blurred' } }), 'OD', 1).disc.margins).toBe('blurred');
+    expect(truthFor(withPost({ disc: { margins: 'sharp', edema: true } }), 'OD', 1).disc.margins).toBe('elevated');
+  });
   it('helpers', () => {
     expect(avBucket(0.67)).toBe('normal');
     expect(avBucket(0.5)).toBe('narrow');
@@ -142,6 +153,18 @@ describe('practice', () => {
       expect(lines.length).toBeGreaterThanOrEqual(10);
       for (const e of EYES) expect(truthFor(sc.findings, e, seedFor(sc.patient.name, e)).items.length).toBeGreaterThan(0);
     }
+  });
+  it('a healthy fundus has near-symmetric cups (never the 0.2 asymmetry the chart calls suspicious)', () => {
+    let healthy = 0;
+    for (let s = 1; s <= 600; s++) {
+      const sc = practiceScenario(createRng(s), 0);
+      if (classify(sc.findings) !== 'healthy') continue;
+      healthy++;
+      const { OD, OS } = sc.findings.posterior;
+      expect(Math.abs(OD.disc.cdr - OS.disc.cdr)).toBeLessThanOrEqual(0.1 + 1e-9);
+      expect(report(sc.findings, sc.patient).filter((l) => l.label === 'Cup:disc').every((l) => l.flag === 'normal')).toBe(true);
+    }
+    expect(healthy).toBeGreaterThan(50);
   });
   it('covers many distinct pictures', () => {
     const seen = new Set<string>();

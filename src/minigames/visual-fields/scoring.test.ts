@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { classifyScore, coverage, localisationScore, scoreExam, sectorOf, techniqueScore } from './scoring';
+import { classifyScore, coverage, IDEAL_POINTS, localisationScore, scoreExam, sectorOf, techniqueScore } from './scoring';
+import type { FieldDefect } from '@core';
 import { grid242 } from './model';
+
+const ALL_DEFECTS: FieldDefect[] = [
+  'full', 'constricted', 'central-scotoma', 'cecocentral-scotoma', 'enlarged-blind-spot', 'superior-arcuate', 'inferior-arcuate',
+  'nasal-step', 'superior-altitudinal', 'inferior-altitudinal', 'temporal-hemianopia', 'nasal-hemianopia', 'left-hemianopia',
+  'right-hemianopia', 'left-superior-quadrantanopia', 'right-superior-quadrantanopia', 'left-inferior-quadrantanopia',
+  'right-inferior-quadrantanopia', 'curtain-superior', 'curtain-inferior', 'curtain-temporal', 'curtain-nasal', 'temporal-island',
+];
 
 describe('technique', () => {
   it('sectors split quadrants and central/peripheral', () => {
@@ -10,17 +18,33 @@ describe('technique', () => {
     expect(sectorOf({ x: 3, y: -3 })).toBe(3);
     expect(sectorOf({ x: 21, y: 9 })).toBe(4);
   });
-  it('a smart 16-point survey beats a full automated sweep on efficiency', () => {
+  it('a complete 24-2 is never penalised, and a smart survey with full coverage scores as well', () => {
     const smart = [
       { x: 3, y: 3 }, { x: -3, y: 3 }, { x: -3, y: -3 }, { x: 3, y: -3 },
       { x: 15, y: 9 }, { x: -15, y: 9 }, { x: -15, y: -9 }, { x: 15, y: -9 },
       { x: 9, y: 9 }, { x: 21, y: 3 }, { x: 21, y: -3 }, { x: 9, y: -9 },
     ];
     const s = techniqueScore(smart, 'temporal-hemianopia', 'OD');
-    const auto = techniqueScore(grid242('OD'), 'temporal-hemianopia', 'OD');
     expect(s.coverage).toBe(1);
-    expect(s.score).toBeGreaterThan(auto.score);
-    expect(auto.score).toBeGreaterThan(0.6);
+    expect(s.score).toBe(1);
+    for (const eye of ['OD', 'OS'] as const) {
+      expect(grid242(eye)).toHaveLength(IDEAL_POINTS);
+      for (const defect of ALL_DEFECTS) {
+        const auto = techniqueScore(grid242(eye), defect, eye);
+        expect(auto.efficiency).toBe(1);
+        expect(auto.score, `${eye} ${defect}`).toBe(1);
+      }
+    }
+  });
+  it('a full 24-2 on both eyes with the right calls is perfect', () => {
+    const t = techniqueScore(grid242('OD'), 'full', 'OD');
+    const exam = scoreExam({ technique: { OD: t, OS: techniqueScore(grid242('OS'), 'full', 'OS') }, classify: { OD: 1, OS: 1 }, localisation: 1 });
+    expect(exam.accuracy).toBe(1);
+    expect(exam.perfect).toBe(true);
+  });
+  it('probing every 30-2 point beyond the 24-2 costs a little efficiency', () => {
+    const all = [...grid242('OD'), { x: 27, y: 3 }, { x: 27, y: -3 }, { x: 3, y: 27 }, { x: -3, y: 27 }];
+    expect(techniqueScore(all, 'full', 'OD').efficiency).toBeLessThan(1);
   });
   it('missing the defect entirely costs credit', () => {
     const nasalOnly = [{ x: -3, y: 3 }, { x: -3, y: -3 }, { x: -15, y: 9 }, { x: -15, y: -9 }, { x: -9, y: 3 }, { x: -9, y: -3 }];

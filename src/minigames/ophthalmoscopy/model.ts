@@ -153,7 +153,8 @@ export function discTruth(d: OpticDisc): DiscCall {
   return {
     cdr: effectiveCdr(d),
     color: d.color,
-    margins: d.edema && d.margins === 'sharp' ? 'elevated' : d.margins,
+    // an oedematous disc is drawn and charted as swollen whatever margins the case lists
+    margins: d.edema ? 'elevated' : d.margins,
     rim: d.rimThinning ?? 'none',
   };
 }

@@ -186,6 +186,26 @@ export function eyeCoverage(shown: readonly number[], unable: boolean): number {
   return hit / COVER_KINDS.length;
 }
 
+/** Screening plates an eye must read (after the demo) before an interpretation can be recorded. */
+export const SCREEN_PLATES = 3;
+
+/**
+ * A valid screen of one eye: the demonstration plate plus {@link SCREEN_PLATES} red-green
+ * screening plates. An eye that cannot read even the demo plate is screened by the demo alone
+ * (the plates cannot test it; that is the finding).
+ */
+export function eyeScreened(shown: readonly number[], unable: boolean): boolean {
+  const kinds = shown.map((i) => BOOKLET[i]?.kind);
+  if (!kinds.includes('demo')) return false;
+  return unable || kinds.filter((k) => k && COVER_KINDS[1]!.includes(k)).length >= SCREEN_PLATES;
+}
+
+/** Eyes not yet screened well enough to record an interpretation (empty = ready). */
+export function unscreenedEyes(f: PatientFindings, shown: Record<Eye, readonly number[]>): Eye[] {
+  const demo = canonicalPlates().filter((p) => p.kind === 'demo');
+  return EYES.filter((e) => !eyeScreened(shown[e], scoreEye(demo, eyeVision(f, e)).unable));
+}
+
 export function typeCredit(truth: CvClass, given: CvClass): number {
   if (truth === given) return 1;
   if ((truth === 'protan' && given === 'deutan') || (truth === 'deutan' && given === 'protan')) return 0.5;
@@ -213,6 +233,9 @@ export function scoreSession(f: PatientFindings, log: SessionLog): Score {
   const type = typeCredit(truth.type, log.answer.type);
   const eye = eyeCredit(truth, log.answer);
   const coverage = (eyeCoverage(log.shown.OD, scoreEye(plates, eyeVision(f, 'OD')).unable) + eyeCoverage(log.shown.OS, scoreEye(plates, eyeVision(f, 'OS')).unable)) / 2;
+  // An interpretation signed before both eyes were screened is a guess: its credit shrinks with the coverage.
+  const screened = unscreenedEyes(f, log.shown).length === 0;
+  const signed = screened ? 1 : coverage;
   let redCap = 1;
   if (needsRedCap(f)) {
     if (!log.redCapDone) redCap = 0;
@@ -223,6 +246,6 @@ export function scoreSession(f: PatientFindings, log: SessionLog): Score {
   }
   const secs = log.timeMs / 1000;
   const time = Math.max(0, Math.min(1, 1 - (secs - 100) / 200));
-  const accuracy = Math.max(0, Math.min(1, 0.42 * type + 0.15 * eye + 0.28 * coverage + 0.1 * redCap + 0.05 * time));
+  const accuracy = Math.max(0, Math.min(1, (0.42 * type + 0.15 * eye) * signed + 0.28 * coverage + 0.1 * redCap + 0.05 * time));
   return { accuracy, perfect: type === 1 && eye === 1 && coverage >= 0.999 && redCap >= 0.9, parts: { type, eye, coverage, redCap, time } };
 }

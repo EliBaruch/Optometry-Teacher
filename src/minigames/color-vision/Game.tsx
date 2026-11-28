@@ -2,14 +2,14 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { Eye, MiniGameContext, MiniGameResult } from '@core';
 import { Button, IconButton, SpeechBubble } from '@ui-kit';
 import { PatientAvatar } from '@render';
-import { eyeVision, interpret, reportFor, scoreSession, type Interpretation, type Score } from './clinical';
+import { eyeVision, interpret, reportFor, scoreSession, unscreenedEyes, type Interpretation, type Score } from './clinical';
 import { Dial } from './Dial';
 import { ClassifyPanel, RevealPanel, Tutorial } from './Overlays';
 import { PlateBook } from './PlateBook';
 import { generatePlates, respond, type PlateResponse } from './plates';
 import { RedCap, type RedCapResult } from './RedCap';
 import { ScoreSheet, keyLabel } from './ScoreSheet';
-import { T } from './strings';
+import { T, fixBidi } from './strings';
 import { PlateStore } from './store';
 import './color-vision.css';
 
@@ -140,7 +140,8 @@ export function ColorVisionGame({ ctx, finish }: GameProps) {
   });
 
   const shownFor = (e: Eye) => Object.keys(responses[e]).map(Number).sort((a, b) => a - b);
-  const total = shownFor('OD').length + shownFor('OS').length;
+  // both eyes need the screening set (demo + screening plates) before an interpretation can be signed
+  const unscreened = unscreenedEyes(findings, { OD: shownFor('OD'), OS: shownFor('OS') });
 
   const submit = (given: Interpretation) => {
     const timeMs = Math.round(performance.now() - t0.current);
@@ -253,7 +254,8 @@ export function ColorVisionGame({ ctx, finish }: GameProps) {
           <Button variant="glass" size="md" sfx={false} icon={redCap.done ? 'check' : 'target'} onClick={() => { audio.play('select'); setPhase('redcap'); }}>
             {t.redCap}
           </Button>
-          <Button variant="primary" size="md" sfx={false} icon="chart" disabled={total < 2} onClick={() => { audio.play('click'); setPhase('classify'); }}>
+          {unscreened.length > 0 && <p id="cv-record-why" class="cv-foot__why">{fixBidi(t.needScreen(unscreened.join(', ')), loc)}</p>}
+          <Button variant="primary" size="md" sfx={false} icon="chart" disabled={unscreened.length > 0} aria-describedby={unscreened.length > 0 ? 'cv-record-why' : undefined} onClick={() => { audio.play('click'); setPhase('classify'); }}>
             {t.record}
           </Button>
         </div>

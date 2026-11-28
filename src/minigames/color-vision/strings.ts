@@ -31,6 +31,7 @@ export const S = defineStrings({
     shown: 'Plates shown',
     redCap: 'Red cap',
     record: 'Record findings',
+    needScreen: (eyes: string) => `Screen each eye first: the demo plate and 3 screening plates. Still to do: ${eyes}.`,
     flawless: 'Flawless',
     sheetAria: 'Record sheet', sheetKey: 'Key', correct: 'correct', error: 'error',
     // tutorial
@@ -160,6 +161,7 @@ export const S = defineStrings({
     shown: 'לוחות שהוצגו',
     redCap: 'מכסה אדום',
     record: 'רשמו ממצאים',
+    needScreen: (eyes: string) => `קודם בודקים כל עין: לוח ההדגמה ועוד 3 לוחות סינון. נשאר לבדוק: ${eyes}.`,
     flawless: 'מושלם',
     sheetAria: 'גיליון רישום', sheetKey: 'מפתח', correct: 'נכון', error: 'שגוי',
     tutSteps: [
