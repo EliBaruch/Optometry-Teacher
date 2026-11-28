@@ -28,10 +28,17 @@ const SIN_WORDS = /\b(sins?|deadly|vices?|pride|greed|envy|gluttony|lust|wrath|s
 const RELIGIOUS = /\b(god|lord|church|hymn|pray|prayer|heaven|hell|christening)\b/i;
 
 describe('anterior case group', () => {
-  it('has 16 cases with unique ids and unique diagnoses', () => {
-    expect(cases).toHaveLength(16);
-    expect(new Set(cases.map((c) => c.id)).size).toBe(16);
-    expect(new Set(cases.map((c) => c.diagnosis)).size).toBe(16);
+  it('has 23 cases with unique ids and unique diagnoses', () => {
+    expect(cases).toHaveLength(23);
+    expect(new Set(cases.map((c) => c.id)).size).toBe(23);
+    expect(new Set(cases.map((c) => c.diagnosis)).size).toBe(23);
+  });
+
+  it('every lid, surface and glaucoma diagnosis of the codex has a patient', () => {
+    const dxs = new Set(cases.map((c) => c.diagnosis));
+    for (const dx of ['blepharitis', 'hordeolum', 'chalazion', 'pinguecula', 'episcleritis', 'ocular-hypertension', 'normal-tension-glaucoma']) {
+      expect(dxs.has(dx), dx).toBe(true);
+    }
   });
 
   it('spreads difficulty 1..5 and covers every urgency tier', () => {
@@ -189,6 +196,131 @@ describe('anterior case group', () => {
       expect(f.anterior[eye].fluorescein, dx).toBe(pattern);
       expect(f.anterior[eye === 'OD' ? 'OS' : 'OD'].fluorescein, dx).toBe('none');
     }
+  });
+});
+
+/** The lid lumps, surface lesions and pressure/nerve cases must show exactly the sign that separates them. */
+describe('anterior case group: lids, surface and the glaucoma spectrum', () => {
+  const quietChamber = (c: ClinicalCase) =>
+    EYES.every((e) => c.findings.anterior[e].anteriorChamber.cells === 0 && c.findings.anterior[e].anteriorChamber.flare === 0);
+  const historyText = (c: ClinicalCase) => c.history.map((h) => `${h.q} ${h.a}`).join(' ');
+
+  it('blepharitis: both lid margins, white eyes, stable tear film (so it is not dry eye)', () => {
+    const c = byDx('blepharitis');
+    for (const eye of EYES) {
+      const a = c.findings.anterior[eye];
+      expect(a.lids, eye).toContain('anterior-blepharitis');
+      expect(a.conjunctiva, eye).toEqual(['normal']);
+      expect(a.fluorescein, eye).toBe('none');
+      expect(a.tbutSec ?? 12, eye).toBeGreaterThanOrEqual(10);
+    }
+    expect(c.essentialTests).toContain('slit-lamp');
+    expect(c.differentials).toContain('dry-eye');
+    expect(historyText(c)).toMatch(/morning/i);
+  });
+
+  it('hordeolum vs chalazion: one lid lump each, tender and acute vs painless and weeks old', () => {
+    const h = byDx('hordeolum');
+    const ch = byDx('chalazion');
+    const lumps = (c: ClinicalCase, sign: 'hordeolum' | 'chalazion') => EYES.filter((e) => c.findings.anterior[e].lids.includes(sign));
+    expect(lumps(h, 'hordeolum')).toEqual(['OS']);
+    expect(lumps(h, 'chalazion')).toEqual([]);
+    expect(lumps(ch, 'chalazion')).toEqual(['OD']);
+    expect(lumps(ch, 'hordeolum')).toEqual([]);
+    expect(h.differentials).toContain('chalazion');
+    expect(ch.differentials).toContain('hordeolum');
+    expect(historyText(h)).toMatch(/throbs|tender|sore/i);
+    expect(historyText(ch)).toMatch(/not at all|feel nothing/i);
+    expect(historyText(ch)).toMatch(/five weeks/i);
+    // A stye is checked for orbital spread: eyes move fully, no RAPD, and those tests count.
+    expect(h.findings.pupils.rapd).toBe('none');
+    expect(h.findings.motility.painOnMovement ?? false).toBe(false);
+    expect(h.helpfulTests).toEqual(expect.arrayContaining(['motility', 'pupils']));
+    for (const c of [h, ch]) {
+      expect(c.findings.external?.redEye ?? [], c.id).toEqual([]);
+      expect(quietChamber(c), c.id).toBe(true);
+    }
+  });
+
+  it('pinguecula: bilateral, never a pterygium, and the cornea stays regular', () => {
+    const c = byDx('pinguecula');
+    for (const eye of EYES) {
+      expect(c.findings.anterior[eye].conjunctiva, eye).toContain('pinguecula');
+      expect(c.findings.anterior[eye].conjunctiva, eye).not.toContain('pterygium');
+      expect(c.findings.keratometry[eye].mires, eye).toBe('regular');
+      expect(Math.abs(c.findings.refraction[eye].cylinder), eye).toBeLessThanOrEqual(0.5);
+    }
+    expect(c.differentials).toContain('pterygium');
+    expect(c.helpfulTests).toContain('keratometry');
+  });
+
+  it('episcleritis: one sectoral red eye with a quiet chamber, clear cornea, normal pupils and vision', () => {
+    const c = byDx('episcleritis');
+    const f = c.findings;
+    expect(f.external?.redEye).toEqual(['OS']);
+    expect(f.anterior.OS.conjunctiva).toContain('sectoral-injection');
+    expect(f.anterior.OS.conjunctiva.filter((s) => s.startsWith('discharge') || s === 'follicles' || s === 'papillae')).toEqual([]);
+    expect(f.anterior.OS.cornea).toEqual(['clear']);
+    expect(f.anterior.OS.fluorescein).toBe('none');
+    expect(quietChamber(c)).toBe(true);
+    expect(f.pupils.reactivity.OS).toBe('brisk');
+    expect(f.pupils.sizeLightMm.OS).toBe(f.pupils.sizeLightMm.OD);
+    expect(f.va.OS.bestCorrected).toBeLessThanOrEqual(0);
+    expect(f.external?.photophobia ?? false).toBe(false);
+    expect(c.differentials).toEqual(expect.arrayContaining(['anterior-uveitis', 'viral-conjunctivitis']));
+    // The scleritis red flag is taught even though scleritis is not a codex entry.
+    expect([...c.teachingPoints, ...(c.redFlags ?? [])].join(' ')).toMatch(/scleritis/i);
+  });
+
+  it('ocular hypertension: high pressure, healthy symmetric nerves, full fields, open angles', () => {
+    const c = byDx('ocular-hypertension');
+    const f = c.findings;
+    for (const eye of EYES) {
+      expect(f.iop[eye], eye).toBeGreaterThan(21);
+      expect(f.iop[eye], eye).toBeLessThan(35);
+      expect(f.posterior[eye].disc.cdr, eye).toBeLessThanOrEqual(0.4);
+      expect(f.posterior[eye].disc.rimThinning ?? 'none', eye).toBe('none');
+      expect(f.posterior[eye].lesions.some((l) => l.type === 'disc-hemorrhage'), eye).toBe(false);
+      expect(f.fields[eye], eye).toBe('full');
+      expect(f.anterior[eye].anteriorChamber.vanHerick, eye).toBeGreaterThanOrEqual(3);
+    }
+    expect(Math.abs(f.posterior.OD.disc.cdr - f.posterior.OS.disc.cdr)).toBeLessThan(0.2);
+    expect(f.pupils.rapd).toBe('none');
+    expect(c.essentialTests).toEqual(expect.arrayContaining(['tonometry', 'ophthalmoscopy', 'visual-fields']));
+    expect(c.triageNote).toMatch(/corneal thickness/i);
+    expect(c.differentials).toEqual(expect.arrayContaining(['poag', 'normal-tension-glaucoma']));
+  });
+
+  it('normal-tension glaucoma: glaucomatous disc and matching field with pressure ≤ 21, no neuro mimic signs', () => {
+    const c = byDx('normal-tension-glaucoma');
+    const f = c.findings;
+    for (const eye of EYES) {
+      expect(f.iop[eye], eye).toBeLessThanOrEqual(21);
+      expect(f.posterior[eye].disc.color, eye).toBe('pink');
+      expect(f.va[eye].bestCorrected, eye).toBeLessThanOrEqual(0);
+      expect(f.colorVision[eye].type, eye).toBe('normal');
+    }
+    expect(f.posterior.OS.disc.rimThinning).toBe('inferior');
+    expect(f.posterior.OS.disc.cdr).toBeGreaterThanOrEqual(0.7);
+    expect(f.posterior.OS.lesions.some((l) => l.type === 'disc-hemorrhage')).toBe(true);
+    expect(f.fields.OS).toBe('superior-arcuate');
+    expect(f.fields.OD).toBe('full');
+    expect(f.pupils.rapd).toBe('OS' satisfies Eye);
+    expect(c.essentialTests).toEqual(expect.arrayContaining(['tonometry', 'ophthalmoscopy', 'visual-fields']));
+    expect(c.helpfulTests).toEqual(expect.arrayContaining(['pupils', 'color-vision']));
+    expect(c.differentials).toEqual(expect.arrayContaining(['poag', 'ocular-hypertension']));
+    expect(historyText(c)).toMatch(/migraine/i);
+  });
+
+  it('the three pressure/nerve cases are told apart by IOP and the nerve alone', () => {
+    const glaucomatous = (c: ClinicalCase) => EYES.some((e) => c.findings.fields[e] !== 'full' && (c.findings.posterior[e].disc.rimThinning ?? 'none') !== 'none');
+    const highIop = (c: ClinicalCase) => EYES.some((e) => c.findings.iop[e] > 21);
+    const poag = byDx('poag');
+    const oht = byDx('ocular-hypertension');
+    const ntg = byDx('normal-tension-glaucoma');
+    expect([glaucomatous(poag), highIop(poag)]).toEqual([true, true]);
+    expect([glaucomatous(oht), highIop(oht)]).toEqual([false, true]);
+    expect([glaucomatous(ntg), highIop(ntg)]).toEqual([true, false]);
   });
 });
 
