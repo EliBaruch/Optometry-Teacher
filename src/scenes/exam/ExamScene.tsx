@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import {
   abandonRun, modeText, pickStrings,
-  type ClinicalCase, type Confidence, type MiniGameModule, type MiniGameResult, type SceneProps, type Urgency,
+  type ClinicalCase, type Confidence, type HistoryCategory, type Locale, type MiniGameModule, type MiniGameResult, type SceneProps,
+  type TestId, type Urgency,
 } from '@core';
 import {
   Badge, Button, HudSlot, Icon, IconButton, Modal, Screen, Tabs, useReducedMotion, useRegistry, useSfx, useSignal, type IconName,
@@ -15,7 +16,7 @@ import { useMedia, useTick } from './hooks';
 import { InstrumentTray } from './InstrumentTray';
 import {
   chartKey, expressionFor, fmtClock, groupHistory, MAX_SUSPECTS, moveSuspect, nextHint, orderInstruments, pinSuspect, runProgress,
-  techAllowed, techResult, timePressure, unpinSuspect,
+  techAllowed, techResult, testName, timePressure, unpinSuspect,
 } from './logic';
 import { PatientPanel, type Utterance } from './PatientPanel';
 import { Suspects } from './Suspects';
@@ -26,8 +27,31 @@ import './exam.css';
 type Tab = 'patient' | 'tests' | 'chart';
 const str = (v: unknown): string | undefined => (typeof v === 'string' && v ? v : undefined);
 
-/** The player's pinned suspects survive a remount of the scene (same case, same session start). */
-const suspectMemory = new Map<string, string[]>();
+const HEBREW = /[\u0590-\u05FF]/;
+
+/**
+ * Text of a flying "chart updated" chip. In the Hebrew edition the value is wrapped in a direction
+ * isolate chosen the way the chart row chooses its direction (ChartPanel `valueDir`): a value with
+ * Hebrew words reads right to left even when it opens with a number ("+1 תאים, +0.5 פלייר"), a pure
+ * Latin / number value stays left to right. English chips are left as they are.
+ */
+export function chipText(label: string, value: string, locale: Locale): string {
+  if (locale !== 'he') return `${label} ${value}`;
+  return `${label} ${HEBREW.test(value) ? '\u2067' : '\u2066'}${value}\u2069`;
+}
+
+/** The words of a hint that was already given, rebuilt from its id (see nextHint) for a restored case. */
+export function hintTextOf(id: string, locale: Locale): string | null {
+  const t = pickStrings(S, locale);
+  if (id === 'final') return t.nudgeFinal;
+  const cut = id.indexOf(':');
+  const kind = cut < 0 ? '' : id.slice(0, cut);
+  const rest = id.slice(cut + 1);
+  if (kind === 'test') return t.nudgeTest(testName(rest as TestId, undefined, locale));
+  if (kind === 'help') return t.nudgeHelp(testName(rest as TestId, undefined, locale));
+  if (kind === 'ask' && rest in t.historyLabel) return t.nudgeAsk(rest as HistoryCategory, t.historyLabel[rest as HistoryCategory]);
+  return null;
+}
 
 export function ExamScene({ services, params }: SceneProps) {
   const reduced = useReducedMotion();
@@ -63,7 +87,15 @@ export function ExamScene({ services, params }: SceneProps) {
       services.session.start(kase, modeId, kase.emergency?.timeLimitSec ?? mode?.rules.timeLimitSec);
       services.bus.emit('patient:arriving', { caseId: kase.id, modeId });
     }
+    // The case clock runs only while the exam room is on screen. A case restored after a reload stays
+    // held until the player says they are back (the welcome note below); otherwise it runs from here.
+    if (services.session.awaitingResume()) setWelcome(true);
+    else services.session.release('away');
     setReady(true);
+    return () => {
+      const s = services.session.state.get();
+      if (s && s.caseId === kase.id && !s.submitted && !s.failed) services.session.hold('away');
+    };
   }, [kase?.id]);
 
   const timed = !!session?.timeLimitSec;
@@ -79,21 +111,31 @@ export function ExamScene({ services, params }: SceneProps) {
   const [stage, setStage] = useState<MiniGameModule | null>(null);
   const [board, setBoard] = useState(false);
   const [leave, setLeave] = useState(false);
+  const [welcome, setWelcome] = useState(false);
   const [relieved, setRelieved] = useState(false);
   const [utterance, setUtterance] = useState<Utterance>({ key: 0, text: kase?.chiefComplaint ?? '', delay: 1700 });
   const [log, setLog] = useState<LogEntry[]>(() => {
     const cur = services.session.state.get();
     if (!kase || !cur || cur.caseId !== kase.id) return [];
-    return cur.askedQuestions.flatMap((id) => {
+    const asked: LogEntry[] = cur.askedQuestions.flatMap((id) => {
       const q = kase.history.find((h) => h.id === id);
       return q ? [{ kind: 'qa' as const, id, q: q.q, a: q.a }] : [];
     });
+    const hints: LogEntry[] = (cur.hintIds ?? []).flatMap((id) => {
+      const text = hintTextOf(id, locale);
+      return text ? [{ kind: 'hint' as const, id: `hint-${id}`, text }] : [];
+    });
+    return [...asked, ...hints];
   });
   const [fresh, setFresh] = useState<ReadonlySet<string>>(new Set());
   const [pulse, setPulse] = useState(0);
-  const [hintsGiven, setHintsGiven] = useState<string[]>([]);
+  const [hintsGiven, setHintsGiven] = useState<string[]>(() => {
+    const cur = services.session.state.get();
+    return kase && cur && cur.caseId === kase.id ? [...(cur.hintIds ?? [])] : [];
+  });
   const [nudge, setNudge] = useState<{ key: number; text: string } | null>(null);
-  const [pinned, setPinned] = useState<string[]>(() => (kase && session ? suspectMemory.get(`${kase.id}:${session.startedAt}`) ?? [] : []));
+  // Pinned suspects live with the case session, so they survive a remount of the scene and a reload.
+  const [pinned, setPinned] = useState<string[]>(() => (kase && session && session.caseId === kase.id ? [...(session.suspects ?? [])] : []));
   const cancels = useRef(new Set<() => void>());
   const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
   const later = useCallback((fn: () => void, ms: number) => {
@@ -111,8 +153,9 @@ export function ExamScene({ services, params }: SceneProps) {
     [],
   );
   useEffect(() => {
-    if (kase && session) suspectMemory.set(`${kase.id}:${session.startedAt}`, pinned);
-  }, [pinned, kase?.id, session?.startedAt]);
+    const cur = services.session.state.get();
+    if (ready && kase && cur && cur.caseId === kase.id && !cur.submitted && !cur.failed) services.session.setSuspects(pinned);
+  }, [pinned, kase?.id, ready]);
 
   // Time inside a manually played instrument (and its tutorial) never counts against Speed: the
   // session clocks every open stage, however it closes (result, skip, technician, timeout, leaving).
@@ -120,8 +163,18 @@ export function ExamScene({ services, params }: SceneProps) {
   useEffect(() => {
     if (!stage) return;
     services.session.beginStage();
-    return () => services.session.endStage();
+    return () => {
+      services.session.endStage();
+      // However the stage closed, a how-to overlay that was open inside it no longer holds the clock.
+      services.session.release('tutorial');
+    };
   }, [stage]);
+  // A mini-game reports its how-to overlay (ui-kit useTutorialPause): the whole case clock is held
+  // meanwhile, so a first lesson on an instrument never eats an emergency countdown.
+  const onTutorial = useCallback((open: boolean) => {
+    if (open) services.session.hold('tutorial');
+    else services.session.release('tutorial');
+  }, [services]);
 
   /* ── Clock, emergency pressure, timeout ── */
   const clockOn = ready && !!session && !session.submitted && !session.failed;
@@ -145,7 +198,8 @@ export function ExamScene({ services, params }: SceneProps) {
       } catch (err) {
         console.error('[exam] timeout', err);
       }
-      services.router.go('results', { caseId: kase!.id, modeId, timeout: true });
+      // replace, not go: Back from the results must never land in a finished exam room.
+      services.router.replace('results', { caseId: kase!.id, modeId, timeout: true });
       return;
     }
     const sec = Math.ceil(remaining);
@@ -191,7 +245,7 @@ export function ExamScene({ services, params }: SceneProps) {
       return;
     }
     try {
-      services.session.useHint();
+      services.session.useHint(hintLeft.id);
       services.bus.emit('hint:used', { caseId: kase.id });
     } catch (err) {
       console.error('[exam] hint', err);
@@ -253,7 +307,7 @@ export function ExamScene({ services, params }: SceneProps) {
         findChartTarget(),
         rows.slice(0, 5).map((r) => {
           const l = localizeFinding(r, locale);
-          return { text: locale === 'he' ? `${l.label} \u2066${l.value}\u2069` : `${l.label} ${l.value}`, color: colorOf(r.flag) };
+          return { text: chipText(l.label, l.value, locale), color: colorOf(r.flag) };
         }),
         (x, y) => {
           if (held.cancel) cancels.current.delete(held.cancel);
@@ -283,7 +337,42 @@ export function ExamScene({ services, params }: SceneProps) {
     services.session.submit(dx, urgency, confidence);
     setRelieved(true);
   };
-  const finished = () => services.router.go('results', { caseId: kase!.id, modeId });
+  const finished = () => services.router.replace('results', { caseId: kase!.id, modeId });
+
+  const resume = () => {
+    setWelcome(false);
+    services.audio.unlock();
+    services.session.release('away');
+  };
+
+  // System Back (browser / Android Back button) never walks out of the exam room: it closes the open
+  // instrument or the diagnosis board first, and otherwise asks the same "leave?" question as the
+  // back arrow. Once the diagnosis is signed off it does nothing (the results are on their way).
+  const backState = useRef({ stage, board, welcome });
+  backState.current = { stage, board, welcome };
+  useEffect(
+    () =>
+      services.router.intercept((phase) => {
+        const cur = services.session.state.get();
+        if (cur?.submitted || cur?.failed) return true;
+        const now = backState.current;
+        if (phase === 'overlay') {
+          if (now.stage) {
+            setStage(null);
+            return true;
+          }
+          if (now.board) {
+            setBoard(false);
+            return true;
+          }
+          return false;
+        }
+        if (now.welcome) return true;
+        setLeave(true);
+        return true;
+      }),
+    [services],
+  );
 
   const leaveRoom = () => {
     try {
@@ -439,6 +528,7 @@ export function ExamScene({ services, params }: SceneProps) {
         onResult={record}
         onTech={(mg) => techRun(mg)}
         onClose={() => setStage(null)}
+        onTutorial={onTutorial}
       />
 
       {board && (
@@ -468,6 +558,18 @@ export function ExamScene({ services, params }: SceneProps) {
         }
       >
         <p>{t.leaveBody(kase.patient.name.split(' ')[0] ?? kase.patient.name, kase.patient.sex, !!run)}</p>
+      </Modal>
+
+      <Modal
+        open={welcome}
+        onClose={resume}
+        size="sm"
+        icon="heart"
+        title={t.resumeTitle}
+        class="exm-resume"
+        footer={<Button variant="primary" icon="play" onClick={resume}>{t.resumeGo}</Button>}
+      >
+        <p>{t.resumeBody(kase.patient.name.split(' ')[0] ?? kase.patient.name, kase.patient.sex, timed)}</p>
       </Modal>
     </Screen>
   );

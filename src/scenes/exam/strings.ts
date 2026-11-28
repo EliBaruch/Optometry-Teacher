@@ -45,6 +45,11 @@ export const S = defineStrings({
     leaveBody: (first: string, _sex: Sex, shift: boolean) =>
       `${first} will be sent away undiagnosed${shift ? ' and this shift ends' : ''}. Nothing from this visit is saved.`,
 
+    resumeTitle: 'Welcome back',
+    resumeBody: (first: string, _sex: Sex, timed: boolean) =>
+      `${first} is still in the chair, and the chart is just as you left it. ${timed ? 'The clock stopped while you were away and starts again when you carry on.' : 'The time you were away was not counted.'}`,
+    resumeGo: 'Carry on',
+
     patientAria: 'Patient',
     patientMeta: (age: number, sex: Sex, occupation: string) =>
       [`${age} yrs`, ({ F: 'Female', M: 'Male', X: '' } as const)[sex], occupation].filter(Boolean).join('  ·  '),
@@ -197,6 +202,11 @@ export const S = defineStrings({
     leaveGo: 'לצאת',
     leaveBody: (_first: string, _sex: Sex, shift: boolean) =>
       `הביקור ייגמר בלי אבחנה${shift ? ', והמשמרת תסתיים' : ''}. שום דבר מהביקור הזה לא יישמר.`,
+
+    resumeTitle: 'טוב שחזרתם',
+    resumeBody: (first: string, _sex: Sex, timed: boolean) =>
+      `${first} עדיין על כיסא הבדיקה, והתיק בדיוק כמו שהשארתם אותו. ${timed ? 'השעון נעצר כשיצאתם, והוא ימשיך לרוץ רק כשתמשיכו.' : 'הזמן שלא הייתם כאן לא נספר.'}`,
+    resumeGo: 'ממשיכים',
 
     patientAria: 'מטופל',
     patientMeta: (age: number, sex: Sex, occupation: string) =>

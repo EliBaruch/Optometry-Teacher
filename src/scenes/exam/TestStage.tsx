@@ -20,6 +20,8 @@ export interface TestStageProps {
   onResult: (result: MiniGameResult, stageEl: HTMLElement | null) => void;
   onTech: (mg: MiniGameModule) => void;
   onClose: () => void;
+  /** The mounted game opened / closed its how-to overlay (the exam room holds the case clock meanwhile). */
+  onTutorial?: (open: boolean) => void;
 }
 
 /**
@@ -27,12 +29,12 @@ export interface TestStageProps {
  * `done` is honoured once, cleanup always runs, and a game that throws in mount()
  * never takes the scene down — the player can skip or ask the technician.
  */
-export function TestStage({ services, kase, mg, reduced, techOk, onResult, onTech, onClose }: TestStageProps) {
+export function TestStage({ services, kase, mg, reduced, techOk, onResult, onTech, onClose, onTutorial }: TestStageProps) {
   // The modal mounts its body a beat after `open` flips, so track the host element in state.
   const [el, setEl] = useState<HTMLDivElement | null>(null);
   const [failed, setFailed] = useState(false);
-  const latest = useRef({ onResult });
-  latest.current = { onResult };
+  const latest = useRef({ onResult, onTutorial });
+  latest.current = { onResult, onTutorial };
   // Keep the last instrument around so the title doesn't vanish during the exit animation.
   const last = useRef<MiniGameModule | null>(null);
   if (mg) last.current = mg;
@@ -63,6 +65,9 @@ export function TestStage({ services, kase, mg, reduced, techOk, onResult, onTec
           fx: services.fx,
           reducedMotion: reduced,
           locale: services.locale,
+          onTutorial: (open) => {
+            if (alive) latest.current.onTutorial?.(!!open);
+          },
         },
         (result) => {
           if (finished || !alive || !result) return;
@@ -92,6 +97,8 @@ export function TestStage({ services, kase, mg, reduced, techOk, onResult, onTec
       window.removeEventListener('error', onError);
       window.removeEventListener('unhandledrejection', onRejection);
       alive = false;
+      // A game torn down with its how-to overlay still open must not leave the clock held.
+      latest.current.onTutorial?.(false);
       try {
         cleanup?.();
       } catch (err) {
