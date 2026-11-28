@@ -27,7 +27,12 @@ export interface GameEvents {
   'scene:changed': { id: string; params: Record<string, unknown> };
 
   'mode:started': { modeId: string };
-  'mode:ended': { modeId: string; casesCompleted: number; totalScore: number };
+  /**
+   * `finished` is true only when the run reached its natural end (every patient seen, lives spent,
+   * or no patient left). It is false when the player walked out (abandonRun) and may be absent on
+   * events emitted by older code: treat a missing value as "not known to be finished".
+   */
+  'mode:ended': { modeId: string; casesCompleted: number; totalScore: number; finished?: boolean };
 
   'case:started': { caseId: string; modeId: string; emergency: boolean; timeLimitSec?: number };
   'history:asked': { caseId: string; questionId: string; relevance: 'key' | 'helpful' | 'neutral' | 'red-herring' };

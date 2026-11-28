@@ -1,4 +1,5 @@
 import type { Eye } from '@core';
+import { lidLumpSpot } from './features';
 import { ANATOMY, type EyeState } from './types';
 
 /** +1 when the nasal side of this eye is on the viewer's right (OD seen face-to-face). */
@@ -25,6 +26,11 @@ export interface EyeGeometry {
   /** Fissure polygon (px): upper lid lateral→medial then lower lid medial→lateral. */
   upper: [number, number][];
   lower: [number, number][];
+  /**
+   * With the lower lid drawn down: the inferior fornix (px, same order as `lower`), the fold
+   * where the bulbar conjunctiva turns into the palpebral conjunctiva. Null otherwise.
+   */
+  fornix: [number, number][] | null;
   medialCanthus: [number, number];
   lateralCanthus: [number, number];
 }
@@ -85,6 +91,9 @@ export function eyeGeometry(w: number, h: number, s: EyeState): EyeGeometry {
   const lateral: [number, number] = [-nasal * 15.2, -0.6];
   const lowerPeakY = 5.5 - swell * 0.6;
   const upperPeakY = lowerPeakY - 0.8 - (lowerPeakY - 0.8 - (-4.55 + swell * 0.8)) * a;
+  // the examiner's thumb draws the lower lid margin ~4.5 mm down and slightly everts it
+  const down = Math.max(0, Math.min(1, s.lowerLidDown ?? 0));
+  const pulledPeakY = lowerPeakY + down * 4.6;
   // the upper lid peaks slightly nasal; lower lid lowest point slightly temporal
   const upperPeakX = nasal * 1.6;
   const lowerPeakX = -nasal * 1.4;
@@ -102,12 +111,20 @@ export function eyeGeometry(w: number, h: number, s: EyeState): EyeGeometry {
     return pts;
   };
   const toPx = (p: [number, number]): [number, number] => [cx + p[0] * pxmm, cy + p[1] * pxmm];
-  const upper = curve(upperPeakX, upperPeakY, 0.62).map(toPx);
-  const lower = curve(lowerPeakX, lowerPeakY, 0.8).map(toPx).reverse();
+  let upperMm = curve(upperPeakX, upperPeakY, 0.62);
+  if (s.hordeolum) {
+    // the swollen gland pushes the margin down locally
+    const spot = lidLumpSpot(s.irisSeed, 'hordeolum');
+    const hx = spot.nasalX * nasal;
+    upperMm = upperMm.map(([x, y]) => [x, y + 0.75 * a * Math.exp(-(((x - hx) / 2.1) ** 2))]);
+  }
+  const upper = upperMm.map(toPx);
+  const lower = curve(lowerPeakX, down > 0 ? pulledPeakY : lowerPeakY, down > 0 ? 0.8 + down * 0.35 : 0.8).map(toPx).reverse();
+  const fornix = down > 0 ? curve(lowerPeakX, lowerPeakY + down * 1.7, 0.85).map(toPx).reverse() : null;
   return {
     pxmm, cx, cy, ix, iy, irisR, foreX, foreY, pupilR, reflex,
     globeDx: ix - cx, globeDy: iy - cy, nasal,
-    upper, lower, medialCanthus: toPx(medial), lateralCanthus: toPx(lateral),
+    upper, lower, fornix, medialCanthus: toPx(medial), lateralCanthus: toPx(lateral),
   };
 }
 

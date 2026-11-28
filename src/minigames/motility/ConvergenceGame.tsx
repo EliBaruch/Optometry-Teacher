@@ -221,7 +221,8 @@ export function ConvergenceGame({ ctx, done }: { ctx: MiniGameContext; done: Min
   };
 
   const amp = (e: Eye) => marks.amp[e];
-  const ampErr = (e: Eye) => (amp(e) == null ? null : amp(e)! - expectedPushupD(amps[e]));
+  // scored on the ruler and in dioptres: a 1 cm slip is several dioptres at high amplitudes
+  const ampErr = (e: Eye) => (amp(e) == null ? null : { cm: 100 / amp(e)! - 100 / expectedPushupD(amps[e]), d: amp(e)! - expectedPushupD(amps[e]) });
   const stepsDone = (marks.brk != null ? 1 : 0) + (marks.rec != null ? 1 : 0) + (amp('OD') != null ? 1 : 0) + (amp('OS') != null ? 1 : 0);
   const canRecord = marks.brk != null && marks.rec != null && amp('OD') != null && amp('OS') != null;
   const gateHint = marks.brk == null ? t.gateBreak : marks.rec == null ? t.gateRecovery : t.gateAmp;
@@ -230,7 +231,7 @@ export function ConvergenceGame({ ctx, done }: { ctx: MiniGameContext; done: Min
     const k = c.current;
     const accuracy = convergenceAccuracy({
       breakErr: marks.brk! - truth.breakCm, recoveryErr: marks.rec! - truth.recoveryCm, breakCm: truth.breakCm, recoveryCm: truth.recoveryCm,
-      ampErrD: [ampErr('OD'), ampErr('OS')], fastShare: k.moving > 0 ? k.fast / k.moving : 0, trials,
+      ampErr: [ampErr('OD'), ampErr('OS')], fastShare: k.moving > 0 ? k.fast / k.moving : 0, trials,
     });
     play('stamp'); setDebrief({ accuracy });
   };

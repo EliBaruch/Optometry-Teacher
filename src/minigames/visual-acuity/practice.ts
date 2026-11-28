@@ -11,7 +11,7 @@ import {
 import { generateAvatar } from '@render';
 import { formatFeet, formatMetric } from './notation';
 import { pinholeLogmar } from './optics';
-import { pinholeVerdict } from './report';
+import { pinholeExpected } from './report';
 import { S, STORIES } from './strings';
 
 /** Practice scenarios are generated before mount, so they read the edition from the document. */
@@ -308,6 +308,6 @@ export function pinholePractice(rng: Rng, difficulty: number): PracticeScenario 
   const t = pickStrings(S, locale);
   const s = buildScenario(rng, pickArchetype(rng, difficulty, 'ph'), locale);
   const f = s.findings;
-  const part = (e: Eye) => t.answerPhPart(e, fmt(f.va[e].uncorrected), fmt(pinholeLogmar(f, e)), pinholeVerdict(f, e) === 'improves');
+  const part = (e: Eye) => t.answerPhPart(e, fmt(f.va[e].uncorrected), fmt(pinholeLogmar(f, e)), pinholeExpected(f, e));
   return { patient: s.patient, findings: f, answer: t.answerPh(part('OD'), part('OS'), s.story) };
 }

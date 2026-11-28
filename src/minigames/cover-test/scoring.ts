@@ -31,8 +31,16 @@ export function prismCredit(err: number): number {
   return Math.max(0, 1 - (e - 2) / 8);
 }
 
+/** A horizontal phoria of 2Δ or less is within normal limits: calling it ortho is clinically right. */
+export const negligiblePhoria = (t: Truth) => t.kind === 'phoria' && (t.dir === 'eso' || t.dir === 'exo') && t.mag <= 2;
+
 export function scoreCall(truth: Truth, call: Call | null): CallScore {
   if (!call) return { kindOk: false, dirOk: false, eyeOk: false, prismErr: truth.mag, baseOk: false, score: 0, perfect: false };
+  if (call.kind === 'ortho' && negligiblePhoria(truth)) {
+    const prismErr = (call.prism?.mag ?? 0) - truth.mag;
+    const ok = (call.prism?.mag ?? 0) <= 1;
+    return { kindOk: false, dirOk: true, eyeOk: true, prismErr, baseOk: ok, score: 0.65 + (ok ? 0.35 : 0), perfect: false };
+  }
   const kc = kindCredit(truth.kind, call.kind);
   const kindOk = truth.kind === call.kind;
   const dirOk = truth.dir === call.dir;
@@ -45,6 +53,12 @@ export function scoreCall(truth: Truth, call: Call | null): CallScore {
   const score = 0.3 * kc + 0.2 * (dirOk ? 1 : 0) + 0.15 * (eyeOk ? 1 : 0) + 0.35 * pr;
   return { kindOk, dirOk, eyeOk, prismErr, baseOk, score, perfect: kindOk && dirOk && eyeOk && baseOk && Math.abs(prismErr) <= 1 };
 }
+
+/**
+ * The cover test has been done at this distance: each eye was covered (held long enough to see a
+ * refixation) and then uncovered. Before that there is nothing to call.
+ */
+export const examined = (s: CoverStats | null): boolean => !!s && s.uncovered.OD > 0 && s.uncovered.OS > 0;
 
 /** Technique: both eyes covered and uncovered, alternate cover performed, prism used and neutralised. */
 export function techniqueScore(s: CoverStats | null, truth: Truth): number {
@@ -64,7 +78,8 @@ export function totalScore(truths: Truth[], calls: (Call | null)[], stats: (Cove
   let tested = 0;
   let perfect = true;
   for (let i = 0; i < truths.length; i++) {
-    if (!calls[i]) continue;
+    // a call made without covering and uncovering each eye is a guess, not a finding
+    if (!calls[i] || !examined(stats[i] ?? null)) continue;
     tested++;
     const cs = scoreCall(truths[i]!, calls[i] ?? null);
     call += cs.score;
@@ -72,9 +87,8 @@ export function totalScore(truths: Truth[], calls: (Call | null)[], stats: (Cove
     if (!cs.perfect) perfect = false;
   }
   if (tested === 0) return { accuracy: 0, perfect: false };
-  // an untested distance/near costs a quarter of the score, not half
+  // each distance is its share of the exam: an untested one scores nothing, never more than an attempted one
   const coverage = tested / truths.length;
-  const raw = 0.82 * (call / tested) + 0.18 * (tech / tested);
-  const accuracy = Math.max(0, Math.min(1, raw * (0.75 + 0.25 * coverage)));
+  const accuracy = Math.max(0, Math.min(1, (0.82 * call + 0.18 * tech) / truths.length));
   return { accuracy, perfect: perfect && coverage === 1 && accuracy >= 0.95 };
 }

@@ -11,7 +11,7 @@ export type PresentSigns = Map<string, string | undefined>;
 export const presentOf = (sites: Site[]): PresentSigns => new Map(sites.map((s) => [s.sign, s.grade]));
 
 export function gateState(base: EyeState, s: LampSetting, present: PresentSigns): EyeState {
-  const st: EyeState = { ...base, gaze: { x: 0, y: 0 }, stain: 'none', reflex: null };
+  const st: EyeState = { ...base, gaze: { x: 0, y: 0 }, stain: 'none', reflex: null, lowerLidDown: s.lidDown ? 1 : 0 };
   const seen = (sign: string) => clarity(sign, s, Number(present.get(sign) ?? 0)) >= RESOLVABLE;
   if (!seen('cornea/deposits/keratic-precipitates')) st.keraticPrecipitates = false;
   if (!seen('cornea/epithelium/punctate-keratitis')) st.punctateKeratitis = false;
@@ -24,7 +24,8 @@ export function gateState(base: EyeState, s: LampSetting, present: PresentSigns)
   if (!seen('chamber/flare')) st.acFlare = 0;
   if (!seen('chamber/hypopyon')) st.hypopyon = 0;
   if (!seen('chamber/hyphema')) st.hyphema = 0;
-  if (!seen('conj/papillae')) { st.papillae = false; st.follicles = false; }
+  if (!seen('conj/papillae') && !seen('conj/giant-papillae')) { st.papillae = false; st.giantPapillae = false; }
+  if (!seen('conj/follicles')) st.follicles = false;
   if (!seen('iris/neovascularization')) st.irisNeovascularization = false;
   if (!seen('iris/posterior-synechiae')) st.pupilShape = 'round';
   if (!seen('iris/nevus')) st.irisNevus = false;

@@ -45,15 +45,29 @@ export function motilityAccuracy(s: MotilityScoreIn): number {
 /** 1 at zero error, 0 at twice the tolerance. */
 export const toleranceScore = (err: number, tol: number) => clamp01(1 - Math.abs(err) / (2 * tol));
 
+/**
+ * Ruler readings (cm): full credit within 1 cm, falling to nothing at 3 cm. Clinical repeatability of
+ * NPC and push-up readings is about 1-2 cm, and at the taught steady pace (~3 cm/s) a normal 0.3 s
+ * reaction already moves the target about 1 cm past the end point.
+ */
+export const rulerScore = (errCm: number) => clamp01(1 - Math.max(0, Math.abs(errCm) - 1) / 2);
+
+/**
+ * Push-up end point: scored on the ruler (as above) or in dioptres (full credit within 0.5 D, nothing
+ * at 1.5 D), whichever is kinder. Centimetres are fair at high amplitudes, where 1 cm of reaction is
+ * 2 D; dioptres are fair for presbyopes, where 0.1 D is several centimetres.
+ */
+export const pushupScore = (e: { cm: number; d: number }) => Math.max(rulerScore(e.cm), clamp01(1 - Math.max(0, Math.abs(e.d) - 0.5)));
+
 export interface ConvScoreIn {
   breakErr: number | null; recoveryErr: number | null; breakCm: number; recoveryCm: number;
-  ampErrD: (number | null)[]; fastShare: number; trials: number;
+  /** Push-up error per eye: marked minus true near point, in ruler cm and in dioptres. */
+  ampErr: ({ cm: number; d: number } | null)[]; fastShare: number; trials: number;
 }
 export function convergenceAccuracy(s: ConvScoreIn): number {
-  const tolB = Math.max(1, 0.2 * s.breakCm), tolR = Math.max(1.2, 0.2 * s.recoveryCm);
-  const b = s.breakErr == null ? 0 : toleranceScore(s.breakErr, tolB);
-  const r = s.recoveryErr == null ? 0 : toleranceScore(s.recoveryErr, tolR);
-  const amp = s.ampErrD.length ? s.ampErrD.reduce<number>((a, e) => a + (e == null ? 0 : toleranceScore(e, 1.25)), 0) / s.ampErrD.length : 0;
+  const b = s.breakErr == null ? 0 : rulerScore(s.breakErr);
+  const r = s.recoveryErr == null ? 0 : rulerScore(s.recoveryErr);
+  const amp = s.ampErr.length ? s.ampErr.reduce<number>((a, e) => a + (e == null ? 0 : pushupScore(e)), 0) / s.ampErr.length : 0;
   const pace = clamp01(1 - 2 * s.fastShare);
   const retry = clamp01(1 - 0.15 * Math.max(0, s.trials - 1));
   return clamp01((0.38 * b + 0.2 * r + 0.3 * amp + 0.12 * pace) * (0.85 + 0.15 * retry));

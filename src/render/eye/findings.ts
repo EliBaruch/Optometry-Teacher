@@ -49,7 +49,8 @@ export function eyeStateFromFindings(f: PatientFindings, eye: Eye, opts: EyeStat
   // lids
   let lidAperture = 1;
   if (lids.has('ptosis') || ext.ptosis?.includes(eye)) lidAperture = 0.62;
-  const lidSwelling = lids.has('lid-edema') || lids.has('hordeolum') || lids.has('chalazion') ? 0.6 : lids.has('vesicles') ? 0.4 : 0;
+  // diffuse oedema puffs the whole lid; a stye brings a little surrounding oedema; a chalazion none
+  const lidSwelling = lids.has('lid-edema') ? 0.6 : lids.has('vesicles') ? 0.35 : lids.has('hordeolum') ? 0.2 : 0;
   if (lidSwelling) lidAperture = Math.min(lidAperture, 0.8);
   if (ext.squinting || ext.photophobia) lidAperture = Math.min(lidAperture, 0.78);
 
@@ -101,7 +102,11 @@ export function eyeStateFromFindings(f: PatientFindings, eye: Eye, opts: EyeStat
     pinguecula: conj.has('pinguecula'),
     pterygium: conj.has('pterygium'),
     papillae: conj.has('papillae') || conj.has('giant-papillae'),
+    giantPapillae: conj.has('giant-papillae'),
     follicles: conj.has('follicles'),
+    vesicles: lids.has('vesicles'),
+    hordeolum: lids.has('hordeolum'),
+    chalazion: lids.has('chalazion'),
     discharge,
     lidSwelling,
     lidMarginRed: lids.has('anterior-blepharitis') || lids.has('meibomian-dysfunction'),

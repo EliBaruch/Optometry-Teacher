@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { buildFindings, createRng, type PatientProfile } from '@core';
+import { buildFindings, createRng, pickStrings, type PatientProfile } from '@core';
 import { ETDRS, SNELLEN, expectedLevel, expectedLineIndex, lineSymbols, defaultOptotype, canUseOptotype } from './charts';
 import { acuityFlag, chartValue, formatFeet, formatMetric, formatLogmar2, lowVisionLevel, snellenFeet } from './notation';
 import { binocularLogmar, defocusShape, effectiveLogmar, eyeBlur, pinholeImproves, pinholeLogmar, viewBlur } from './optics';
 import { readLine } from './reader';
-import { reportAcuity, reportPinhole } from './report';
+import { pinholeExpected, reportAcuity, reportPinhole } from './report';
+import { S } from './strings';
 import { combineAcuity, scorePinhole, scoreRecord, timeFactor, type AcuityRecord } from './scoring';
 import { acuityPractice, blurStrength, buildScenario, combineLogmar, defocusLogmar, pinholePractice, type Archetype } from './practice';
 
@@ -239,8 +240,27 @@ describe('practice', () => {
       const a = acuityPractice(createRng(i), i / 30);
       expect(a.answer).toMatch(/VA sc OD/);
       const p = pinholePractice(createRng(i + 100), i / 30);
-      expect(p.answer).toMatch(/PH/);
+      expect(p.answer).toMatch(/PH|pinhole not needed/);
       expect(p.patient.avatar).toBeTruthy();
     }
+  });
+  it('pinhole practice answers follow the graded call: not needed, improves or NI per eye', () => {
+    const seen = new Set<string>();
+    for (let i = 0; i < 80; i++) {
+      const p = pinholePractice(createRng(i + 300), (i % 10) / 10);
+      const parts = p.answer.split(' — ')[0]!.split('; ');
+      (['OD', 'OS'] as const).forEach((e, k) => {
+        const call = pinholeExpected(p.findings, e);
+        seen.add(call);
+        const part = parts[k]!;
+        expect(part.startsWith(e)).toBe(true);
+        if (call === 'not-needed') { expect(part).toContain('not needed'); expect(part).not.toContain('NI'); expect(part).not.toContain('PH'); }
+        else expect(part).toContain(call === 'improves' ? '(improves)' : '(NI)');
+      });
+    }
+    expect(seen.has('not-needed')).toBe(true);
+    expect(seen.has('improves')).toBe(true);
+    expect(pickStrings(S, 'he').answerPhPart('OD', '20/20', '20/20', 'not-needed')).toContain('לא נדרש');
+    expect(pickStrings(S, 'he').answerPhPart('OD', '20/80', '20/30', 'improves')).toContain('יש שיפור');
   });
 });

@@ -38,13 +38,19 @@ export function advanceRun(services: GameServices): boolean {
   return true;
 }
 
+/**
+ * Mode id of a case played on its own, outside any run (Codex "practise", deep links).
+ * Run-only momentum (combos, fee momentum) must not build from it: nothing ever resets it there.
+ */
+export const SINGLE_MODE = 'single';
+
 /** Play a single specific case outside any run (codex "replay", deep links). */
 export function playSingleCase(services: GameServices, caseId: string): boolean {
   const kase = services.registries.cases.get(caseId);
   if (!kase) return false;
   services.session.clear();
-  services.session.start(kase, 'single', kase.emergency?.timeLimitSec);
-  services.router.go('exam', { caseId: kase.id, modeId: 'single' });
+  services.session.start(kase, SINGLE_MODE, kase.emergency?.timeLimitSec);
+  services.router.go('exam', { caseId: kase.id, modeId: SINGLE_MODE });
   return true;
 }
 

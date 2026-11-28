@@ -114,6 +114,15 @@ export function ExamScene({ services, params }: SceneProps) {
     if (kase && session) suspectMemory.set(`${kase.id}:${session.startedAt}`, pinned);
   }, [pinned, kase?.id, session?.startedAt]);
 
+  // Time inside a manually played instrument (and its tutorial) never counts against Speed: the
+  // session clocks every open stage, however it closes (result, skip, technician, timeout, leaving).
+  // The emergency countdown below stays on real time.
+  useEffect(() => {
+    if (!stage) return;
+    services.session.beginStage();
+    return () => services.session.endStage();
+  }, [stage]);
+
   /* ── Clock, emergency pressure, timeout ── */
   const clockOn = ready && !!session && !session.submitted && !session.failed;
   useTick(250, clockOn);

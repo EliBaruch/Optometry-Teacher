@@ -50,10 +50,11 @@ export function drawSkin(ctx: CanvasRenderingContext2D, g: EyeGeometry, s: EyeSt
   ctx.fillStyle = lidG;
   ctx.fill();
   ctx.restore();
-  // lid crease
+  // lid crease (effaced by oedema)
   ctx.lineCap = 'round';
+  const crease = 1 - swell * 0.75;
   for (const [wd, al] of [[2.0, 0.07], [0.8, 0.1], [0.22, 0.18]] as const) {
-    ctx.strokeStyle = rgba(shade(tone, 0.5), al);
+    ctx.strokeStyle = rgba(shade(tone, 0.5), al * crease);
     ctx.lineWidth = pxmm * wd;
     ctx.beginPath();
     smoothOpenPath(ctx, upperTop.slice(3, -3));
@@ -74,11 +75,19 @@ export function drawSkin(ctx: CanvasRenderingContext2D, g: EyeGeometry, s: EyeSt
     ctx.stroke();
   }
   if (swell > 0) {
+    // oedema: puffy, taut, faintly pink lids rather than a focal red lump
     const sg = ctx.createRadialGradient(cx, cy, pxmm * 4, cx, cy, pxmm * 14);
-    sg.addColorStop(0, `rgba(205,95,95,${0.25 * swell})`);
-    sg.addColorStop(1, 'rgba(205,95,95,0)');
+    sg.addColorStop(0, `rgba(205,105,100,${0.2 * swell})`);
+    sg.addColorStop(1, 'rgba(205,105,100,0)');
     ctx.fillStyle = sg;
     fillAll(ctx, g);
+    for (const [pts, off] of [[g.upper, -2.4 - swell * 0.8], [g.lower, 2.0 + swell * 0.6]] as const) {
+      ctx.strokeStyle = `rgba(255,246,238,${0.16 * swell})`;
+      ctx.lineWidth = pxmm * 1.8;
+      ctx.beginPath();
+      smoothOpenPath(ctx, pts.slice(6, -6).map(([x, y]) => [x, y + pxmm * off] as [number, number]));
+      ctx.stroke();
+    }
   }
 }
 
@@ -256,17 +265,32 @@ export function drawLidMargins(ctx: CanvasRenderingContext2D, g: EyeGeometry, s:
   ctx.restore();
 }
 
-/** Stringy mucus in the inferior fornix (allergic) — inside fissure clip. */
+/** Stringy mucus in the inferior fornix (allergic): a few glistening, uneven strands — inside fissure clip. */
 export function drawStringyMucus(ctx: CanvasRenderingContext2D, g: EyeGeometry): void {
   const { pxmm } = g;
+  const rng = createRng(0x5791);
+  const base = g.fornix ?? g.lower;
   ctx.save();
-  ctx.strokeStyle = 'rgba(250,250,245,0.7)';
-  ctx.lineWidth = pxmm * 0.18;
   ctx.lineCap = 'round';
-  const pts = g.lower.slice(6, -6).map(([x, y], i) => [x, y - pxmm * (0.5 + 0.3 * Math.sin(i * 1.7))] as [number, number]);
-  ctx.beginPath();
-  smoothOpenPath(ctx, pts);
-  ctx.stroke();
+  for (let k = 0; k < 3; k++) {
+    const a = 0.2 + k * 0.2 + rng.float(-0.05, 0.05);
+    const seg = base.slice(Math.round(base.length * a), Math.round(base.length * (a + rng.float(0.18, 0.3))));
+    const lift = pxmm * (g.fornix ? 0.15 : 0.45);
+    const pts = seg.map(([x, y], i) => [x + rng.float(-0.2, 0.2) * pxmm, y - lift + Math.sin(i * 1.3 + k) * pxmm * 0.2] as [number, number]);
+    if (pts.length < 3) continue;
+    for (const [w, al] of [[0.32, 0.35], [0.14, 0.7]] as const) {
+      ctx.strokeStyle = `rgba(248,248,240,${al})`;
+      ctx.lineWidth = pxmm * w * rng.float(0.8, 1.2);
+      ctx.beginPath();
+      smoothOpenPath(ctx, pts);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+    ctx.lineWidth = pxmm * 0.04;
+    ctx.beginPath();
+    smoothOpenPath(ctx, pts.map(([x, y]) => [x, y - pxmm * 0.05] as [number, number]));
+    ctx.stroke();
+  }
   ctx.restore();
 }
 

@@ -8,7 +8,7 @@ import { drawEye, eyeStateFromFindings, type EyeState } from '@render';
 import {
   CoverSim, NEAR_CONVERGENCE, baseWord, turnToGaze, truthOf, TARGETS, type Dir, type Kind, type Prism, type Target, type Truth,
 } from './model';
-import { scoreCall, totalScore, type Call } from './scoring';
+import { examined, scoreCall, totalScore, type Call } from './scoring';
 import { makeChallenge, type Challenge } from './practice';
 import { reportFor } from './report';
 import { PrismBar } from './PrismBar';
@@ -58,7 +58,7 @@ export function Game({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDone }
   const [spot, setSpot] = useState<'stage' | 'panel' | null>('stage');
   const tabAuto = useRef({ toMeasure: false, toCall: false });
   const [autoAlt, setAutoAlt] = useState(false);
-  const [snap, setSnap] = useState({ od: false, os: false, unc: false, alt: 0, pr: 0, covered: null as Eye | null });
+  const [snap, setSnap] = useState({ od: false, os: false, unc: false, both: false, alt: 0, pr: 0, covered: null as Eye | null });
   const [final, setFinal] = useState<{ challenge: Challenge | null; accuracy: number; perfect: boolean; scores: ReturnType<typeof scoreAll> } | null>(null);
 
   const rootRef = useRef<HTMLDivElement>(null);
@@ -218,8 +218,8 @@ export function Game({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDone }
         if (now - uiAt > 140) {
           uiAt = now;
           const s = sim.stats;
-          const next = { od: !!s.held.OD, os: !!s.held.OS, unc: !!(s.uncovered.OD || s.uncovered.OS), alt: s.alt, pr: s.neutralised ? 2 : s.prismUsed ? 1 : 0, covered: sim.cover };
-          setSnap((o) => (o.od === next.od && o.os === next.os && o.unc === next.unc && o.alt === next.alt && o.pr === next.pr && o.covered === next.covered ? o : next));
+          const next = { od: !!s.held.OD, os: !!s.held.OS, unc: !!(s.uncovered.OD || s.uncovered.OS), both: examined(s), alt: s.alt, pr: s.neutralised ? 2 : s.prismUsed ? 1 : 0, covered: sim.cover };
+          setSnap((o) => (o.od === next.od && o.os === next.os && o.unc === next.unc && o.both === next.both && o.alt === next.alt && o.pr === next.pr && o.covered === next.covered ? o : next));
         }
       }
       raf = requestAnimationFrame(loop);
@@ -307,9 +307,11 @@ export function Game({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDone }
   const needEye = draft.kind === 'tropia' || draft.kind === 'intermittent';
   const complete = draft.kind !== null && (!needDir || draft.dir !== null) && (!needEye || draft.eye !== null);
   const locked = calls[target];
+  // nothing to call until each eye has been covered and uncovered at this distance
+  const ready = examined(sims[target].stats);
   const lockCall = () => {
     if (locked) { setCalls((o) => ({ ...o, [target]: null })); play('click'); return; }
-    if (!complete) return;
+    if (!complete || !ready) return;
     const c: Call = { kind: draft.kind!, dir: draft.kind === 'ortho' ? 'none' : draft.dir!, eye: needEye ? draft.eye ?? undefined : undefined, prism: prism.mag > 0 ? { ...prism } : null };
     setCalls((o) => ({ ...o, [target]: c }));
     play('stamp', { volume: 0.7 });
@@ -325,11 +327,11 @@ export function Game({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDone }
 
   // ───────────── finish
   const anyCall = !!(calls.distance || calls.near);
-  const stepFlags = [snap.od, snap.os, snap.unc, snap.alt >= 2, snap.pr === 2, !!locked];
+  const stepFlags = [snap.od, snap.os, snap.both, snap.alt >= 2, snap.pr === 2, !!locked];
   const tgWord = target === 'near' ? t.hintNearTarget : t.hintFarTarget;
   const hint = !snap.od && !snap.os ? t.hint1(tgWord)
     : !snap.unc ? t.hint2
-      : !(snap.od && snap.os) ? t.hint3
+      : !snap.both ? t.hint3
         : snap.alt < 2 ? t.hint4
           : snap.pr < 2 ? t.hint5
             : !locked ? t.hint6
@@ -337,7 +339,7 @@ export function Game({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDone }
 
   const hintShort = !snap.od && !snap.os ? t.s1
     : !snap.unc ? t.s2
-      : !(snap.od && snap.os) ? t.s3
+      : !snap.both ? t.s3
         : snap.alt < 2 ? t.s4
           : snap.pr < 2 ? t.s5
             : !locked ? t.s6
@@ -443,9 +445,10 @@ export function Game({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDone }
           <p class="cvt-note">{fix(ctx.locale, t.prismNote)}</p>
           </div>
           <div class="cvt-sec cvt-sec--lock">
-          <Button variant={locked ? 'glass' : 'primary'} size="md" block disabled={!locked && !complete} icon={locked ? 'check' : 'lock'} onClick={lockCall} sfx={false}>
+          <Button variant={locked ? 'glass' : 'primary'} size="md" block disabled={!locked && (!complete || !ready)} icon={locked ? 'check' : 'lock'} onClick={lockCall} sfx={false}>
             {locked ? t.callLocked : t.lockCall}
           </Button>
+          {!locked && complete && !ready && <p class="cvt-note" role="status">{t.lockNeedsCover}</p>}
           {locked && <p class="cvt-locked" role="status"><bdi>{locked.prism ? `${locked.prism.mag}Δ ${baseWord(locked.prism.base, ctx.locale)}` : t.noPrism}</bdi> · {locked.kind === 'ortho' ? t.orthophoriaLower : (ctx.locale === 'he' ? `${t.kinds[locked.kind]}, ${locked.dir === 'none' ? '' : t.dirs[locked.dir]}` : `${locked.kind}, ${locked.dir}`)}</p>}
           </div>
         </aside>

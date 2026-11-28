@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { EYES, pickStrings, type Eye, type MiniGameContext, type MiniGameDone } from '@core';
+import { EYES, isolateLtr, pickStrings, type Eye, type MiniGameContext, type MiniGameDone } from '@core';
 import { Button, Icon } from '@ui-kit';
 import { Drum } from './Drum';
 import { Stick } from './Stick';
@@ -8,8 +8,8 @@ import { Tutorial } from './Tutorial';
 import { Debrief } from './Debrief';
 import { FieldPainter } from './painter';
 import {
-  alignQuality, apparentOffset, CENTRE_TOL, centreError, clamp, CONTACT_LIMIT_S, CONTACT_WARN_S, DIAL_MAX, DIAL_MIN, DIAL_PRESET, drift,
-  dyeBias, dyeState, endpointOf, fmtGrams, ICARE_SHOTS, icareMean, icareSd, icareShot, pulse, pulseAmp, type IcareShot, type Method,
+  alignQuality, apparentOffset, CENTRE_TOL, centreError, clamp, CONTACT_LIMIT_S, CONTACT_WARN_S, DIAL_MAX, DIAL_MIN, DIAL_PRESET, drift, driftAmplitude,
+  dyeBias, dyeState, endpointOf, fmtGrams, ICARE_SHOTS, icareMean, icareSd, icareShot, LOCK_CENTRE_MAX, lockRefusal, pulse, pulseAmp, type IcareShot, type Method,
 } from './optics';
 import { assess, type EyeMeasure } from './scoring';
 import { makeChallenge } from './practice';
@@ -30,6 +30,8 @@ interface Sim {
   tickAt: number;
   phase: number;
   start: Record<Eye, { x: number; y: number }>;
+  /** the player has turned the drum for this eye (a never-moved drum is not a reading) */
+  moved: Record<Eye, boolean>;
 }
 
 const gauss = (rng: { next(): number }) => Math.sqrt(-2 * Math.log(1 - rng.next())) * Math.cos(2 * Math.PI * rng.next());
@@ -50,6 +52,7 @@ export function Game({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDone }
   const [ui, setUi] = useState({ cx: 0, cy: 0, contact: 0, err: 1, ep: 'apart' as ReturnType<typeof endpointOf>, dye: 0, dial: DIAL_PRESET });
   const [dyeUi, setDyeUi] = useState(0);
   const [lastShot, setLastShot] = useState<IcareShot | null>(null);
+  const [refused, setRefused] = useState<'centre' | 'drum' | null>(null);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -66,11 +69,18 @@ export function Game({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDone }
       };
       return { OD: mk(), OS: mk() };
     })(),
+    moved: { OD: false, OS: false },
   });
   const S = sim.current;
   const live = useRef({ method, eye, phase, tutorial, shots, measures, ui });
   live.current = { method, eye, phase, tutorial, shots, measures, ui };
-  const diffAmp = 0.025 + 0.09 * ctx.difficulty;
+  const amp = driftAmplitude(ctx.difficulty, reduced);
+  /** Ring centre for an eye: the one drawn is the one scored (lock, shots), reduced motion included. */
+  const ringCentre = (e: Eye) => {
+    const st = S.start[e];
+    const dr = drift(S.t, amp, S.phase);
+    return { x: st.x + dr.x + S.hx, y: st.y + dr.y + S.hy };
+  };
 
   const play = (id: Parameters<typeof audio.play>[0], o?: { volume?: number; pitch?: number }) => audio.play(id, o);
 
@@ -115,10 +125,7 @@ export function Game({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDone }
           s.dye = Math.max(0, s.dye - 0.0028 * dt);
         }
       }
-      const st = s.start[L.eye];
-      const dr = drift(s.t, reduced ? diffAmp * 0.3 : diffAmp, s.phase);
-      const cx = st.x + dr.x + s.hx;
-      const cy = st.y + dr.y + s.hy;
+      const { x: cx, y: cy } = ringCentre(L.eye);
       // blink
       if (running && s.t > s.blinkAt) {
         s.blinkStart = s.t;
@@ -200,6 +207,10 @@ export function Game({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDone }
       S.tickAt = S.t;
       play('dial', { pitch: 0.9 + nv / 100 });
     }
+    if (nv !== S.dial) {
+      S.moved[live.current.eye] = true;
+      setRefused((r) => (r === 'drum' ? null : r));
+    }
     S.dial = nv;
     setUi((u) => ({ ...u, dial: nv }));
   };
@@ -223,16 +234,23 @@ export function Game({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDone }
     if (L.method !== 'goldmann' || L.phase !== 'measure') return;
     const e = L.eye;
     const T = ctx.findings.iop[e];
-    const st = S.start[e];
-    const dr = drift(S.t, diffAmp, S.phase);
+    const rc = ringCentre(e);
+    const centreErr = centreError(rc.x, rc.y);
+    const why = lockRefusal(centreErr, S.moved[e]);
+    if (why) {
+      play('error');
+      setRefused(why);
+      return;
+    }
+    setRefused(null);
     const m: EyeMeasure = {
       eye: e, method: 'goldmann', reading: Math.round(S.dial), truth: T,
-      centreErr: centreError(st.x + dr.x + S.hx, st.y + dr.y + S.hy), dye: S.dye, contactS: S.contact,
+      centreErr, dye: S.dye, contactS: S.contact,
     };
     play('lens-click');
     glow();
     const err = Math.abs(m.reading - T);
-    if (err <= 1 && alignQuality(m.centreErr) > 0.85) { play('success'); burstAtScope('stars'); fx.floatText(`${m.reading} mmHg`, innerWidth / 2, innerHeight / 2, { color: '#2257f0', size: 28 }); }
+    if (err <= 1 && alignQuality(m.centreErr) > 0.85) { play('success'); burstAtScope('stars'); fx.floatText(loc === 'he' ? isolateLtr(`${m.reading} mmHg`) : `${m.reading} mmHg`, innerWidth / 2, innerHeight / 2, { color: '#2257f0', size: 28 }); }
     setMeasures((p) => ({ ...p, [e]: m }));
     const other = EYES.find((x) => x !== e)!;
     if (!live.current.measures[other]) switchEye(other, true);
@@ -244,9 +262,8 @@ export function Game({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDone }
     const e = L.eye;
     const list = L.shots[e];
     if (list.filter((x) => x.accepted).length >= ICARE_SHOTS) return;
-    const st = S.start[e];
-    const dr = drift(S.t, diffAmp, S.phase);
-    const c = centreError(st.x + dr.x + S.hx, st.y + dr.y + S.hy);
+    const rc = ringCentre(e);
+    const c = centreError(rc.x, rc.y);
     const sh = icareShot(ctx.findings.iop[e], c, gauss(rng));
     S.shotDir = 1;
     play(sh.accepted ? 'tick' : 'error', { pitch: 1.3 });
@@ -276,6 +293,7 @@ export function Game({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDone }
     live.current.eye = e;
     setEye(e);
     setLastShot(null);
+    setRefused(null);
     if (!auto) play('lens-click');
   };
 
@@ -283,6 +301,8 @@ export function Game({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDone }
     if (m === method || Object.keys(measures).length > 0) return;
     play('lens-click');
     S.dial = DIAL_PRESET; S.hx = S.hy = 0; S.contact = 0;
+    S.moved = { OD: false, OS: false };
+    setRefused(null);
     live.current.method = m;
     setMethod(m);
     setPhase(m === 'icare' ? 'measure' : numbed && S.dye > 0.1 ? 'measure' : 'prep');
@@ -405,6 +425,9 @@ export function Game({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDone }
                 <Button variant="glass" size="md" icon="lock" sfx={false} onClick={lock} class="tn-lock">
                   {measures[eye] ? t.relock(eye, measures[eye]!.reading) : t.lock(eye)}
                 </Button>
+                {(refused === 'drum' || (refused === 'centre' && ui.err > LOCK_CENTRE_MAX)) && (
+                  <p class="tn-note tn-note--warn" role="alert">{refused === 'centre' ? t.lockNeedCentre : t.lockNeedDrum}</p>
+                )}
                 </div>
               )}
               {method === 'icare' && measures[eye] && <p class="tn-note">{fix(loc, t.icareNote(eye, measures[eye]!.reading, ICARE_SHOTS))}</p>}

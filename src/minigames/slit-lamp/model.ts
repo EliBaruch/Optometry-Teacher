@@ -35,6 +35,8 @@ export interface LampSetting {
   mag: Mag;
   filter: FilterId;
   lightsOff: boolean;
+  /** The examiner draws the lower lid down, exposing the inferior fornix and palpebral conjunctiva. */
+  lidDown?: boolean;
 }
 
 export const TECHNIQUES: Technique[] = ['diffuse', 'broad', 'section', 'conical', 'retro'];
@@ -97,15 +99,17 @@ export function clarity(sign: string, s: LampSetting, grade = 0): number {
   const a = Math.abs(s.angle);
   switch (sign) {
     // — lids & conjunctiva: bright, broad light at modest power
-    case 'lids/ptosis': case 'lids/lid-edema': case 'lids/chalazion': case 'lids/hordeolum':
+    case 'lids/ptosis': case 'lids/lid-edema': case 'lids/chalazion': case 'lids/hordeolum': case 'lids/vesicles':
     case 'lids/ectropion': case 'lids/entropion': case 'lids/meibomian-dysfunction':
     case 'conj/injection/diffuse-injection': case 'conj/injection/ciliary-flush': case 'conj/injection/sectoral-injection':
     case 'conj/discharge/discharge-mucopurulent': case 'conj/discharge/discharge-watery': case 'conj/discharge/discharge-stringy':
     case 'conj/subconjunctival-hemorrhage': case 'conj/pinguecula': case 'conj/pterygium': case 'conj/chemosis':
       return white * by({ diffuse: 1, broad: 0.9, section: 0.25, conical: 0.2, retro: 0.2 });
-    case 'lids/anterior-blepharitis': case 'lids/trichiasis': case 'lids/vesicles':
-    case 'conj/papillae': case 'conj/giant-papillae': case 'conj/follicles':
+    case 'lids/anterior-blepharitis': case 'lids/trichiasis':
       return white * by({ diffuse: hi ? 1 : 0.4, broad: hi ? 0.95 : 0.4, section: 0.2, conical: 0.2, retro: 0.2 });
+    // papillae and follicles live on the palpebral conjunctiva: the lid has to be drawn down to see them
+    case 'conj/papillae': case 'conj/giant-papillae': case 'conj/follicles':
+      return white * (s.lidDown ? 1 : 0.3) * by({ diffuse: hi ? 1 : 0.4, broad: hi ? 0.95 : 0.4, section: 0.2, conical: 0.2, retro: 0.2 });
     // — cornea
     case 'cornea/stroma/ulcer': case 'cornea/stroma/infiltrate': case 'cornea/deposits/foreign-body':
     case 'cornea/deposits/rust-ring': case 'cornea/stroma/pannus':
@@ -175,7 +179,8 @@ export function techniqueHint(sign: string, locale: Locale = 'en'): string {
   if (sign === 'iris/transillumination') return he ? HINT_HE.transillum : 'Retro-illumination: bounce light off the fundus and look for light through the iris.';
   if (sign.startsWith('iris/')) return he ? HINT_HE.iris : 'Broad beam or diffuse light, 16×, across the iris surface.';
   if (sign.startsWith('lens/')) return he ? HINT_HE.lens : 'Optic section through the pupil, or retro-illumination against the red reflex, 16×+.';
-  if (r === 'lids' || r === 'conj') return he ? HINT_HE.lidsConj : 'Diffuse light at low power — then 16× for fine detail such as follicles.';
+  if (sign === 'conj/papillae' || sign === 'conj/giant-papillae' || sign === 'conj/follicles') return he ? HINT_HE.palpebral : 'Draw the lower lid down (V) and look at the palpebral conjunctiva in diffuse light at 16× or more: papillae are red tiles with a central vessel, follicles are pale domes with vessels round the base.';
+  if (r === 'lids' || r === 'conj') return he ? HINT_HE.lidsConj : 'Diffuse light at low power for the lids and bulbar conjunctiva — then draw the lower lid down (V) at 16× for papillae or follicles.';
   return he ? HINT_HE.fallback : 'Change the beam, magnification or filter and look again.';
 }
 

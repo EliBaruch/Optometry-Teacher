@@ -36,6 +36,41 @@ describe('RAPD dynamics by grade', () => {
     expect(t4!).toBeLessThan(1.2);
     expect(t1!).toBeGreaterThan(0.6);
   });
+  /** A real swing: ~4 s on the healthy eye, a 0.3 s dark transit, then the RAPD eye. Size change of the lit pupil every 0.1 s. */
+  function swing(grade: 0 | 1 | 2 | 3 | 4): number[] {
+    const sim = new PupilSim(profiles(buildFindings(40, grade ? { pupils: { rapd: 'OD', rapdGrade: grade } } : {})));
+    run(sim, 4, onOS);
+    run(sim, 0.3, dark);
+    const s0 = sim.size.OD;
+    const out: number[] = [];
+    for (let i = 1; i <= 4 * 60; i++) { sim.step(1 / 60, onOD); if (i % 6 === 0) out.push(sim.size.OD - s0); }
+    return out;
+  }
+  const at = (tr: number[], s: number) => tr[Math.round(s * 10) - 1]!;
+  const onsetOf = (tr: number[]) => (tr.findIndex((d) => d > 0.3) + 1) / 10;
+  it('each grade shows its standard swing response: 1+ constriction then escape, 2+ stall then dilation, 3-4+ at once', () => {
+    const [h, g1, g2, g3, g4] = ([0, 1, 2, 3, 4] as const).map(swing);
+    // healthy: only the small transit wobble, then constricted again
+    expect(Math.max(...h!)).toBeLessThan(0.25);
+    expect(Math.abs(at(h!, 3))).toBeLessThan(0.05);
+    // 1+: a weak initial constriction after arrival, then slow redilation (escape)
+    const early1 = Math.max(...g1!.slice(0, 5)), dip1 = Math.min(...g1!.slice(3, 14));
+    expect(early1 - dip1).toBeGreaterThan(0.08);
+    expect(at(g1!, 3)).toBeGreaterThan(dip1 + 0.3);
+    // 2+: an initial stall (no movement for about half a second), then dilation
+    expect(Math.abs(at(g2!, 0.9) - at(g2!, 0.4))).toBeLessThan(0.06);
+    expect(at(g2!, 3)).toBeGreaterThan(1);
+    // 3+ and 4+: dilation at once
+    expect(at(g3!, 0.6)).toBeGreaterThan(0.4);
+    expect(at(g4!, 0.6)).toBeGreaterThan(0.4);
+    // ordering: onset of dilation and its size both follow the grade
+    expect(onsetOf(g1!)).toBeGreaterThan(onsetOf(g2!) + 0.5);
+    expect(onsetOf(g2!)).toBeGreaterThan(onsetOf(g3!) + 0.5);
+    expect(onsetOf(g3!)).toBeGreaterThanOrEqual(onsetOf(g4!));
+    expect(at(g1!, 3)).toBeLessThan(at(g2!, 3));
+    expect(at(g2!, 3)).toBeLessThan(at(g3!, 3));
+    expect(at(g3!, 3)).toBeLessThan(at(g4!, 3));
+  });
   it('swinging back to the healthy eye re-constricts both', () => {
     const sim = new PupilSim(profiles(buildFindings(40, { pupils: { rapd: 'OS', rapdGrade: 3 } })));
     run(sim, 3, onOD);

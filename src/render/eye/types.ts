@@ -34,11 +34,27 @@ export interface EyeState {
   chemosis?: number; // 0..1
   pinguecula?: boolean;
   pterygium?: boolean;
+  /**
+   * The examiner draws the lower lid down with a thumb (0..1), exposing the inferior
+   * fornix and palpebral conjunctiva — where papillae and follicles are drawn.
+   */
+  lowerLidDown?: number;
+  /** Papillary reaction on the palpebral conjunctiva (red velvety tiles, each with a central vessel). */
   papillae?: boolean;
+  /** Giant (≥ 1 mm) cobblestone papillae instead of fine ones. */
+  giantPapillae?: boolean;
+  /** Follicular reaction: pale translucent domes, vessels round the base, mostly in the fornix. */
   follicles?: boolean;
   discharge?: 'none' | 'watery' | 'mucopurulent' | 'stringy';
+  /** Diffuse lid oedema (0..1): puffy lids, effaced crease. */
   lidSwelling?: number; // 0..1
   lidMarginRed?: boolean; // blepharitis / MGD
+  /** Grouped vesicles and crusts on an erythematous base on the upper-lid skin (zoster / herpes simplex). */
+  vesicles?: boolean;
+  /** Acute external hordeolum: hot red swelling pointing at the upper lid margin with a yellow pus point. */
+  hordeolum?: boolean;
+  /** Chalazion: firm, quiet, skin-coloured nodule in the upper tarsus, away from the margin. */
+  chalazion?: boolean;
 
   // ── cornea
   cornealHaze: number; // 0..1 (edema)

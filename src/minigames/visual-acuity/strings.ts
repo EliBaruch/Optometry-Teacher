@@ -176,7 +176,8 @@ export const S = defineStrings({
     // ── practice answer line
     answerVa: (od: string, os: string, story: string) => `VA sc OD ${od}, OS ${os} — ${story}.`,
     answerPh: (od: string, os: string, story: string) => `${od}; ${os} — ${story}.`,
-    answerPhPart: (eye: string, sc: string, ph: string, improves: boolean) => `${eye} ${sc} → PH ${ph} (${improves ? 'improves' : 'NI'})`,
+    answerPhPart: (eye: string, sc: string, ph: string, call: 'improves' | 'no-improvement' | 'not-needed') =>
+      call === 'not-needed' ? `${eye} ${sc} (pinhole not needed: already 20/25 or better)` : `${eye} ${sc} → PH ${ph} (${call === 'improves' ? 'improves' : 'NI'})`,
   },
   he: {
     // ── headers
@@ -327,7 +328,8 @@ export const S = defineStrings({
     chPhExplainNi: 'החריר מבטל את חוסר המיקוד, אז טשטוש שנשאר בא ממשהו שהאופטיקה לא יכולה לתקן — קטרקט, מקולה או עצב הראייה. בודקים וממשיכים לברר.',
     answerVa: (od: string, os: string, story: string) => `VA ללא תיקון OD ${od}, OS ${os} — ${story}.`,
     answerPh: (od: string, os: string, story: string) => `${od}; ${os} — ${story}.`,
-    answerPhPart: (eye: string, sc: string, ph: string, improves: boolean) => `${eye} ${sc} ← חריר ${ph} (${improves ? 'יש שיפור' : 'NI'})`,
+    answerPhPart: (eye: string, sc: string, ph: string, call: 'improves' | 'no-improvement' | 'not-needed') =>
+      call === 'not-needed' ? `${eye} ${sc} (חריר לא נדרש: כבר 20/25 או טוב יותר)` : `${eye} ${sc} ← חריר ${ph} (${call === 'improves' ? 'יש שיפור' : 'NI'})`,
   },
 });
 

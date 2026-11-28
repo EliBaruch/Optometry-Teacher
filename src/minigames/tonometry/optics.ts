@@ -12,7 +12,8 @@ export const METHOD_LABEL: Record<Method, string> = { goldmann: 'Goldmann applan
 
 export const DIAL_MIN = 0;
 export const DIAL_MAX = 80;
-export const DIAL_PRESET = 15; // procedure: preset between 1 and 2 g
+/** Procedure: set the drum to 1 g (10 mmHg) before contact, then turn up to the endpoint. */
+export const DIAL_PRESET = 10;
 /** Ideal fluorescein: mire width about 1/10 of the ring diameter. */
 export const DYE_BAND = { lo: 0.36, hi: 0.64 } as const;
 export const CONTACT_WARN_S = 20;
@@ -66,6 +67,21 @@ export function endpointOf(offset: number, tol = 0.6): Endpoint {
 export const centreError = (x: number, y: number) => Math.hypot(x, y);
 export const CENTRE_TOL = 0.13;
 export const alignQuality = (err: number) => clamp01(1 - Math.max(0, err - CENTRE_TOL) / 0.4);
+/** Beyond this the arcs are visibly unequal: a Goldmann reading is not taken at all. */
+export const LOCK_CENTRE_MAX = 2 * CENTRE_TOL;
+
+/**
+ * Why a Goldmann lock is refused, or null if it may be recorded. Mires well off-centre
+ * give no valid endpoint, and a drum never turned from its preset is not a measurement.
+ */
+export function lockRefusal(centreErr: number, drumMoved: boolean): 'centre' | 'drum' | null {
+  if (centreErr > LOCK_CENTRE_MAX) return 'centre';
+  if (!drumMoved) return 'drum';
+  return null;
+}
+
+/** Head/fixation drift amplitude; reduced motion calms it, for the view and the scoring alike. */
+export const driftAmplitude = (difficulty: number, reduced: boolean) => (0.025 + 0.09 * clamp01(difficulty)) * (reduced ? 0.3 : 1);
 
 /** Deterministic patient micro-movement (head/fixation drift) of the ring centre. */
 export function drift(t: number, amp: number, phase: number): { x: number; y: number } {

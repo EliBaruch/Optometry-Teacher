@@ -9,7 +9,9 @@ import { drawCornealFindings, drawLensInPupil, drawStain } from './cornea';
 import { eyeGeometry, type EyeGeometry } from './geometry';
 import { drawPterygium, drawSclera } from './globe';
 import { drawIrisTexture, paintIris } from './iris';
+import { drawLidLesionsOver, drawLidLesionsUnder } from './lid-lesions';
 import { drawLidMargins, drawLidShadows, drawSkin, drawStringyMucus, fillAll, fissurePath } from './lids';
+import { drawPalpebralConj } from './palpebral';
 import { drawSlitBeam, type SlitBeam } from './slit';
 import type { EyeState } from './types';
 
@@ -176,6 +178,7 @@ function drawReflections(ctx: CanvasRenderingContext2D, g: EyeGeometry, s: EyeSt
 
 function drawScene(ctx: CanvasRenderingContext2D, g: EyeGeometry, s: EyeState, t: number): void {
   drawSkin(ctx, g, s);
+  drawLidLesionsUnder(ctx, g, s);
   ctx.save();
   ctx.beginPath();
   fissurePath(ctx, g);
@@ -183,10 +186,12 @@ function drawScene(ctx: CanvasRenderingContext2D, g: EyeGeometry, s: EyeState, t
   drawSclera(ctx, g, s);
   drawIrisLayer(ctx, g, s);
   if (s.pterygium) drawPterygium(ctx, g, s.irisSeed);
+  drawPalpebralConj(ctx, g, s);
   if (s.discharge === 'stringy') drawStringyMucus(ctx, g);
   drawLidShadows(ctx, g, s, t);
   ctx.restore();
   drawLidMargins(ctx, g, s);
+  drawLidLesionsOver(ctx, g, s);
 }
 
 /**

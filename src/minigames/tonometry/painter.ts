@@ -22,7 +22,21 @@ export interface Scene {
   reduced: boolean;
 }
 
-const RING_R = 0.245;
+export const RING_R = 0.245;
+
+/**
+ * Horizontal shift of each semicircle's centre (px). The upper arc sits at +P, the
+ * lower at -P, so their inner edges meet when P equals the inner ring radius. In the
+ * instrument the biprism shift is fixed and the tear ring grows with force: too little
+ * force (offset < 0) leaves the ring smaller than the shift, so P > inner radius and the
+ * arcs are apart; too much force (offset > 0) gives P < inner radius and they overlap.
+ */
+export function mireShift(offset: number, dye: number, S: number): number {
+  const r = RING_R * S;
+  const ri = r - (mireWidth(dye) * r) / 2;
+  // never below 0: however hard you press, the halves only overlap more, they never swap sides
+  return clamp(ri - offset * SHIFT_PER_MMHG * S, 0, 0.75 * S);
+}
 
 export class FieldPainter {
   private bg: HTMLCanvasElement | null = null;
@@ -106,8 +120,7 @@ export class FieldPainter {
   private mires(ctx: CanvasRenderingContext2D, S: number, rx: number, ry: number, sc: Scene) {
     const r = RING_R * S;
     const w = mireWidth(sc.dye) * r;
-    const ri = r - w / 2;
-    const P = clamp(ri + sc.offset * SHIFT_PER_MMHG * S, -0.2 * S, 0.75 * S);
+    const P = mireShift(sc.offset, sc.dye, S);
     const alpha = 1 - sc.blink * 0.95;
     const mid = S / 2;
     ctx.save();

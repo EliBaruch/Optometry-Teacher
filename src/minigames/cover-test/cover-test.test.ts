@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { buildFindings, createRng, type Deviation, type Eye } from '@core';
 import { turnToGaze, CoverSim, baseMatches, describe as desc, resolve, residual, truthOf, type Prism } from './model';
 import { report, flagFor, pattern } from './report';
-import { scoreCall, totalScore, prismCredit, techniqueScore } from './scoring';
+import { examined, scoreCall, totalScore, prismCredit, techniqueScore } from './scoring';
 import { makeChallenge, makeScenario } from './practice';
 
 const sim = (dev: Deviation, seed = 1) => new CoverSim(resolve(dev), createRng(seed), 0.3);
@@ -144,12 +144,42 @@ describe('scoring', () => {
     expect(scoreCall(truth, { ...good, kind: 'intermittent' }).score).toBeCloseTo(0.82);
   });
   it('prism tolerance', () => { expect(prismCredit(2)).toBe(1); expect(prismCredit(6)).toBe(0.5); expect(prismCredit(12)).toBe(0); });
-  it('untested target costs a quarter, not half', () => {
-    const stats = (() => { const s = sim({ horizontal: 12, vertical: 0, type: 'tropia', deviatingEye: 'OS' }); return s.stats; })();
-    const one = totalScore([truth, truth], [good, null], [{ ...stats, held: { OD: 1, OS: 1 }, uncovered: { OD: 1, OS: 0 }, alt: 3, prismUsed: true, neutralised: true }, null]);
-    expect(one.accuracy).toBeGreaterThan(0.7);
+  const full = { held: { OD: 1, OS: 1 }, uncovered: { OD: 1, OS: 1 }, alt: 3, prismUsed: true, neutralised: true, overshot: true };
+  it('an untested target scores nothing for its half: never more than an attempted call', () => {
+    const one = totalScore([truth, truth], [good, null], [full, null]);
+    expect(one.accuracy).toBeCloseTo(0.5);
     expect(one.perfect).toBe(false);
+    const wrong = { kind: 'phoria' as const, dir: 'exo' as const, prism: null };
+    expect(totalScore([truth, truth], [good, wrong], [full, full]).accuracy).toBeGreaterThanOrEqual(one.accuracy);
     expect(techniqueScore(null, truth)).toBe(0);
+  });
+  it('a call made without covering and uncovering each eye earns nothing', () => {
+    const ortho = resolve({ horizontal: 0, vertical: 0, type: 'ortho' });
+    const none = { held: { OD: 0, OS: 0 }, uncovered: { OD: 0, OS: 0 }, alt: 0, prismUsed: false, neutralised: false, overshot: false };
+    const orthoCall = { kind: 'ortho' as const, dir: 'none' as const, prism: null };
+    expect(examined(none)).toBe(false);
+    expect(examined({ ...none, held: { OD: 1, OS: 1 }, uncovered: { OD: 1, OS: 0 } })).toBe(false);
+    expect(examined(full)).toBe(true);
+    expect(totalScore([ortho, ortho], [orthoCall, null], [none, none]).accuracy).toBe(0);
+  });
+  it('default patient: a proper exam always outscores no exam, and a 2Δ near exophoria called ortho is right', () => {
+    const f = buildFindings(40);
+    const tr = [truthOf(f, 'distance'), truthOf(f, 'near')];
+    expect(tr[1]).toMatchObject({ kind: 'phoria', dir: 'exo' });
+    expect(tr[1]!.mag).toBeLessThanOrEqual(2);
+    const orthoCall = { kind: 'ortho' as const, dir: 'none' as const, prism: null };
+    const none = { held: { OD: 0, OS: 0 }, uncovered: { OD: 0, OS: 0 }, alt: 0, prismUsed: false, neutralised: false, overshot: false };
+    const exam = { ...full, prismUsed: false, neutralised: false, overshot: false };
+    const noExam = totalScore(tr, [orthoCall, null], [none, none]).accuracy;
+    const oneDistance = totalScore(tr, [orthoCall, null], [exam, none]).accuracy;
+    const both = totalScore(tr, [orthoCall, orthoCall], [exam, exam]).accuracy;
+    expect(noExam).toBe(0);
+    expect(oneDistance).toBeGreaterThan(noExam);
+    expect(both).toBeGreaterThan(0.9);
+    expect(both).toBeGreaterThan(oneDistance);
+    expect(scoreCall(tr[1]!, orthoCall)).toMatchObject({ dirOk: true, score: 1 });
+    // a measurable phoria is not ortho
+    expect(scoreCall(resolve({ horizontal: -6, vertical: 0, type: 'phoria' }), orthoCall).score).toBeLessThan(0.6);
   });
 });
 

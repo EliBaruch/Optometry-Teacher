@@ -1,5 +1,5 @@
 import {
-  createRng, pickStrings, TEST_CATALOG, testText, URGENCIES,
+  createRng, pickStrings, TECH_SKILL_CREDIT, TEST_CATALOG, testText, URGENCIES,
   type ClinicalCase, type Confidence, type Diagnosis, type DiagnosisCategory, type HistoryCategory, type HistoryQuestion, type Locale,
   type MiniGameModule, type MiniGameResult, type ModeModule, type RevealedFinding, type RunSnapshot, type TestCategory, type TestId, type Urgency,
 } from '@core';
@@ -54,9 +54,13 @@ export function testName(id: TestId, mg?: MiniGameModule, locale: Locale = 'en')
   return TEST_CATALOG[id]?.name ?? mg?.title ?? id;
 }
 
-/** Result produced when the technician runs a test (half skill credit, instant). */
+/**
+ * Result produced when the technician runs a test (instant). Scoring gives an auto-run test exactly
+ * half of its skill share (TECH_SKILL_CREDIT in core, the one place it is decided); `accuracy`
+ * carries the same number so anything that displays it agrees with the score.
+ */
 export function techResult(mg: MiniGameModule, kase: ClinicalCase): MiniGameResult {
-  return { testId: mg.id, accuracy: 0.5, timeMs: 0, findings: mg.report(kase.findings, kase.patient), autoRun: true };
+  return { testId: mg.id, accuracy: TECH_SKILL_CREDIT, timeMs: 0, findings: mg.report(kase.findings, kase.patient), autoRun: true };
 }
 
 /** Is the technician allowed in this mode? (No mode / unknown mode = yes.) */
@@ -220,10 +224,15 @@ export function searchDiagnoses(all: readonly Diagnosis[], query: string, locale
 
 /* ── Diagnosis board ─────────────────────────────────────────────────────── */
 
-/** The answer and its differentials in a deterministic, case-specific shuffled order. */
-export function boardOrder(kase: ClinicalCase): string[] {
+/**
+ * The answer and its differentials, shuffled per ATTEMPT: `attempt` is the session's start time,
+ * so the right card sits somewhere new each time a case is played (its position cannot be
+ * memorised), yet the order is stable while that attempt is open (re-opening the board, or
+ * re-mounting the scene, never reshuffles).
+ */
+export function boardOrder(kase: ClinicalCase, attempt: number | string): string[] {
   const ids = [...new Set([kase.diagnosis, ...kase.differentials])];
-  return createRng(`board:${kase.id}`).shuffle(ids);
+  return createRng(`board:${kase.id}:${attempt}`).shuffle(ids);
 }
 
 export const prettifyId = (id: string): string => id.replace(/[-_]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());

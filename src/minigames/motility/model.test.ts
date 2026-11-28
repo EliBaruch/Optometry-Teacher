@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { buildFindings, createRng } from '@core';
-import { classifyMotility, convTruth, ConvSim, convergenceDeg, eyeGazeAt, misalignment, multiplierGrid, recoveryFor, trueGrid } from './model';
+import { BLUR_REPORT_D, PUSHUP_FAR_CM, classifyMotility, convTruth, ConvSim, convergenceDeg, defocusD, expectedPushupD, eyeGazeAt, misalignment, multiplierGrid, recoveryFor, trueGrid } from './model';
 import { motilityScenario, convergenceScenario, classifyConvergence, motilityChallenge, convergenceChallenge } from './practice';
 import { reportConvergence, reportMotility } from './report';
 import { GAZE_IDS } from './model';
-import { gradingScore, convergenceAccuracy, missedDeficitShare, motilityAccuracy } from './scoring';
+import { gradingScore, convergenceAccuracy, missedDeficitShare, motilityAccuracy, pushupScore, rulerScore } from './scoring';
 
 describe('motility model', () => {
   it('normal findings give full equal gaze and no misalignment', () => {
@@ -149,8 +149,43 @@ describe('scoring', () => {
     expect(motilityAccuracy({ grading: 1, visited: 9, seconds: 30 })).toBeCloseTo(1);
   });
   it('convergence accuracy', () => {
-    expect(convergenceAccuracy({ breakErr: 0, recoveryErr: 0, breakCm: 6, recoveryCm: 7.5, ampErrD: [0, 0], fastShare: 0, trials: 1 })).toBeCloseTo(1);
-    expect(convergenceAccuracy({ breakErr: 8, recoveryErr: null, breakCm: 6, recoveryCm: 7.5, ampErrD: [], fastShare: 1, trials: 3 })).toBeLessThan(0.1);
+    expect(convergenceAccuracy({ breakErr: 0, recoveryErr: 0, breakCm: 6, recoveryCm: 7.5, ampErr: [{ cm: 0, d: 0 }, { cm: 0, d: 0 }], fastShare: 0, trials: 1 })).toBeCloseTo(1);
+    expect(convergenceAccuracy({ breakErr: 8, recoveryErr: null, breakCm: 6, recoveryCm: 7.5, ampErr: [], fastShare: 1, trials: 3 })).toBeLessThan(0.1);
+    expect(rulerScore(1)).toBe(1);
+    expect(rulerScore(-1)).toBe(1);
+    expect(rulerScore(2)).toBeCloseTo(0.5);
+    expect(rulerScore(3)).toBe(0);
+    expect(pushupScore({ cm: -4, d: 0.12 })).toBe(1); // presbyope: tiny in dioptres
+    expect(pushupScore({ cm: -0.9, d: 2 })).toBe(1); // high amplitude: tiny on the ruler
+    expect(pushupScore({ cm: -3, d: 1.5 })).toBe(0);
+  });
+  /**
+   * A flawless run at the taught steady pace (3 cm/s) with a normal 0.3 s reaction: the break and
+   * the push-up blur are marked 0.3 s after they happen, the recovery 0.3 s after fusion returns.
+   */
+  function humanRun(age: number, npcCm: number) {
+    const REACT = 0.3, V = 3, dt = 1 / 120;
+    const f = buildFindings(age, { motility: { npcCm } });
+    const t = convTruth(f, createRng(2), 0);
+    const sim = new ConvSim(t);
+    let d = 40, at = -1;
+    while (at < 0 || d > 0) { d -= V * dt; if (sim.step(dt * 1000, d) === 'broken' && at < 0) at = 0; if (at >= 0 && (at += dt) >= REACT) break; }
+    const brk = d;
+    at = -1;
+    while (d < 40) { d += V * dt; if (sim.step(dt * 1000, d) === 'fused' && at < 0) at = 0; if (at >= 0 && (at += dt) >= REACT) break; }
+    const rec = d;
+    const ampD = f.accommodation.amplitudeD.OD;
+    d = PUSHUP_FAR_CM; at = -1;
+    while (d > 1.5) { d -= V * dt; if (defocusD(d, ampD) >= BLUR_REPORT_D && at < 0) at = 0; if (at >= 0 && (at += dt) >= REACT) break; }
+    const ampErr = { cm: d - 100 / expectedPushupD(ampD), d: 100 / d - expectedPushupD(ampD) };
+    return convergenceAccuracy({ breakErr: brk - t.breakCm, recoveryErr: rec - t.recoveryCm, breakCm: t.breakCm, recoveryCm: t.recoveryCm, ampErr: [ampErr, ampErr], fastShare: 0, trials: 1 });
+  }
+  it('a flawless run with a human 0.3 s reaction at the taught pace scores at least 0.9', () => {
+    expect(humanRun(30, 6)).toBeGreaterThanOrEqual(0.9);
+    expect(humanRun(12, 5)).toBeGreaterThanOrEqual(0.9); // ~15 D of accommodation
+    expect(humanRun(8, 4)).toBeGreaterThanOrEqual(0.9);
+    expect(humanRun(25, 14)).toBeGreaterThanOrEqual(0.9); // receded NPC
+    expect(humanRun(55, 8)).toBeGreaterThanOrEqual(0.9); // presbyope, blur at the far end
   });
 });
 

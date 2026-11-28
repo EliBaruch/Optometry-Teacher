@@ -14,7 +14,7 @@ const pupils: MiniGameModule = {
   teaches: [
     'Swinging flashlight: hold about 3 s on each eye, swing briskly and evenly, never across the nose',
     'A relative afferent pupillary defect: both pupils dilate when the light reaches the affected eye',
-    'RAPD grade: 1-2+ the lit pupil dilates after a delay, 3-4+ it dilates at once',
+    'RAPD grade: 1+ a weak first constriction, then redilation (escape); 2+ an initial stall, then dilation; 3-4+ dilation at once',
     'Anisocoria greater in the dark points to the small pupil (Horner pattern, with ptosis and dilation lag)',
     'Anisocoria greater in the light points to the large pupil (tonic, third nerve or drug-blocked)',
     'Light-near dissociation: poor reaction to light, brisk constriction to near',

@@ -54,6 +54,7 @@
 .tn-actions { display: flex; flex-direction: column; gap: 12px; }
 .tn-lock { align-self: stretch; }
 .tn-note { margin: 0; font-size: 0.8rem; color: var(--lm-ink-2); text-align: center; }
+.tn-note--warn { padding: 6px 10px; border-radius: 10px; font-weight: 700; color: var(--lm-ink); background: var(--lm-vivid-orange); }
 /* gauge */
 .tn-gauge { position: relative; flex: 1; height: 12px; margin: 8px 0 4px; border-radius: 99px; background: rgba(0, 0, 0, 0.5); overflow: hidden; }
 .tn-gauge--sm { height: 9px; margin: 0; }

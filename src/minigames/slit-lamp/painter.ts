@@ -55,7 +55,7 @@ export function createPainter(canvas: HTMLCanvasElement): LampPainter {
     const tech = technique(s);
     const f = [p.eye, tech, s.filter, s.lightsOff ? 1 : 0, st.acCells, st.acFlare, st.keraticPrecipitates ? 1 : 0, st.punctateKeratitis ? 1 : 0,
       st.dendrite ? 1 : 0, st.abrasion ? 1 : 0, st.ulcer, st.cornealHaze, st.lensOpacity, st.lensType, st.hypopyon, st.hyphema,
-      st.papillae ? 1 : 0, st.irisNeovascularization ? 1 : 0, st.pupilShape, st.foreignBody ? 1 : 0, st.pupilMm.toFixed(1)].join('|');
+      st.papillae ? 1 : 0, st.follicles ? 1 : 0, st.lowerLidDown ?? 0, st.irisNeovascularization ? 1 : 0, st.pupilShape, st.foreignBody ? 1 : 0, st.pupilMm.toFixed(1)].join('|');
     if (tech === 'section' || tech === 'conical') return `${f}|${s.widthMm.toFixed(2)}|${s.angle}|${p.pan.x.toFixed(2)}|${p.pan.y.toFixed(2)}|${p.t.toFixed(1)}`;
     return f;
   };

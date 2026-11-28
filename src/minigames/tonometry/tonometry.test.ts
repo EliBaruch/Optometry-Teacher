@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { buildFindings, createRng } from '@core';
-import { mireWidth, apparentOffset, classify, dyeBias, endpointOf, flagFor, icareMean, icareShot, pulse, pulseAmp } from './optics';
+import {
+  mireWidth, apparentOffset, CENTRE_TOL, classify, DIAL_PRESET, driftAmplitude, dyeBias, endpointOf, flagFor, icareMean, icareShot, LOCK_CENTRE_MAX, lockRefusal,
+  pulse, pulseAmp,
+} from './optics';
 import { assess, endpointScore, scoreEye } from './scoring';
 import { buildReport, clockTime, report } from './report';
 import { makeChallenge, makeScenario } from './practice';
@@ -32,6 +35,66 @@ describe('optics', () => {
     expect(icareShot(15, 0.6, 0).accepted).toBe(false);
     expect(icareMean([icareShot(15, 0, 0), icareShot(15, 0, 0)])).toBe(15);
     expect(icareMean([icareShot(15, 0.9, 0)])).toBeNull();
+  });
+});
+
+describe('locking a Goldmann reading', () => {
+  it('the drum is preset to 1 g, the usual start, not near a normal pressure', () => {
+    expect(DIAL_PRESET).toBe(10);
+  });
+  it('refuses a lock with the mires well off-centre or a drum never turned', () => {
+    expect(lockRefusal(0.5, true)).toBe('centre');
+    expect(lockRefusal(LOCK_CENTRE_MAX + 0.01, true)).toBe('centre');
+    expect(lockRefusal(0.05, false)).toBe('drum');
+    expect(lockRefusal(0.6, false)).toBe('centre');
+    expect(lockRefusal(CENTRE_TOL, true)).toBeNull();
+    expect(lockRefusal(0.05, true)).toBeNull();
+  });
+  it('the untouched start position (mires 0.42-0.75 off-centre) can never be locked', () => {
+    expect(LOCK_CENTRE_MAX).toBeLessThan(0.42);
+  });
+  it('reduced motion calms the drift (Game.tsx draws and scores the ring centre from this one amplitude)', () => {
+    expect(driftAmplitude(1, true)).toBeCloseTo(driftAmplitude(1, false) * 0.3);
+    expect(driftAmplitude(0.5, false)).toBeCloseTo(0.07);
+  });
+});
+
+describe('mount / lock flow', () => {
+  it('pressing L with the mires off-centre and the drum untouched records nothing and says why', async () => {
+    const { default: mod } = await import('./index');
+    const rng = createRng(3);
+    const sc = makeScenario(rng, 0.4);
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const audio = { play() {}, music() {}, unlock() {}, setVolumes() {} };
+    const fx = { shake() {}, flash() {}, burst() {}, floatText() {}, hitstop() {}, vignette() {} };
+    const cleanup = mod.mount(host, { patient: sc.patient, findings: sc.findings, mode: 'practice', difficulty: 0.4, rng, audio, fx, reducedMotion: true, locale: 'en' } as never, () => {});
+    const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    await wait(30);
+    const click = (text: RegExp) => {
+      const b = [...host.querySelectorAll('button')].find((x) => text.test(x.textContent ?? ''));
+      expect(b, String(text)).toBeTruthy();
+      b!.click();
+    };
+    click(/Skip/);
+    await wait(20);
+    const root = host.querySelector('.tn-root') as HTMLElement;
+    expect(root.dataset.phase).toBe('prep');
+    click(/Instil/);
+    await wait(250);
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'F' })); // hold the strip to the lid
+    await wait(700);
+    window.dispatchEvent(new KeyboardEvent('keyup', { key: 'F' }));
+    await wait(20);
+    click(/slit lamp/);
+    await wait(30);
+    expect(root.dataset.phase).toBe('measure');
+    root.dispatchEvent(new KeyboardEvent('keydown', { key: 'l', bubbles: true }));
+    await wait(20);
+    expect(host.querySelector('.tn-note--warn')?.textContent).toMatch(/centre the mires/);
+    expect(host.querySelector('.tn-prog__eye.is-done')).toBeNull();
+    cleanup();
+    host.remove();
   });
 });
 

@@ -6,6 +6,11 @@
  * pupils are driven by the SAME consensual signal (equal efferent output), so
  * a lit healthy eye constricts both, and lighting the RAPD eye makes both dilate.
  *
+ * An RAPD eye's signal also fades under sustained light (escape), and how much
+ * of a first response it still gives is what separates the grades on a swing:
+ * 1+ a weak initial constriction, then slow redilation (escape); 2+ an initial
+ * stall, then dilation; 3+ and 4+ immediate dilation.
+ *
  * Efferent: each pupil moves between its own dark and light diameters with a
  * latency (~0.22 s) and eye-specific time constants (brisk, sluggish, tonic,
  * Horner dilation lag).
@@ -24,8 +29,13 @@ export interface EyeProfile {
   near: number;
   /** Afferent transmission 0..1 (1 = healthy optic nerve). */
   transmit: number;
-  /** Afferent build-up time constant (s); slower for low-grade RAPD. */
+  /** Afferent build-up time constant (s). */
   affUp: number;
+  /** Afferent signal (0..1) right after the light arrives on a rested eye; fades to `transmit`. */
+  onset: number;
+  /** Seconds the onset signal holds before it fades, and its fade time constant (escape). */
+  hold: number;
+  tauEscape: number;
   tauIn: number;
   tauOut: number;
   /** Sympathetic dilation lag (Horner-type). */
@@ -35,8 +45,21 @@ export interface EyeProfile {
 }
 
 export const LATENCY_S = 0.22;
-const TRANSMIT_BY_GRADE: Record<number, number> = { 1: 0.5, 2: 0.25, 3: 0.1, 4: 0.015 };
-const AFF_UP_BY_GRADE: Record<number, number> = { 1: 0.95, 2: 0.55, 3: 0.12, 4: 0.1 };
+/**
+ * Per RAPD grade: sustained transmission, the onset signal on a rested eye, how long it holds and how
+ * fast it fades. 1+ starts almost as strong as the fellow eye (a weak re-constriction) and escapes
+ * slowly; 2+ starts just strong enough to hold the pupil (a stall) and then fades; 3+/4+ have no
+ * onset response, so the pupils dilate at once.
+ */
+const RAPD_BY_GRADE: Record<number, { transmit: number; onset: number; hold: number; tauEscape: number }> = {
+  1: { transmit: 0.3, onset: 0.95, hold: 0.35, tauEscape: 0.9 },
+  2: { transmit: 0.14, onset: 0.55, hold: 0.55, tauEscape: 0.45 },
+  3: { transmit: 0.06, onset: 0.06, hold: 0, tauEscape: 1 },
+  4: { transmit: 0.015, onset: 0.015, hold: 0, tauEscape: 1 },
+};
+const HEALTHY = { transmit: 1, onset: 1, hold: 0, tauEscape: 1 };
+/** An unlit eye regains its onset response with this time constant (s). */
+const RECOVER_S = 0.9;
 
 export function ptosisEyes(f: PatientFindings): Eye[] {
   const out = new Set<Eye>(f.external?.ptosis ?? []);
@@ -69,8 +92,8 @@ export function profiles(f: PatientFindings): Record<Eye, EyeProfile> {
     return {
       eye, light, dark,
       near: nearConstricts ? Math.max(1.6, Math.min(light, nearBase)) : dark,
-      transmit: grade ? TRANSMIT_BY_GRADE[grade] ?? 0.25 : 1,
-      affUp: grade ? AFF_UP_BY_GRADE[grade] ?? 0.5 : 0.14,
+      ...(grade ? RAPD_BY_GRADE[grade] ?? RAPD_BY_GRADE[2]! : HEALTHY),
+      affUp: grade ? 0.08 : 0.14,
       tauIn: r === 'tonic' ? 3.4 : r === 'sluggish' ? 0.75 : 0.3,
       tauOut: r === 'tonic' ? 7 : lag === eye ? 5.5 : r === 'sluggish' ? 1.6 : 1.0,
       lag: lag === eye,
@@ -102,6 +125,9 @@ export class PupilSim {
   drive = 0;
   t = 0;
   private aff: Record<Eye, number> = { OD: 0, OS: 0 };
+  /** Onset response still available (1 = rested eye, 0 = fully escaped) and time lit so far. */
+  private fresh: Record<Eye, number> = { OD: 1, OS: 1 };
+  private litFor: Record<Eye, number> = { OD: 0, OS: 0 };
   private queue: { t: number; target: Record<Eye, number> }[] = [];
   private lastTarget: Record<Eye, number>;
   /** Mean absolute speed (mm/s), low-pass filtered, to tell when pupils have settled. */
@@ -117,8 +143,13 @@ export class PupilSim {
     let keep = 1;
     for (const e of EYES) {
       const lit = inp.room === 'bright' ? 1 : inp.cov[e];
-      const want = lit * this.prof[e].transmit;
-      const up = this.prof[e].affUp;
+      const p = this.prof[e];
+      const dt = this.dtCur;
+      this.litFor[e] = lit > 0.5 ? this.litFor[e] + dt : 0;
+      if (lit <= 0.5) this.fresh[e] += (1 - this.fresh[e]) * (1 - Math.exp(-dt / RECOVER_S));
+      else if (this.litFor[e] > p.hold) this.fresh[e] *= Math.exp(-dt / p.tauEscape);
+      const want = lit * (p.transmit + (p.onset - p.transmit) * this.fresh[e]);
+      const up = p.affUp;
       const k = want > this.aff[e] ? up : 0.2;
       this.aff[e] += (want - this.aff[e]) * (1 - Math.exp(-this.dtCur / Math.max(0.02, k)));
       keep *= 1 - Math.max(0, Math.min(1, this.aff[e]));

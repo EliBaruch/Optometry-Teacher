@@ -38,7 +38,10 @@ export function DiagnosisBoard({ services, kase, pinned, clock, pressure, onClos
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   useFocusTrap(root, !stamped, '.exm-dx input');
 
-  const ids = useMemo(() => boardOrder(kase), [kase]);
+  // Seeded by this attempt (case + session start): a new order every time the case is played,
+  // the same order every time the board is re-opened during one attempt.
+  const attempt = services.session.state.get()?.startedAt ?? 0;
+  const ids = useMemo(() => boardOrder(kase, attempt), [kase, attempt]);
   const byId = useMemo(() => new Map(services.registries.diagnoses.all().map((d) => [d.id, d] as const)), [services]);
   const dxOf = (id: string): Pick<Diagnosis, 'name' | 'category'> | undefined => byId.get(id);
   const nameOf = (id: string) => dxOf(id)?.name ?? prettifyId(id);

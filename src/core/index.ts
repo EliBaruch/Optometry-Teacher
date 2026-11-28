@@ -13,6 +13,7 @@ export * from './systems';
 export * from './ui';
 export * from './save';
 export * from './scoring';
+export * from './progress';
 export * from './router';
 export * from './mode';
 export * from './settings';
