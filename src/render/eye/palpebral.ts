@@ -51,7 +51,7 @@ export function papillaSites(g: EyeGeometry, seed: number, giant = false): Bump[
       const py = y + rng.float(-0.22, 0.22) * step;
       const v = bandDepth(g, px, py);
       if (!(v >= 0.12 && v <= 0.96)) continue;
-      const r = step * rng.float(0.38, 0.52) * (giant ? 1 : 0.9 + v * 0.2);
+      const r = step * rng.float(0.46, 0.56) * (giant ? 0.95 : 0.94 + v * 0.12);
       out.push({ x: px, y: py, r, ry: r * rng.float(0.82, 0.98), tilt: rng.float(-0.4, 0.4) });
     }
   }
@@ -181,18 +181,13 @@ export function drawPalpebralConj(ctx: CanvasRenderingContext2D, g: EyeGeometry,
   if (s.papillae) drawPapillae(ctx, g, s);
   if (s.follicles) drawFollicles(ctx, g, foll, rng.fork('fv'));
 
-  // depth of the fold: shadow along the fornix, soft light on the everted tarsus
+  // depth of the fold: shadow along the fornix
   ctx.lineCap = 'round';
   if ('filter' in ctx) ctx.filter = `blur(${(pxmm * 0.35).toFixed(1)}px)`;
   ctx.strokeStyle = 'rgba(70,10,24,0.55)';
   ctx.lineWidth = pxmm * 0.7;
   ctx.beginPath();
   smoothOpenPath(ctx, g.fornix);
-  ctx.stroke();
-  ctx.strokeStyle = 'rgba(255,215,210,0.16)';
-  ctx.lineWidth = pxmm * 0.9;
-  ctx.beginPath();
-  smoothOpenPath(ctx, g.lower.slice(3, -3).map(([x, y]) => [x, y - pxmm * 0.7] as [number, number]));
   ctx.stroke();
   if ('filter' in ctx) ctx.filter = 'none';
   // wet sheen
@@ -217,15 +212,12 @@ function drawPapillae(ctx: CanvasRenderingContext2D, g: EyeGeometry, s: EyeState
     const v = bandDepth(g, t.x, t.y);
     return Number.isNaN(v) ? 0 : Math.max(0, Math.min(1, (v - 0.14) / 0.18, (0.97 - v) / 0.12));
   };
-  // pale fibrous septa show between the tiles
+  // pale fibrous septa show in the narrow gaps between the tiles
   ctx.save();
-  for (const t of tiles) {
-    ctx.globalAlpha = fade(t);
-    ctx.fillStyle = giant ? 'rgba(242,212,206,0.7)' : 'rgba(240,196,192,0.4)';
-    ctx.beginPath();
-    ctx.ellipse(t.x, t.y, t.r * 1.12, t.ry * 1.12, t.tilt, 0, TAU);
-    ctx.fill();
-  }
+  ctx.beginPath();
+  bandPath(ctx, g);
+  ctx.fillStyle = giant ? 'rgba(242,214,208,0.75)' : 'rgba(238,186,182,0.55)';
+  ctx.fill();
   for (const t of tiles) {
     ctx.globalAlpha = fade(t);
     const pts: [number, number][] = [];
@@ -310,23 +302,23 @@ function drawFollicles(ctx: CanvasRenderingContext2D, g: EyeGeometry, sites: Bum
     // vessels arise at the base and sweep up over the sides, never across the crown
     ctx.strokeStyle = 'rgba(160,26,44,0.7)';
     ctx.lineCap = 'round';
-    for (let k = 0; k < 4; k++) {
+    for (let k = 0; k < 3; k++) {
       const a0 = rng.float(0, TAU);
-      const span = rng.float(0.6, 1.2);
-      ctx.lineWidth = Math.max(0.6, pxmm * rng.float(0.04, 0.065));
+      const span = rng.float(0.7, 1.4);
+      ctx.lineWidth = Math.max(0.6, pxmm * rng.float(0.04, 0.06));
+      ctx.strokeStyle = 'rgba(160,26,44,0.6)';
       ctx.beginPath();
-      ctx.ellipse(0, 0, b.r * rng.float(0.86, 1.02), b.ry * rng.float(0.86, 1.02), 0, a0, a0 + span);
+      ctx.ellipse(0, 0, b.r * rng.float(1.0, 1.1), b.ry * rng.float(1.0, 1.12), 0, a0, a0 + span);
       ctx.stroke();
-      // a twig climbing toward the top, fading out
-      const tx = Math.cos(a0) * b.r * 0.95;
-      const ty = Math.sin(a0) * b.ry * 0.95;
-      ctx.lineWidth = Math.max(0.5, pxmm * 0.035);
-      ctx.strokeStyle = 'rgba(170,40,56,0.4)';
+      // a fine twig climbing a little way up the side, fading out
+      const tx = Math.cos(a0 + span * 0.5) * b.r;
+      const ty = Math.sin(a0 + span * 0.5) * b.ry;
+      ctx.lineWidth = Math.max(0.5, pxmm * 0.03);
+      ctx.strokeStyle = 'rgba(176,52,66,0.3)';
       ctx.beginPath();
       ctx.moveTo(tx, ty);
-      ctx.quadraticCurveTo(tx * 0.75, ty * 0.6, tx * 0.55, ty * 0.5);
+      ctx.quadraticCurveTo(tx * 0.85, ty * 0.78, tx * 0.72, ty * 0.7);
       ctx.stroke();
-      ctx.strokeStyle = 'rgba(160,26,44,0.7)';
     }
     // glistening highlight
     ctx.fillStyle = 'rgba(255,255,255,0.42)';

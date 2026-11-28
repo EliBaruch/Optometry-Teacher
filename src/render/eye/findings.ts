@@ -43,7 +43,9 @@ export function eyeStateFromFindings(f: PatientFindings, eye: Eye, opts: EyeStat
   if (conj.has('diffuse-injection')) { redness = 0.75; pattern = 'diffuse'; }
   if (conj.has('papillae') || conj.has('follicles') || conj.has('giant-papillae')) redness = Math.max(redness, 0.45);
   if (conj.has('sectoral-injection')) { redness = Math.max(redness, 0.8); pattern = 'sectoral'; }
-  if (conj.has('ciliary-flush') || ac.cells >= 1) { redness = Math.max(redness, 0.8); pattern = 'ciliary-flush'; }
+  // the flush is drawn only when it is charted: AC cells alone (e.g. traumatic hyphaema, zoster with a
+  // diffuse conjunctivitis) must not paint a perilimbal flush the chart and the tag sites do not have
+  if (conj.has('ciliary-flush')) { redness = Math.max(redness, 0.8); pattern = 'ciliary-flush'; }
   if (ext.redEye?.includes(eye)) redness = Math.max(redness, 0.6);
 
   // lids

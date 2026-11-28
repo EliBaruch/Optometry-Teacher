@@ -42,6 +42,12 @@ export function tbutCredit(truth: number, readings: number[]): number {
   return e <= tol ? 1 : e <= tol * 2 ? 0.6 : e <= tol * 3.2 ? 0.3 : 0;
 }
 
+/** Has this eye actually been looked at properly: dyed, blinked, and viewed under cobalt + barrier long enough? */
+export const stainObserved = (e: FluoEye): boolean => e.dyed && e.blinked && e.viewed >= VIEW_SECONDS;
+
+/** Pattern credit only counts for a stain that was really seen — naming one without dye earns nothing. */
+export const observedPatternCredit = (truth: StainPattern, e: FluoEye): number => (stainObserved(e) ? patternCredit(truth, e.pattern) : 0);
+
 export function techniqueCredit(e: FluoEye): number {
   return (e.dyed ? 0.25 : 0) + (e.blinked ? 0.2 : 0) + Math.min(1, e.viewed / VIEW_SECONDS) * 0.35 + (e.tbut.length ? 0.2 : 0);
 }
@@ -59,7 +65,7 @@ export function scoreFluo(f: PatientFindings, eyes: Record<Eye, FluoEye>): FluoS
   for (const e of EYES) {
     const a = f.anterior[e];
     const technique = techniqueCredit(eyes[e]);
-    const pattern = patternCredit(a.fluorescein, eyes[e].pattern);
+    const pattern = observedPatternCredit(a.fluorescein, eyes[e]);
     const tbut = tbutCredit(tbutOf(a), eyes[e].tbut);
     perEye[e] = { technique, pattern, tbut };
     sum += technique * 0.2 + pattern * 0.5 + tbut * 0.3;

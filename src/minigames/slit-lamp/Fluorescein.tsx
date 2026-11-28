@@ -3,7 +3,7 @@ import type { JSX } from 'preact';
 import { EYES, hashString, type Eye, type MiniGameContext, type MiniGameDone, type StainPattern } from '@core';
 import { Button, Icon, IconButton, ProgressBar } from '@ui-kit';
 import { eyeStateFromFindings, stainGeometry } from '@render';
-import { BLINK_SECONDS, freshEye, patternCredit, PATTERNS, scoreFluo, tbutCredit, tbutTolerance, VIEW_SECONDS, type FluoEye } from './fluo-model';
+import { BLINK_SECONDS, freshEye, observedPatternCredit, PATTERNS, scoreFluo, stainObserved, tbutCredit, tbutTolerance, VIEW_SECONDS, type FluoEye } from './fluo-model';
 import { createFluoPainter, type FluoPainter } from './fluo-paint';
 import { makeFluoChallenge } from './fluo-practice';
 import { clampPan, viewScale, type Pan } from './geo';
@@ -144,6 +144,8 @@ export function Fluorescein({ ctx, done }: { ctx: MiniGameContext; done: MiniGam
   const switchEye = (e: Eye) => { if (e === S.current.eye || S.current.busy) return; S.current.eye = e; S.current.pan = { x: 0, y: 1.2 }; setEyeState(e); sfx('lens-click', 0.7); };
   const pickPattern = (p: StainPattern) => {
     if (S.current.busy) return;
+    // a stain can only be named once it has been seen: dye in, blinked, viewed under cobalt + barrier
+    if (!stainObserved(cur())) { say(t.lookFirst, 'warn'); sfx('error', 1, 0.4); return; }
     cur().pattern = p;
     sync();
     sfx('select', 1.1, 0.5);
@@ -329,7 +331,7 @@ export function Fluorescein({ ctx, done }: { ctx: MiniGameContext; done: MiniGam
     return EYES.map((e) => {
       const a = f.anterior[e];
       const fe2 = eyes[e];
-      const pc = patternCredit(a.fluorescein, fe2.pattern);
+      const pc = observedPatternCredit(a.fluorescein, fe2);
       const tb = tbutOf(a);
       const tc = tbutCredit(tb, fe2.tbut);
       const m = fe2.tbut.length ? fe2.tbut.reduce((x, y) => x + y, 0) / fe2.tbut.length : null;
@@ -465,7 +467,7 @@ export function Fluorescein({ ctx, done }: { ctx: MiniGameContext; done: MiniGam
           perfect={score.perfect}
           groups={debrief}
           stats={[
-            { label: t.patternsRight, value: `${EYES.filter((e) => patternCredit(f.anterior[e].fluorescein, eyes[e].pattern) >= 1).length}/2` },
+            { label: t.patternsRight, value: `${EYES.filter((e) => observedPatternCredit(f.anterior[e].fluorescein, eyes[e]) >= 1).length}/2` },
             { label: t.tbutInRange, value: `${EYES.filter((e) => tbutCredit(tbutOf(f.anterior[e]), eyes[e].tbut) >= 1).length}/2` },
           ]}
           challenge={practice && questions.length ? { right: right.filter(Boolean).length, total: questions.length } : undefined}

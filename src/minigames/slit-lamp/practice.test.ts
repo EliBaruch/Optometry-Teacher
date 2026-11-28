@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { createRng, EYES } from '@core';
+import { buildFindings, createRng, EYES } from '@core';
 import { makeFluoChallenge, makeFluoScenario } from './fluo-practice';
 import { classify, makeSlitChallenge, makeSlitScenario, pickKind } from './practice';
 import { buildSites } from './model';
 import { KIND_INFO } from './teach';
 import { report } from './report';
-import { patternCredit, scoreFluo, tbutCredit, freshEye, techniqueCredit, tbutTolerance } from './fluo-model';
+import { patternCredit, scoreFluo, tbutCredit, freshEye, techniqueCredit, tbutTolerance, stainObserved, VIEW_SECONDS } from './fluo-model';
 
 describe('slit-lamp practice scenarios', () => {
   it('are deterministic and varied', () => {
@@ -94,5 +94,23 @@ describe('fluorescein scoring', () => {
     const none = scoreFluo(f, { OD: freshEye(), OS: freshEye() });
     expect(none.accuracy).toBe(0);
     expect(techniqueCredit(good('OD'))).toBeCloseTo(1, 6);
+  });
+  it('gives no pattern credit for a stain that was never seen (no dye, no blink, no cobalt)', () => {
+    // most cases have no stain at all: clicking "None" and recording must not be worth half marks
+    const f = buildFindings(40);
+    expect(f.anterior.OD.fluorescein).toBe('none');
+    const guess = { ...freshEye(), pattern: 'none' as const };
+    const s = scoreFluo(f, { OD: guess, OS: { ...guess } });
+    expect(s.perEye.OD.pattern).toBe(0);
+    expect(s.accuracy).toBe(0);
+    // each missing step on its own withholds the credit
+    const seen = { dyed: true, blinked: true, viewed: VIEW_SECONDS, pattern: 'none' as const, tbut: [] as number[] };
+    expect(stainObserved(seen)).toBe(true);
+    expect(scoreFluo(f, { OD: seen, OS: seen }).perEye.OD.pattern).toBe(1);
+    for (const miss of [{ dyed: false }, { blinked: false }, { viewed: VIEW_SECONDS - 0.5 }]) {
+      const e = { ...seen, ...miss };
+      expect(stainObserved(e)).toBe(false);
+      expect(scoreFluo(f, { OD: e, OS: e }).perEye.OD.pattern).toBe(0);
+    }
   });
 });

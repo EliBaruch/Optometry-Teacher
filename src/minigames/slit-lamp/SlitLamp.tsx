@@ -51,7 +51,7 @@ export function SlitLamp({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDo
       const on = eyeStateFromFindings(f, eye, { ...common, lighting: 'room' });
       const off = eyeStateFromFindings(f, eye, { ...common, lighting: 'dim' });
       const sites = buildSites(f, eye, seed);
-      return { seed, on, off, sites, present: presentOf(sites), fissure: fissureMm(on) };
+      return { seed, on, off, sites, present: presentOf(sites), fissure: fissureMm(on), fissureLidDown: fissureMm({ ...on, lowerLidDown: 1 }) };
     };
     return { OD: mk('OD'), OS: mk('OS') };
   }, []);
@@ -125,6 +125,13 @@ export function SlitLamp({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDo
     sfx('lens-click', 0.8);
     if (fl === 'cobalt') say(t.cobaltNote, 'info');
     if (fl === 'redfree') say(t.redfreeNote, 'info');
+  };
+  const toggleLid = () => {
+    if (busyRef.current) return;
+    const down = !S.current.setting.lidDown;
+    setLamp({ lidDown: down });
+    sfx('click', down ? 0.85 : 1.1, 0.4);
+    if (down) say(t.lidDownNote, 'info');
   };
   const toggleLights = () => { setLamp({ lightsOff: !S.current.setting.lightsOff }); sfx('flashlight', S.current.setting.lightsOff ? 0.7 : 1.2, 0.4); };
   const switchEye = (e: Eye) => {
@@ -230,6 +237,7 @@ export function SlitLamp({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDo
       else if (k === 'm') pickMag(MAGS[(MAGS.indexOf(S.current.setting.mag) + 1) % 3]!);
       else if (k === 'f') pickFilter((['white', 'cobalt', 'redfree'] as FilterId[])[(['white', 'cobalt', 'redfree'].indexOf(S.current.setting.filter) + 1) % 3]!);
       else if (k === 'l') toggleLights();
+      else if (k === 'v') toggleLid();
       else if (k === 'e') switchEye(S.current.eye === 'OD' ? 'OS' : 'OD');
       else if (k === 't' || k === 'Enter') openMenuAt(S.current.d / 2, S.current.d / 2);
     };
@@ -250,7 +258,7 @@ export function SlitLamp({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDo
     const s = S.current;
     const mm = screenToMm(sx, sy, s.pan, s.d, s.setting.mag);
     const w = world[s.eye];
-    const zone = zoneOf(w.fissure, mm.x, mm.y);
+    const zone = zoneOf(s.setting.lidDown ? w.fissureLidDown : w.fissure, mm.x, mm.y);
     const ocular = canvasRef.current!.getBoundingClientRect();
     const stage = stageRef.current!.getBoundingClientRect();
     s.pending = mm;
@@ -498,6 +506,14 @@ export function SlitLamp({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDo
                   <i class={`sl-swatch sl-swatch--${id}`} />{t.filters[id]}
                 </button>
               ))}
+            </div>
+          </section>
+
+          <section class="sl-sec">
+            <h4 class="sl-sec__t">{t.lowerLid}</h4>
+            <div class="sl-seg sl-seg--sm sl-seg--wide" role="radiogroup" aria-label={t.lowerLid}>
+              <button type="button" role="radio" aria-checked={!setting.lidDown} class={`sl-seg__b${!setting.lidDown ? ' is-on' : ''}`} disabled={busy} onClick={() => setting.lidDown && toggleLid()}>{t.lidInPlace}</button>
+              <button type="button" role="radio" aria-checked={!!setting.lidDown} class={`sl-seg__b${setting.lidDown ? ' is-on' : ''}`} disabled={busy} onClick={() => !setting.lidDown && toggleLid()} title={`${t.lidDrawnDown} (V)`}>{t.lidDrawnDown}</button>
             </div>
           </section>
 

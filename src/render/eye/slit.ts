@@ -43,9 +43,27 @@ export function acDepthAtMm(xn: number, s: Pick<EyeState, 'acDepth' | 'vanHerick
   const a = Math.min(1, Math.abs(xn));
   const central = centralAcDepthMm(s.acDepth);
   const vh = vanHerickRatio(s.vanHerick) * cornealThicknessMm(0.95, 0);
-  const u = Math.max(0, Math.min(1, (a - 0.25) / 0.7));
+  // the chamber reaches its peripheral (Van Herick) depth over the outer ~1.5 mm before the limbus,
+  // where the optic section is placed to grade it
+  const u = Math.max(0, Math.min(1, (a - 0.2) / 0.62));
   const f = u * u * (3 - 2 * u);
   return central + (vh - central) * f;
+}
+
+/** Beams up to this width (mm) are optic sections: they add nothing to the apparent section widths. */
+export const OPTIC_SECTION_MM = 0.4;
+
+/**
+ * Apparent widths (mm, in the image) of the lit corneal section and the dark anterior-chamber
+ * gap behind it, for a beam of `beamMm` at `angleDeg`. Both scale with sin(angle), so for an
+ * optic section their ratio is exactly AC depth : corneal thickness — the Van Herick reading.
+ * A wider (parallelepiped) beam widens the corneal block and eats into the gap by its excess
+ * width, as it does at the lamp, which is why Van Herick is graded with a thin section.
+ */
+export function sectionWidths(ctMm: number, acMm: number, beamMm: number, angleDeg: number): { cornea: number; gap: number } {
+  const k = Math.sin((Math.min(80, Math.abs(angleDeg)) * Math.PI) / 180);
+  const fold = Math.max(0, beamMm - OPTIC_SECTION_MM);
+  return { cornea: ctMm * k + fold, gap: Math.max(0, acMm * k - fold) };
 }
 
 export function drawSlitBeam(ctx: CanvasRenderingContext2D, g: EyeGeometry, s: EyeState, beam: SlitBeam, t: number): void {
@@ -91,10 +109,10 @@ export function drawSlitBeam(ctx: CanvasRenderingContext2D, g: EyeGeometry, s: E
     const r = Math.sqrt(xm * xm + ym * ym);
     const bow = (sag(r) - sag(Math.abs(xm))) * k * pxmm * dir; // surface curvature
     const e0 = bx + bow - (dir * bw) / 2;
-    const e1 = e0 + dir * (ct * k * pxmm + bw);
     const rn = Math.min(1, r / (ANATOMY.corneaDiameter / 2));
-    const gap = Math.max(0, acDepthAtMm(rn, s) * k * pxmm - bw * 0.5);
-    const i0 = e1 + dir * gap;
+    const sec = sectionWidths(ct, acDepthAtMm(rn, s), beam.width, beam.angleDeg);
+    const e1 = e0 + dir * sec.cornea * pxmm;
+    const i0 = e1 + dir * sec.gap * pxmm;
     rows.push({ y, e0, e1, i0, i1: i0 + dir * bw });
   }
   const band = (a: (r: Row) => number, b: (r: Row) => number) => {

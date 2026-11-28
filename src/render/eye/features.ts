@@ -176,8 +176,8 @@ export function lesionSpot(seed: number, kind: 'ulcer' | 'infiltrate' | 'fb'): {
 export function lidLumpSpot(seed: number, kind: 'hordeolum' | 'chalazion'): { nasalX: number; aboveMargin: number; r: number } {
   const rng = createRng(seed ^ (kind === 'hordeolum' ? 0x5e7e : 0xc4a1));
   return kind === 'hordeolum'
-    ? { nasalX: rng.float(-5.5, 2.5), aboveMargin: 0.2, r: rng.float(1.7, 2.2) }
-    : { nasalX: rng.float(-3.5, 3), aboveMargin: rng.float(3.4, 4.2), r: rng.float(1.4, 1.8) };
+    ? { nasalX: rng.float(-5.5, 2.5), aboveMargin: 0.2, r: rng.float(2.3, 2.8) }
+    : { nasalX: rng.float(-3.5, 3), aboveMargin: rng.float(3.0, 3.6), r: rng.float(1.7, 2.1) };
 }
 
 /** Van Herick: peripheral AC depth as a fraction of corneal thickness. */

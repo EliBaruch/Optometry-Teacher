@@ -121,12 +121,14 @@ export function drawLidShadows(ctx: CanvasRenderingContext2D, g: EyeGeometry, s:
   }
   // tear meniscus: a bright wet strip along the lower lid
   const watery = s.discharge === 'watery';
-  ctx.strokeStyle = `rgba(255,255,255,${watery ? 0.55 : 0.32})`;
+  // with the lid drawn away from the globe the meniscus no longer lines its margin
+  const men = g.fornix ? 0.35 : 1;
+  ctx.strokeStyle = `rgba(255,255,255,${(watery ? 0.55 : 0.32) * men})`;
   ctx.lineWidth = pxmm * (watery ? 0.55 : 0.3);
   ctx.beginPath();
   smoothOpenPath(ctx, g.lower.slice(3, -3).map(([x, y]) => [x, y - pxmm * 0.22] as [number, number]));
   ctx.stroke();
-  ctx.strokeStyle = `rgba(255,255,255,${0.5 + 0.15 * Math.sin(t * 2.1)})`;
+  ctx.strokeStyle = `rgba(255,255,255,${(0.5 + 0.15 * Math.sin(t * 2.1)) * men})`;
   ctx.lineWidth = pxmm * 0.08;
   ctx.beginPath();
   smoothOpenPath(ctx, g.lower.slice(8, -8).map(([x, y]) => [x, y - pxmm * 0.32] as [number, number]));
@@ -275,18 +277,20 @@ export function drawStringyMucus(ctx: CanvasRenderingContext2D, g: EyeGeometry):
   for (let k = 0; k < 3; k++) {
     const a = 0.2 + k * 0.2 + rng.float(-0.05, 0.05);
     const seg = base.slice(Math.round(base.length * a), Math.round(base.length * (a + rng.float(0.18, 0.3))));
-    const lift = pxmm * (g.fornix ? 0.15 : 0.45);
+    const lift = pxmm * (g.fornix ? -0.25 : 0.45);
     const pts = seg.map(([x, y], i) => [x + rng.float(-0.2, 0.2) * pxmm, y - lift + Math.sin(i * 1.3 + k) * pxmm * 0.2] as [number, number]);
     if (pts.length < 3) continue;
-    for (const [w, al] of [[0.32, 0.35], [0.14, 0.7]] as const) {
+    if ('filter' in ctx) ctx.filter = `blur(${(pxmm * 0.04).toFixed(2)}px)`;
+    for (const [w, al] of [[0.26, 0.2], [0.1, 0.45]] as const) {
       ctx.strokeStyle = `rgba(248,248,240,${al})`;
       ctx.lineWidth = pxmm * w * rng.float(0.8, 1.2);
       ctx.beginPath();
       smoothOpenPath(ctx, pts);
       ctx.stroke();
     }
-    ctx.strokeStyle = 'rgba(255,255,255,0.8)';
-    ctx.lineWidth = pxmm * 0.04;
+    if ('filter' in ctx) ctx.filter = 'none';
+    ctx.strokeStyle = 'rgba(255,255,255,0.7)';
+    ctx.lineWidth = pxmm * 0.035;
     ctx.beginPath();
     smoothOpenPath(ctx, pts.map(([x, y]) => [x, y - pxmm * 0.05] as [number, number]));
     ctx.stroke();
