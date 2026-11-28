@@ -25,6 +25,60 @@ describe('motility model', () => {
     const f = buildFindings(30, { motility: { versions: { upLeft: { OD: 3 } } } });
     expect(Math.abs(eyeGazeAt(multiplierGrid(f, 'OD'), 1, -1).y)).toBeGreaterThan(Math.abs(eyeGazeAt(multiplierGrid(f, 'OS'), 1, -1).y));
   });
+  // the case patterns, as charted in src/content/cases/vision-binocular-neuro
+  const at = (f: ReturnType<typeof buildFindings>, e: 'OD' | 'OS', u: number, v: number) => eyeGazeAt(multiplierGrid(f, e), u, v);
+  const cn6 = () => buildFindings(60, { motility: { versions: { left: { OD: 0, OS: -3 }, upLeft: { OD: 0, OS: -2 }, downLeft: { OD: 0, OS: -2 } } } });
+  it('a lateral rectus palsy limits abduction in all three abducting positions, with no vertical limitation', () => {
+    const f = cn6();
+    for (const v of [-1, 0, 1]) {
+      const od = at(f, 'OD', 1, v), os = at(f, 'OS', 1, v);
+      expect(Math.abs(os.x)).toBeLessThan(Math.abs(od.x) * 0.65);
+      expect(os.y).toBeCloseTo(od.y, 6);
+      expect(misalignment(od, os).kind).toBe('horizontal');
+    }
+    // the other side and straight up/down are untouched
+    for (const [u, v] of [[-1, -1], [-1, 0], [-1, 1], [0, -1], [0, 1]] as const) expect(misalignment(at(f, 'OD', u, v), at(f, 'OS', u, v)).kind).toBeNull();
+  });
+  it('a medial rectus palsy (CN III) cannot adduct in any position; abduction stays full', () => {
+    const f = buildFindings(60, { motility: { versions: {
+      right: { OD: 0, OS: -4 }, upRight: { OD: 0, OS: -4 }, up: { OD: 0, OS: -4 }, upLeft: { OD: 0, OS: -4 },
+      downLeft: { OD: 0, OS: -3 }, down: { OD: 0, OS: -2 }, downRight: { OD: 0, OS: -2 },
+    } } });
+    for (const v of [-1, 0, 1]) expect(Math.abs(at(f, 'OS', -1, v).x)).toBeLessThan(Math.abs(at(f, 'OD', -1, v).x) * 0.3);
+    for (const v of [-1, 1]) {
+      expect(at(f, 'OS', 1, v).x).toBeCloseTo(at(f, 'OD', 1, v).x, 6); // lateral rectus intact
+      expect(Math.abs(at(f, 'OS', 1, v).y)).toBeLessThan(Math.abs(at(f, 'OD', 1, v).y)); // elevation / depression lost
+    }
+    expect(misalignment(at(f, 'OD', -1, -1), at(f, 'OS', -1, -1)).kind).toBe('oblique');
+  });
+  it('a CN IV pattern: the + grade in straight adduction is an upshoot, not over-adduction', () => {
+    const f = buildFindings(40, { motility: { versions: { downLeft: { OD: -2, OS: 0 }, upLeft: { OD: 2, OS: 0 }, left: { OD: 1, OS: 0 } } } });
+    const od = at(f, 'OD', 1, 0), os = at(f, 'OS', 1, 0);
+    expect(od.x).toBeCloseTo(os.x, 6);
+    expect(od.y).toBeLessThan(os.y - 0.1); // OD higher (- is up)
+    expect(misalignment(od, os).kind).toBe('vertical');
+    // depression in adduction fails, inferior oblique overshoots; both purely vertical
+    const dl = misalignment(at(f, 'OD', 1, 1), at(f, 'OS', 1, 1)), ul = misalignment(at(f, 'OD', 1, -1), at(f, 'OS', 1, -1));
+    expect(dl.kind).toBe('vertical'); expect(ul.kind).toBe('vertical');
+    expect(at(f, 'OD', 1, 1).y).toBeLessThan(at(f, 'OS', 1, 1).y);
+    expect(misalignment(at(f, 'OD', -1, 0), at(f, 'OS', -1, 0)).kind).toBeNull();
+    // without an oblique pattern a + grade in adduction stays horizontal
+    const plain = buildFindings(40, { motility: { versions: { left: { OD: 1 } } } });
+    expect(misalignment(at(plain, 'OD', 1, 0), at(plain, 'OS', 1, 0)).kind).toBe('horizontal');
+  });
+  it('every practice pattern renders the deficit in the right plane', () => {
+    for (let i = 0; i < 6; i++) {
+      for (const k of ['cn6', 'cn4', 'restrictive'] as const) {
+        const s = motilityScenario(createRng(`r${k}${i}`), 0.5, k);
+        const e = classifyMotility(s.findings).eye!;
+        const side = (e === 'OD') === (k === 'cn6') ? -1 : 1; // cn6: abducting side; cn4/restrictive checked on the adducting/up side
+        const other = e === 'OD' ? 'OS' : 'OD';
+        if (k === 'cn6') for (const v of [-1, 0, 1]) expect(misalignment(at(s.findings, 'OD', side, v), at(s.findings, 'OS', side, v)).kind).toBe('horizontal');
+        if (k === 'cn4') for (const v of [-1, 0, 1]) expect(misalignment(at(s.findings, e, side, v), at(s.findings, other, side, v)).kind).toBe('vertical');
+        if (k === 'restrictive') for (const u of [-1, 0, 1]) expect(misalignment(at(s.findings, 'OD', u, -1), at(s.findings, 'OS', u, -1)).kind).toBe('vertical');
+      }
+    }
+  });
   it('practice scenarios classify back to their kind', () => {
     for (const k of ['normal', 'cn6', 'cn4', 'cn3', 'restrictive', 'pain'] as const) {
       for (let i = 0; i < 6; i++) {

@@ -51,15 +51,49 @@ export const GAZE_Y = 0.78;
 /** Each grade of under/over-action changes the excursion by this fraction. */
 const K = 0.2;
 
-interface Mult { mx: number; my: number }
+/** mx / my scale the horizontal / vertical excursion; dy adds a vertical shoot (gaze units, - = up). */
+interface Mult { mx: number; my: number; dy: number }
 
-/** 3x3 excursion multipliers per node (row-major, examiner frame). */
+const H_NEIGHBOUR: Partial<Record<Gaze, Gaze>> = { upRight: 'right', downRight: 'right', upLeft: 'left', downLeft: 'left' };
+const V_NEIGHBOUR: Partial<Record<Gaze, Gaze>> = { upRight: 'up', upLeft: 'up', downRight: 'down', downLeft: 'down' };
+const scale = (grade: number) => Math.max(0.16, Math.min(1.7, 1 + K * grade));
+
+/**
+ * Vertical shoot (in grades, + = up) that a + grade charted in straight adduction stands for:
+ * with inferior oblique over-action (as in a CN IV palsy) it is an upshoot in adduction, with
+ * superior oblique over-action a downshoot. Otherwise a + grade there is horizontal over-adduction.
+ */
+export function adductionShoot(f: PatientFindings, eye: Eye): number {
+  const at = (g: Gaze) => f.motility.versions[g]?.[eye] ?? 0;
+  const add = at(ADD_GAZE[eye]);
+  if (add <= 0) return 0;
+  if (at(IO_GAZE[eye]) > 0) return add;
+  if (at(SO_GAZE[eye]) > 0) return -add;
+  return 0;
+}
+
+/**
+ * 3x3 excursion multipliers per node (row-major, examiner frame).
+ *
+ * Straight horizontal gaze is the horizontal recti, straight up/down the vertical muscles. An oblique
+ * position needs both: its horizontal excursion comes from the horizontal rectus of that side (a lateral
+ * rectus palsy limits abduction in all three abducting positions, a medial rectus palsy adduction in all
+ * three) and its own grade is the vertical action there. When an oblique grade merely repeats the
+ * horizontal neighbour's deficit (same sign, no worse, and straight up/down is not affected the same
+ * way), it is that horizontal limitation charted again, not a vertical one.
+ */
 export function multiplierGrid(f: PatientFindings, eye: Eye): Mult[] {
+  const at = (g: Gaze) => f.motility.versions[g]?.[eye] ?? 0;
+  const shoot = adductionShoot(f, eye);
+  const horiz = (g: Gaze) => (g === ADD_GAZE[eye] && shoot !== 0 ? 0 : at(g));
   return NODES.map((n) => {
-    const grade = n.id === 'primary' ? 0 : f.motility.versions[n.id]?.[eye] ?? 0;
-    const m = Math.max(0.16, Math.min(1.7, 1 + K * grade));
-    // horizontal gaze: the horizontal recti act; vertical and oblique gazes: elevators/depressors
-    return n.v === 0 ? { mx: m, my: 1 } : { mx: 1, my: m };
+    if (n.id === 'primary') return { mx: 1, my: 1, dy: 0 };
+    const g = n.id as Gaze;
+    if (n.v === 0) return { mx: scale(horiz(g)), my: 1, dy: g === ADD_GAZE[eye] ? -K * GAZE_Y * shoot : 0 };
+    if (n.u === 0) return { mx: 1, my: scale(at(g)), dy: 0 };
+    const own = at(g), h = horiz(H_NEIGHBOUR[g]!), vv = at(V_NEIGHBOUR[g]!);
+    const repeatsHorizontal = own !== 0 && h !== 0 && Math.sign(own) === Math.sign(h) && Math.abs(own) <= Math.abs(h) && Math.sign(vv) !== Math.sign(own);
+    return repeatsHorizontal ? { mx: scale(own), my: 1, dy: 0 } : { mx: scale(h), my: scale(own), dy: 0 };
   });
 }
 
@@ -69,12 +103,12 @@ export function eyeGazeAt(grid: Mult[], u: number, v: number): { x: number; y: n
   const cv = Math.max(-1, Math.min(1, v)) + 1;
   const i0 = Math.min(1, Math.floor(cu)), j0 = Math.min(1, Math.floor(cv));
   const tu = cu - i0, tv = cv - j0;
-  let mx = 0, my = 0;
+  let mx = 0, my = 0, dy = 0;
   for (const [di, dj, w] of [[0, 0, (1 - tu) * (1 - tv)], [1, 0, tu * (1 - tv)], [0, 1, (1 - tu) * tv], [1, 1, tu * tv]] as const) {
     const m = grid[(j0 + dj) * 3 + i0 + di]!;
-    mx += m.mx * w; my += m.my * w;
+    mx += m.mx * w; my += m.my * w; dy += m.dy * w;
   }
-  return { x: u * GAZE_X * mx, y: v * GAZE_Y * my };
+  return { x: u * GAZE_X * mx, y: v * GAZE_Y * my + dy };
 }
 
 /** Nearest diagnostic position to a wand location (null when between positions). */
