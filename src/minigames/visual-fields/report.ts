@@ -11,12 +11,17 @@ export function fieldOf(findings: PatientFindings, eye: 'OD' | 'OS'): FieldDefec
   return findings.fields?.[eye] ?? 'full';
 }
 
+/** The eye's retinal detachment involves the macula (its curtain then reaches fixation). */
+export function maculaOffOf(findings: PatientFindings, eye: 'OD' | 'OS'): boolean {
+  return findings.posterior?.[eye]?.detachment?.maculaOff === true;
+}
+
 /** The chart lines in the edition's language. */
 export function reportFor(findings: PatientFindings, locale: Locale): RevealedFinding[] {
   const t = vfT(locale);
   const lines: RevealedFinding[] = EYES.map((eye) => {
     const d = fieldOf(findings, eye);
-    return { label: t.chartField, value: describeEye(d, eye, locale), eye, flag: flagOf(d) };
+    return { label: t.chartField, value: describeEye(d, eye, locale, maculaOffOf(findings, eye)), eye, flag: flagOf(d) };
   });
   const loc = localisationLine(fieldOf(findings, 'OD'), fieldOf(findings, 'OS'), locale);
   lines.push({ label: t.chartLoc, value: loc.value, eye: 'OU', flag: loc.flag });

@@ -40,7 +40,7 @@ export const S = defineStrings({
       altitudinal: 'Upper or lower half',
       hemianopia: 'Half — respects vertical',
       quadrantanopia: 'One quarter',
-      curtain: 'Edge loss, fixation spared',
+      curtain: 'Edge loss creeping in from the periphery',
       island: 'Almost all lost',
     } as Record<Family, string>,
     sideLabel: {
@@ -93,6 +93,7 @@ export const S = defineStrings({
     dHemianopia: (side: 'left' | 'right', anat: string) => `${side === 'left' ? 'Left' : 'Right'} (${anat}) hemianopia — respects the vertical meridian`,
     dQuadrant: (sideLabel: string, anat: string) => `${sideLabel} (${anat}) quadrantanopia`,
     dCurtain: (anat: string) => `${cap(anat)} peripheral loss — fixation spared`,
+    dCurtainMaculaOff: (anat: string) => `${cap(anat)} field loss — fixation involved (macula off)`,
     hints: {
       arcuate: 'nerve fibre layer at the disc (glaucomatous pattern; or a branch vein occlusion)',
       'nasal-step': 'nerve fibre layer at the disc (glaucomatous pattern; or a branch vein occlusion)',
@@ -237,7 +238,7 @@ export const S = defineStrings({
       altitudinal: 'חצי עליון או תחתון',
       hemianopia: 'חצי שדה, נעצר בקו האנכי',
       quadrantanopia: 'רבע שדה',
-      curtain: 'אובדן מהקצה, הקיבוע נשמר',
+      curtain: 'אובדן שמתקדם מהקצה פנימה',
       island: 'כמעט הכול אבד',
     },
     sideLabel: {
@@ -289,6 +290,7 @@ export const S = defineStrings({
     dHemianopia: (side: 'left' | 'right', anat: string) => `המיאנופסיה ${side === 'left' ? 'שמאלית' : 'ימנית'} (${anat.replace(/י$/, 'ית')}) — נעצרת בקו האמצע האנכי`,
     dQuadrant: (sideLabel: string, anat: string) => `קוודרנטנופסיה ${sideLabel.replace('שמאל', 'שמאלית').replace('ימין', 'ימנית').replace('עליון', 'עליונה').replace('תחתון', 'תחתונה')} (${anat.replace(/י$/, 'ית')})`,
     dCurtain: (anat: string) => `אובדן היקפי ${anat} — הקיבוע נשמר`,
+    dCurtainMaculaOff: (anat: string) => `אובדן שדה ${anat} — הקיבוע מעורב (המקולה מנותקת)`,
     hints: {
       arcuate: 'שכבת סיבי העצב בדיסקה (דפוס גלאוקומטי, או חסימת ענף ורידי)',
       'nasal-step': 'שכבת סיבי העצב בדיסקה (דפוס גלאוקומטי, או חסימת ענף ורידי)',

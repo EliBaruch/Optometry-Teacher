@@ -157,8 +157,11 @@ export function localise(od: Pattern, os: Pattern): Localisation {
 
 // ───────────────────────── chart text
 
-/** e.g. "Superior arcuate — respects the horizontal meridian". */
-export function describeEye(defect: FieldDefect, eye: Eye, locale: Locale = 'en'): string {
+/**
+ * e.g. "Superior arcuate — respects the horizontal meridian". `maculaOff`: the eye's retinal detachment
+ * has reached the macula, so a curtain no longer spares fixation.
+ */
+export function describeEye(defect: FieldDefect, eye: Eye, locale: Locale = 'en', maculaOff = false): string {
   const t = vfT(locale);
   const p = patternOf(defect, eye);
   const anat = p.side ? anatomicalSide(p.side, eye, locale) : '';
@@ -174,7 +177,7 @@ export function describeEye(defect: FieldDefect, eye: Eye, locale: Locale = 'en'
       case 'altitudinal': return t.dAltitudinal(anat);
       case 'hemianopia': return t.dHemianopia(p.side === 'left' ? 'left' : 'right', anat);
       case 'quadrantanopia': return t.dQuadrant(t.sideLabel[p.side!], anat);
-      case 'curtain': return t.dCurtain(anat);
+      case 'curtain': return maculaOff ? t.dCurtainMaculaOff(anat) : t.dCurtain(anat);
       case 'island': return t.dIsland;
     }
   })();

@@ -1,7 +1,7 @@
 import { EYES, type Eye, type FieldDefect, type Locale, type MiniGameContext } from '@core';
 import { Icon } from '@ui-kit';
 import { describeEye, anatomicalSide, type Localisation, type Pattern } from './interpret';
-import { fieldOf } from './report';
+import { fieldOf, maculaOffOf } from './report';
 import type { ExamScore, TechniqueScore } from './scoring';
 import { iso, vfT } from './strings';
 import { useVf, useVfLocale } from './useVf';
@@ -43,7 +43,7 @@ export function Debrief({ ctx, picks, classify, technique, loc, truthLoc, score 
             <li key={e} class="vf-debrief__eye">
               <bdi class="vf-debrief__code">{e}</bdi>
               <span class="vf-debrief__body">
-                <span class="vf-debrief__truth">{describeEye(truth, e, locale)}</span>
+                <span class="vf-debrief__truth">{describeEye(truth, e, locale, maculaOffOf(ctx.findings, e))}</span>
                 <span class="vf-debrief__you">
                   <span class={verdict(classify[e])}>
                     <Icon name={classify[e] >= 0.999 ? 'check' : 'x'} size={12} /> {patternText(picks[e], e, locale)}
