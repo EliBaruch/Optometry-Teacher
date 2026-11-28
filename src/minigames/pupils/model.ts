@@ -67,7 +67,13 @@ export function ptosisEyes(f: PatientFindings): Eye[] {
   return [...out];
 }
 
-/** Which pupil (if any) shows a dilation lag: smaller in the dark and anisocoric there. */
+/**
+ * Which pupil (if any) shows a dilation lag. The lag is a sign of sympathetic loss (Horner), never
+ * of pupil sizes alone: the small pupil must sit on the side of the ptosis (Horner's ptosis + miosis),
+ * react briskly to light, and the anisocoria must be greater in the dark. A miotic inflamed eye
+ * (iritis, keratitis with an AC reaction: ciliary / sphincter spasm) is also smaller in the dark but
+ * has no ptosis and no sympathetic lesion, so it charts anisocoria, not a dilation lag.
+ */
 export function lagEye(f: PatientFindings): Eye | null {
   const { sizeDarkMm: d, sizeLightMm: l } = f.pupils;
   const darkAn = Math.abs(d.OD - d.OS);
@@ -75,7 +81,7 @@ export function lagEye(f: PatientFindings): Eye | null {
   if (darkAn < 0.6 || darkAn - lightAn < 0.5) return null;
   const small: Eye = d.OD < d.OS ? 'OD' : 'OS';
   if (f.pupils.reactivity[small] !== 'brisk') return null;
-  return ptosisEyes(f).includes(small) || darkAn >= 1.2 ? small : null;
+  return ptosisEyes(f).includes(small) ? small : null;
 }
 
 export function profiles(f: PatientFindings): Record<Eye, EyeProfile> {

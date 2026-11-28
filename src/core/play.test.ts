@@ -529,6 +529,39 @@ describe('router: system Back', () => {
     expect(router.systemBack()).toBe(false);
   });
 
+  it('going back to the lobby is going home: Back from there never re-opens a visit that is over', () => {
+    const router = createRouter(createEventBus(), { id: 'title', params: {} });
+    router.go('hub');
+    router.go('exam', { caseId: 'a' });
+    router.replace('results', { caseId: 'a' });
+    router.go('codex'); // reading up from the results...
+    router.back(); // ...and back to them
+    expect(router.current.get().id).toBe('results');
+    router.go('hub'); // "Back to the clinic"
+    expect(router.systemBack()).toBe(true);
+    expect(router.current.get().id).toBe('title'); // not the results, not the exam room
+    expect(router.systemBack()).toBe(false);
+
+    // Leaving the exam room for the lobby (the visit was abandoned) is the same.
+    const r2 = createRouter(createEventBus(), { id: 'hub', params: {} });
+    r2.go('codex');
+    r2.go('exam', { caseId: 'b' }); // "practise this case" from the codex
+    r2.go('hub');
+    expect(r2.systemBack()).toBe(false); // home, with nothing behind it
+
+    // A visit restored straight into the exam room after a reload has no lobby behind it yet.
+    const r3 = createRouter(createEventBus(), { id: 'exam', params: {} });
+    r3.go('hub');
+    expect(r3.systemBack()).toBe(false);
+    // Ordinary pages still come back as before.
+    r3.go('settings');
+    expect(r3.systemBack()).toBe(true);
+    expect(r3.current.get().id).toBe('hub');
+    r3.go('lounge');
+    r3.go('hub'); // a page whose own back button "goes to the hub"
+    expect(r3.systemBack()).toBe(false);
+  });
+
   it('a scene with nothing behind it goes to the hub, and a throwing interceptor is skipped', () => {
     const router = createRouter(createEventBus(), { id: 'results', params: {} });
     const err = vi.spyOn(console, 'error').mockImplementation(() => undefined);

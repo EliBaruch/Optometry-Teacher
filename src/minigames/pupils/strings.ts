@@ -34,7 +34,7 @@ export const S = defineStrings({
     rapdPresent: (grade: string) => `Present, ${grade}`,
     nearNormal: 'Constricts to near target',
     nearLnd: 'Light-near dissociation (poor to light, constricts to near)',
-    lagValue: 'Slow to dilate in the dark (5 s > 15 s)',
+    lagValue: 'Slow to dilate in the dark (anisocoria greater at 5 s than at 15 s)',
     ptosis: 'Ptosis',
     shape: { 'mid-dilated': 'Mid-dilated, oval', peaked: 'Peaked', irregular: 'Irregular' } as Record<string, string>,
     amaurotic: ' (amaurotic range)',

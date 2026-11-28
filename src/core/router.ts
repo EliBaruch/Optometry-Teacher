@@ -33,6 +33,10 @@ export interface Router {
 
 /** Scenes that have nothing behind them: Back from here leaves the game. */
 const ROOT_SCENES: readonly string[] = ['title', 'hub'];
+/** The clinic lobby. Going there is "going home": it never piles up on top of where the player has been. */
+const HOME = 'hub';
+/** Scenes of a patient visit. Once left for the lobby they are over: Back never leads into them again. */
+const VISIT_SCENES: readonly string[] = ['exam', 'results', 'run-summary'];
 
 export function createRouter(bus: EventBus, initial: Route = { id: 'title', params: {} }): Router {
   const current = signal<Route>(initial);
@@ -45,8 +49,17 @@ export function createRouter(bus: EventBus, initial: Route = { id: 'title', para
   return {
     current,
     go(id, params = {}) {
-      stack.push(current.get());
-      if (stack.length > 50) stack.shift();
+      const from = current.get();
+      if (id === HOME) {
+        // Home again: forget everything since the last time the player was there (a finished visit,
+        // the pages opened from it), so Back from the lobby can never re-open a patient who has left.
+        const last = stack.map((r) => r.id).lastIndexOf(HOME);
+        if (last >= 0) stack.length = last;
+        else if (from.id !== HOME && !VISIT_SCENES.includes(from.id)) stack.push(from);
+      } else {
+        stack.push(from);
+        if (stack.length > 50) stack.shift();
+      }
       set({ id, params });
     },
     replace(id, params = {}) {

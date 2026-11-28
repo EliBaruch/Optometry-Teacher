@@ -34,7 +34,10 @@ export function planResume(services: GameServices, dailyDoneDay: string | null):
   if (run && runMode) {
     const s = services.session.state.get();
     const accent = runMode.accent || FALLBACK_ACCENT;
-    if (s && !s.submitted && !s.failed) {
+    // Also a patient who was signed off but never reached the results screen (so the run has not
+    // counted them yet): the exam room hands a finished case straight to its results.
+    const uncounted = !!s && (!!s.submitted || s.failed === 'timeout') && !run.completed.includes(s.caseId) && !run.failed.includes(s.caseId);
+    if (s && ((!s.submitted && !s.failed) || uncounted)) {
       return { kind: 'exam', modeId: runMode.id, caseId: s.caseId, title: t.backToPatient, detail: mt(runMode).title, accent };
     }
     const seen = run.completed.length + run.failed.length;
