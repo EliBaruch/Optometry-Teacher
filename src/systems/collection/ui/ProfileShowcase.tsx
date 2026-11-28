@@ -1,6 +1,6 @@
 import { useMemo } from 'preact/hooks';
 import { useRegistry, useSfx, useSignal, useStrings } from '@ui-kit';
-import { orderedDiagnoses, setProgress } from '../catalog';
+import { collectibleDiagnoses, setProgress } from '../catalog';
 import { CARD_RARITIES, finestCards, frameFor } from '../model';
 import { RARITY_HEX, type CollectionStore } from '../store';
 import { S } from '../strings';
@@ -14,7 +14,9 @@ export function ProfileShowcase({ store }: { store: CollectionStore }) {
   const t = useStrings(S);
   const state = useSignal(store.state);
   const diagnoses = useRegistry(services.registries.diagnoses);
-  const catalog = useMemo(() => orderedDiagnoses(diagnoses), [diagnoses]);
+  const cases = useRegistry(services.registries.cases);
+  // Only cards that can be collected (diagnoses with a patient) are shown and counted.
+  const catalog = useMemo(() => collectibleDiagnoses(diagnoses, cases), [diagnoses, cases]);
   const play = useSfx();
   const finest = finestCards(state, 3);
   const owned = Object.keys(state.cards).length;

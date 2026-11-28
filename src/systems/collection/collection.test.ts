@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createServices, type ClinicalCase, type Diagnosis, type GameServices, type Grade, type RewardGrant, type ScoreBreakdown } from '@core';
-import { WINGS, cardNumber, formatCardDate, newlyCompletedSets, orderedDiagnoses, setProgress } from './catalog';
+import { WINGS, cardNumber, collectibleDiagnoses, formatCardDate, newlyCompletedSets, orderedDiagnoses, setProgress } from './catalog';
 import {
   BASE_ODDS, CARD_RARITIES, FRAME_LABEL, INITIAL_STATE, MILESTONES, acquire, finestCards, frameFor, glimpse, markAllSeen, newMilestones, nextFrame,
   oddsFor, pickPearl, rollRarity, shineFor, unseenCount, type Acquisition, type CardRarity,
@@ -277,6 +277,44 @@ describe('store wiring', () => {
     expect(store.state.get().cards).toEqual({});
     expect(store.state.get().glimpsed).toEqual(['lens-a']);
     expect(rewards).toEqual([]);
+  });
+
+  it('the catalogue holds only cards that can be collected: diagnoses with a patient', () => {
+    const { services } = setup();
+    const store = createStore(services);
+    // Three diagnoses are registered, but only lens-a has a case.
+    expect(store.catalog().map((d) => d.id)).toEqual(['lens-a']);
+    services.registries.cases.register(kase('case-2', 'ret-b'));
+    expect(store.catalog().map((d) => d.id)).toEqual(['lens-a', 'ret-b']); // joins when its case does
+    expect(collectibleDiagnoses(services.registries.diagnoses.all(), [])).toEqual([]);
+  });
+
+  it('a wing is complete when every card that HAS a patient is collected', () => {
+    const { services, rewards } = setup();
+    // Retina wing: ret-a has a patient, ret-b has none yet. Collecting ret-a must finish the wing.
+    services.registries.cases.register(kase('case-ret', 'ret-a'));
+    const store = createStore(services);
+    expect(setProgress(store.state.get(), store.catalog()).find((s) => s.category === 'retina')).toMatchObject({ owned: 0, total: 1 });
+    onCaseCompleted(store, { caseId: 'case-ret', modeId: 'shift', score: score({ correctDiagnosisId: 'ret-a', chosenDiagnosisId: 'ret-a' }) }, { roll: () => 0.5 });
+    expect(store.state.get().completedSets).toEqual(['retina']);
+    expect(rewards.some((r) => r.label.startsWith('Set complete'))).toBe(true);
+    // The moment ret-b gets a patient the wing is open again (already-paid sets are not paid twice).
+    services.registries.cases.register(kase('case-ret-b', 'ret-b'));
+    expect(setProgress(store.state.get(), store.catalog()).find((s) => s.category === 'retina')).toMatchObject({ owned: 1, total: 2, complete: false });
+  });
+
+  it('"Curator" is reachable: it needs every collectible card, not every registered diagnosis', () => {
+    const { services, events } = setup();
+    services.registries.cases.register(kase('case-ret', 'ret-a'));
+    const store = createStore(services);
+    const unlocked: string[] = [];
+    services.bus.on('achievement:unlocked', (a) => void unlocked.push(a.id));
+    onCaseCompleted(store, { caseId: 'case-1', modeId: 'shift', score: score() }, { roll: () => 0.5 });
+    expect(unlocked).not.toContain('collection:curator'); // 1 of 2 collectible cards
+    onCaseCompleted(store, { caseId: 'case-ret', modeId: 'shift', score: score({ correctDiagnosisId: 'ret-a', chosenDiagnosisId: 'ret-a' }) }, { roll: () => 0.5 });
+    expect(unlocked).toContain('collection:curator'); // 2 of 2, although ret-b (no patient) is not owned
+    expect(store.state.get().achievements).toContain('curator');
+    expect(events).toContain('achievement:unlocked');
   });
 
   it('wireStore listens to case:completed and unsubscribes cleanly', () => {

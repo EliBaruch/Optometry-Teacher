@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  FREEZE_EVERY, FREEZE_MAX, INITIAL_DAILY, earnFreeze, milestoneAt, nextMilestone, progressMend, sanitizeDaily, touchDay, viewDaily,
+  FREEZE_EVERY, FREEZE_MAX, INITIAL_DAILY, earnFreeze, isSolid, milestoneAt, nextMilestone, progressMend, sanitizeDaily, touchDay, viewDaily,
   type DailyState,
 } from './daily';
 import { addDays, calendarWeeks, daysBetween, weekdayMon } from './days';
@@ -115,6 +115,15 @@ describe('freezes', () => {
     }
     expect(earned).toBe(FREEZE_MAX);
     expect(earnFreeze(INITIAL_DAILY, false).daily).toBe(INITIAL_DAILY);
+  });
+  it('solid work is a correct diagnosis graded B or better, and never a blind guess', () => {
+    expect(isSolid({ diagnosisCorrect: true, grade: 'B' })).toBe(true);
+    expect(isSolid({ diagnosisCorrect: true, grade: 'S' })).toBe(true);
+    expect(isSolid({ diagnosisCorrect: true, grade: 'C' })).toBe(false);
+    expect(isSolid({ diagnosisCorrect: false, grade: 'B' })).toBe(false);
+    // Every essential test skipped: not solid, whatever grade the breakdown carries.
+    expect(isSolid({ diagnosisCorrect: true, grade: 'B', guessed: true })).toBe(false);
+    expect(isSolid({ diagnosisCorrect: true, grade: 'C', guessed: true })).toBe(false);
   });
 });
 

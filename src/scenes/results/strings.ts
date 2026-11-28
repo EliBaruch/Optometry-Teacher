@@ -32,6 +32,10 @@ interface Table {
   gradeEyebrow: (g: string) => string;
   noScore: string;
   noScoreBody: string;
+  /** Shown under the grade when the points earned an S but an essential test was run by the technician. */
+  techCapNote: string;
+  /** Shown under the grade when the diagnosis was right but every essential test was skipped. */
+  guessNote: string;
   lesson: string;
   aroundClinic: string;
   skip: string;
@@ -59,6 +63,10 @@ interface Table {
   par: string;
   keyQuestions: (a: number, b: number) => string;
   toRunSuffix: string;
+  /** Title of the time readout: what the Speed part was graded on. */
+  decisionTime: string;
+  /** Time spent inside the instruments, which Speed does not count. */
+  stageTime: (clock: string) => string;
   // teaching
   confWrongTitle: string;
   confWrongBefore: string;
@@ -183,6 +191,8 @@ export const S = defineStrings<Table>({
     gradeEyebrow: (g) => `Grade ${g}`,
     noScore: 'No score',
     noScoreBody: 'The correct answer and the full teaching are below. This diagnosis will come back for review.',
+    techCapNote: 'An S needs your own hands on the essential tests.',
+    guessNote: 'Right answer, but with no essential test behind it this counts as a guess: grade C at most.',
     lesson: 'The lesson',
     aroundClinic: 'Around the clinic',
     skip: 'Skip',
@@ -208,6 +218,8 @@ export const S = defineStrings<Table>({
     par: 'par',
     keyQuestions: (a, b) => `${a}/${b} key questions`,
     toRunSuffix: 'to the run',
+    decisionTime: 'Decision time: the clock stops while you work an instrument',
+    stageTime: (c) => `${c} at the instruments, not timed`,
     confWrongTitle: 'Confidently wrong: this one will come back for review.',
     confWrongBefore: "That's the best kind of mistake to make here. Errors you felt sure about are the ones the brain corrects most durably. Read why it was ",
     confWrongAfter: " below; you'll meet it again soon.",
@@ -328,6 +340,8 @@ export const S = defineStrings<Table>({
     gradeEyebrow: (g) => `ציון ${g}`,
     noScore: 'בלי ניקוד',
     noScoreBody: 'התשובה הנכונה וההסבר המלא מחכים למטה. האבחנה הזו תחזור אליכם לתרגול חוזר.',
+    techCapNote: 'כדי לקבל S צריך לבצע את הבדיקות החיוניות בעצמכם.',
+    guessNote: 'התשובה נכונה, אבל בלי אף בדיקה חיונית זה נחשב ניחוש: ציון C לכל היותר.',
     lesson: 'הלקח',
     aroundClinic: 'מסביב למרפאה',
     skip: 'דלגו',
@@ -353,6 +367,8 @@ export const S = defineStrings<Table>({
     par: 'יעד',
     keyQuestions: (a, b) => `${a}/${b} שאלות מפתח`,
     toRunSuffix: 'למשמרת',
+    decisionTime: 'זמן ההחלטה: השעון נעצר בזמן שאתם עובדים עם מכשיר',
+    stageTime: (c) => `${c} ליד המכשירים, לא נמדד`,
     confWrongTitle: 'בטוחים וטועים: המקרה הזה יחזור אליכם.',
     confWrongBefore: 'זו הטעות הכי מועילה שאפשר לעשות כאן. דווקא טעויות שהייתם בטוחים בהן המוח מתקן הכי עמוק. קראו למטה למה התשובה הנכונה היא ',
     confWrongAfter: ', ובקרוב המקרה הזה יחזור אליכם.',

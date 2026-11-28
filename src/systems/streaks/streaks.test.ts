@@ -50,6 +50,43 @@ describe('streaks system', () => {
     expect(combo.map((r) => r.label)).toEqual(['Combo ×1.5 · 2 in a row', 'Combo ×2 · 3 in a row']);
   });
 
+  it('replaying single patients (Codex practice) builds no combo and pays no combo XP', () => {
+    const { services, log, finish } = setup();
+    for (let i = 0; i < 25; i++) finish(true, 'single');
+    expect(ctlOf(services).combo.get().count).toBe(0);
+    expect(ctlOf(services).state.get().bestCombo).toBe(0);
+    expect(ctlOf(services).state.get().bests.single?.combo ?? 0).toBe(0);
+    expect(log.xp).toEqual([]);
+    expect(log.rewards.filter((r) => r.label.startsWith('Combo'))).toEqual([]);
+    expect(ctlOf(services).echo.get()?.step.outcome).toBe('solo');
+    // It still counts as practice for the daily flame, and still tracks a personal best score.
+    expect(ctlOf(services).state.get().daily.current).toBe(1);
+    expect(ctlOf(services).state.get().bests.single?.caseScore).toBe(1200);
+  });
+
+  it('a single patient in the middle of a run leaves the run combo untouched', () => {
+    const { services, finish } = setup();
+    services.bus.emit('mode:started', { modeId: 'shift' });
+    finish(true);
+    finish(true);
+    finish(true, 'single');
+    finish(false, 'single');
+    expect(ctlOf(services).combo.get()).toMatchObject({ modeId: 'shift', count: 2 });
+    finish(true);
+    expect(ctlOf(services).combo.get().count).toBe(3);
+  });
+
+  it('a blind correct guess is never "solid": it banks no streak freeze', () => {
+    const { services, log, finish } = setup();
+    // Grade B on paper, but every essential test was skipped.
+    for (let i = 0; i < 12; i++) finish(true, 'shift', { grade: 'B', guessed: true });
+    expect(ctlOf(services).state.get().daily.freezes).toBe(0);
+    expect(ctlOf(services).state.get().daily.freezeProgress).toBe(0);
+    expect(log.rewards.some((r) => r.label === 'Streak freeze banked')).toBe(false);
+    for (let i = 0; i < 5; i++) finish(true, 'shift', { grade: 'B' });
+    expect(ctlOf(services).state.get().daily.freezes).toBe(1);
+  });
+
   it('grants one "combo saved" per run for a thorough, safely triaged miss', () => {
     const { services, log, finish } = setup();
     services.bus.emit('mode:started', { modeId: 'rush' });

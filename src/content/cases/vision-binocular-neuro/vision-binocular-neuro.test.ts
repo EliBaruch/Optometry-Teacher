@@ -21,12 +21,13 @@ const ASSIGNED = [
   'myopia', 'hyperopia', 'presbyopia', 'amblyopia', 'convergence-insufficiency', 'accommodative-esotropia',
   'cn6-palsy', 'cn4-palsy', 'cn3-palsy', 'horner-syndrome', 'optic-neuritis', 'papilledema',
   'pituitary-adenoma', 'homonymous-hemianopia', 'giant-cell-arteritis', 'congenital-color-deficiency',
+  'astigmatism', 'anisometropia', 'intermittent-exotropia', 'adie-pupil',
 ];
 
 describe('vision-binocular-neuro cases: contract', () => {
-  it('has 16 unique cases covering each assigned diagnosis once', () => {
-    expect(cases).toHaveLength(16);
-    expect(new Set(cases.map((c) => c.id)).size).toBe(16);
+  it('has 20 unique cases covering each assigned diagnosis once', () => {
+    expect(cases).toHaveLength(20);
+    expect(new Set(cases.map((c) => c.id)).size).toBe(20);
     expect(cases.map((c) => c.diagnosis).sort()).toEqual([...ASSIGNED].sort());
   });
 
@@ -188,6 +189,95 @@ describe('vision-binocular-neuro cases: clinical consistency', () => {
     expect(hh.pupils.rapd).toBe('none');
   });
 
+  it('astigmatism: regular with-the-rule corneal cylinder matching the refraction, pinhole-correctable, not keratoconus', () => {
+    const c = byDx('astigmatism');
+    const x = c.findings;
+    for (const eye of ['OD', 'OS'] as const) {
+      const rx = x.refraction[eye];
+      const k = x.keratometry[eye];
+      expect(rx.cylinder).toBeLessThanOrEqual(-1.5);
+      // with-the-rule: minus-cyl axis within 20° of horizontal, on the flat K meridian
+      expect(Math.min(rx.axis, 180 - rx.axis)).toBeLessThanOrEqual(20);
+      expect(Math.abs(((rx.axis - k.axisK1 + 90 + 180) % 180) - 90)).toBeLessThanOrEqual(5);
+      // corneal cylinder close to (Javal: a little above) the refractive cylinder
+      expect(k.k2 - k.k1).toBeGreaterThanOrEqual(-rx.cylinder - 0.01);
+      expect(k.k2 - k.k1).toBeLessThanOrEqual(-rx.cylinder + 0.75);
+      expect(k.k2).toBeLessThan(47);
+      expect(k.mires).toBe('regular');
+      expect(x.retinoscopyReflex[eye]).toBe('normal');
+      expect(x.anterior[eye].cornea).toEqual(['clear']);
+      // mixed astigmatism: spherical equivalent near plano, so neither myopia nor hyperopia is also true
+      expect(Math.abs(rx.sphere + rx.cylinder / 2)).toBeLessThanOrEqual(0.75);
+      expect(x.va[eye].uncorrected - x.va[eye].pinhole!).toBeGreaterThanOrEqual(0.3);
+      expect(x.va[eye].bestCorrected).toBeLessThanOrEqual(0);
+    }
+    expect(c.essentialTests).toEqual(expect.arrayContaining(['keratometry', 'retinoscopy']));
+    expect(c.differentials).toContain('keratoconus');
+    expect(c.difficulty).toBe(1);
+  });
+
+  it('anisometropia: ≥1 D SE difference, normal best-corrected acuity in both eyes, so amblyopia is a fair distractor', () => {
+    const c = byDx('anisometropia');
+    const rx = c.findings.refraction;
+    const se = (e: 'OD' | 'OS') => rx[e].sphere + rx[e].cylinder / 2;
+    expect(Math.abs(se('OD') - se('OS'))).toBeGreaterThanOrEqual(1);
+    for (const eye of ['OD', 'OS'] as const) {
+      expect(c.findings.va[eye].bestCorrected).toBeLessThanOrEqual(0);
+      expect(c.findings.keratometry[eye].mires).toBe('regular');
+    }
+    // axial: equal corneal curvature
+    expect(c.findings.keratometry.OD).toEqual(c.findings.keratometry.OS);
+    expect(c.findings.motility.distance.type).not.toBe('tropia');
+    expect(c.differentials).toContain('amblyopia');
+    // the more myopic eye is myopic: myopia would also be true, so it may not be a "wrong" answer
+    expect(c.differentials).not.toContain('myopia');
+    // the phoropter (BCVA) is what separates it from amblyopia
+    expect(c.essentialTests).toContain('phoropter');
+    expect(c.difficulty).toBe(2);
+  });
+
+  it('intermittent exotropia: intermittent XT at distance, larger than the near exophoria, normal NPC and versions', () => {
+    const c = byDx('intermittent-exotropia');
+    const m = c.findings.motility;
+    expect(m.distance.type).toBe('intermittent-tropia');
+    expect(m.distance.horizontal).toBeLessThan(0);
+    expect(m.near.type).toBe('phoria');
+    expect(m.near.horizontal).toBeLessThanOrEqual(0);
+    // divergence-excess pattern: distance exceeds near by at least 10Δ (opposite of CI)
+    expect(m.distance.horizontal).toBeLessThanOrEqual(m.near.horizontal - 10);
+    expect(m.npcCm).toBeLessThanOrEqual(6);
+    expect(Object.keys(m.versions)).toHaveLength(0);
+    expect(c.findings.external?.ptosis ?? []).toHaveLength(0);
+    expect(c.findings.pupils.sizeLightMm.OD).toBe(c.findings.pupils.sizeLightMm.OS);
+    expect(c.findings.va.OD.bestCorrected).toBe(c.findings.va.OS.bestCorrected);
+    expect(c.patient.age).toBeLessThan(18);
+    expect(c.essentialTests).toContain('cover-test');
+    expect(c.differentials).toContain('convergence-insufficiency');
+    expect(c.difficulty).toBe(3);
+  });
+
+  it('Adie: larger tonic pupil, anisocoria greater in light, light-near dissociation, weak accommodation, no ptosis or motility deficit', () => {
+    const c = byDx('adie-pupil');
+    const p = c.findings.pupils;
+    expect(p.reactivity).toEqual({ OD: 'brisk', OS: 'tonic' });
+    expect(p.nearResponse).toBe('light-near-dissociation');
+    expect(p.rapd).toBe('none');
+    const light = p.sizeLightMm.OS - p.sizeLightMm.OD;
+    const dark = p.sizeDarkMm.OS - p.sizeDarkMm.OD;
+    expect(light).toBeGreaterThan(1);
+    expect(light).toBeGreaterThan(dark + 0.5);
+    expect(c.findings.accommodation.amplitudeD.OD - c.findings.accommodation.amplitudeD.OS).toBeGreaterThanOrEqual(2);
+    expect(c.findings.va.OS.nearUncorrected!).toBeGreaterThan(c.findings.va.OS.uncorrected);
+    expect(c.findings.external?.ptosis ?? []).toHaveLength(0);
+    expect(c.findings.anterior.OS.lids).toEqual(['normal']);
+    expect(Object.keys(c.findings.motility.versions)).toHaveLength(0);
+    expect(c.essentialTests).toEqual(expect.arrayContaining(['pupils', 'motility']));
+    expect([...c.essentialTests, ...c.helpfulTests]).toContain('convergence');
+    expect(c.differentials).toEqual(expect.arrayContaining(['cn3-palsy', 'horner-syndrome']));
+    expect(c.emergency).toBeUndefined();
+    expect(c.patient.sex).toBe('F');
+  });
+
   it('congenital colour deficiency is bilateral, symmetric, red-green, with normal acuity', () => {
     const cv = f('congenital-color-deficiency');
     expect(cv.colorVision.OD).toEqual(cv.colorVision.OS);
@@ -261,7 +351,7 @@ describe('vision-binocular-neuro cases: fair work-up and triage', () => {
   });
 
   it('headache presentations count a disc check', () => {
-    for (const dx of ['hyperopia', 'convergence-insufficiency']) expect(relevant(byDx(dx)), dx).toContain('ophthalmoscopy');
+    for (const dx of ['hyperopia', 'convergence-insufficiency', 'astigmatism']) expect(relevant(byDx(dx)), dx).toContain('ophthalmoscopy');
   });
 
   it('presbyopia counts pupils (Adie differential) and retinoscopy (hyperopia differential)', () => {

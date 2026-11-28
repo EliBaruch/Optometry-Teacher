@@ -1,8 +1,8 @@
 /**
- * Gallery catalogue: which cards exist (one per registered diagnosis), their
+ * Gallery catalogue: which cards exist (one per diagnosis that has a patient), their
  * order/numbering, and per-category "sets" (the Gallery's wings).
  */
-import type { Diagnosis, DiagnosisCategory } from '@core';
+import { diagnosesWithCases, type ClinicalCase, type Diagnosis, type DiagnosisCategory } from '@core';
 import type { CollectionState } from './model';
 
 export const CATEGORY_ORDER: readonly DiagnosisCategory[] = [
@@ -42,6 +42,16 @@ export function orderedDiagnoses(all: readonly Diagnosis[]): Diagnosis[] {
     return i < 0 ? CATEGORY_ORDER.length : i;
   };
   return [...all].sort((a, b) => idx(a.category) - idx(b.category) || a.name.localeCompare(b.name));
+}
+
+/**
+ * The cards that can actually be collected, in Gallery order: one per diagnosis that is the
+ * answer of at least one registered case. A card only ever comes from a patient, so a diagnosis
+ * with no case yet is left out of every total, set and milestone (it joins when its case does)
+ * instead of leaving a wing, "Curator" or the "x / y" ring impossible to finish.
+ */
+export function collectibleDiagnoses(all: readonly Diagnosis[], cases: readonly Pick<ClinicalCase, 'diagnosis'>[]): Diagnosis[] {
+  return orderedDiagnoses(diagnosesWithCases(all, cases));
 }
 
 /** 1-based card number for a diagnosis (0 if not in the catalogue). */

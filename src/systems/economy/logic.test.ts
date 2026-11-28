@@ -44,6 +44,34 @@ describe('caseFee', () => {
     expect(r.lines.map((l) => l.id)).toEqual(['consult', 'grade', 'momentum', 'perfect', 'late']);
   });
 
+  it('the Nth same-day completion of a case pays × 0.5^(N−1), before the late-shift rate', () => {
+    const base = caseFee({ score: score(1250, 'S', { perfect: true }), difficulty: 4, priorStreak: 3 });
+    expect(caseFee({ score: score(1250, 'S', { perfect: true }), difficulty: 4, priorStreak: 3, repeats: 0 })).toEqual(base);
+    const second = caseFee({ score: score(1250, 'S', { perfect: true }), difficulty: 4, priorStreak: 3, repeats: 1 });
+    expect(second.total).toBe(Math.round(base.total / 2));
+    expect(second.lines.at(-1)).toEqual({ id: 'repeat', label: 'Same patient again today (×½)', amount: second.total - base.total });
+    expect(caseFee({ score: score(1250, 'S'), difficulty: 4, repeats: 3 }).lines.at(-1)!.label).toBe('Same patient again today (×1/8)');
+    // Hebrew edition: its own wording, same maths.
+    const he = caseFee({ score: score(1250, 'S', { perfect: true }), difficulty: 4, priorStreak: 3, repeats: 1, locale: 'he' });
+    expect(he.total).toBe(second.total);
+    expect(he.lines.at(-1)!.label).toContain('אותו מטופל שוב היום');
+    // Repeat first, then the daily allowance: both lines appear and the lines still add up.
+    const late = caseFee({ score: score(1250, 'S'), difficulty: 4, repeats: 1, earnedToday: 2500 });
+    expect(late.lines.map((l) => l.id).slice(-2)).toEqual(['repeat', 'late']);
+    expect(late.lines.reduce((a, l) => a + l.amount, 0)).toBe(late.total);
+    // A whole evening on one case: 25 fees are worth about two.
+    let sum = 0;
+    for (let n = 0; n < 25; n++) sum += caseFee({ score: score(1250, 'S'), difficulty: 4, repeats: n }).total;
+    expect(sum).toBeLessThanOrEqual(2 * caseFee({ score: score(1250, 'S'), difficulty: 4 }).total + 3);
+  });
+
+  it('a consult note gives back what the hint cost after the work-up share, no more', () => {
+    const eff = (points: number) => [{ id: 'efficiency' as const, label: 'Efficiency', points, max: 100 }];
+    // Half the essential work-up done: Efficiency is (100 − 20) × 0.5 = 40, so the hint cost 10.
+    const half = caseFee({ score: score(900, 'B', { parts: eff(40), workupShare: 0.5 }), coveredHints: 1 });
+    expect(half.quality).toBeCloseTo(910 / 1300);
+  });
+
   it('scales with difficulty, not with time', () => {
     const easy = caseFee({ score: score(1100, 'A'), difficulty: 1 }).total;
     const hard = caseFee({ score: score(1100, 'A'), difficulty: 5 }).total;

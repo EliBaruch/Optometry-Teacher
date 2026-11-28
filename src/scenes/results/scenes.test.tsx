@@ -130,6 +130,73 @@ describe('results scene', () => {
     mount(Results, {});
     expect(host.textContent).toContain('No case to review');
   });
+
+  /** One finished case with its own clock, so stage time and decision time can be told apart. */
+  function finishCase(opts: { locale?: 'en' | 'he'; work?: (s: GameServices, tick: (sec: number) => void) => void; diagnosisId?: string } = {}) {
+    let now = 5_000_000;
+    const s = createServices({ now: () => now, locale: opts.locale ?? 'en' });
+    const k = mkCase('c1');
+    s.registries.cases.register(k);
+    s.session.start(k, 'single');
+    s.session.ask('q1');
+    opts.work?.(s, (sec) => void (now += sec * 1000));
+    const score = s.session.submit(opts.diagnosisId ?? 'myopia', 'routine', 'certain');
+    act(() => render(<ServicesProvider services={s}><Results services={s} params={{ caseId: k.id, modeId: 'single' }} /></ServicesProvider>, host));
+    act(() => void vi.advanceTimersByTime(12000));
+    return { s, score };
+  }
+  const byTech = (s: GameServices) => s.session.recordTest({ testId: 'visual-acuity', accuracy: 0.5, timeMs: 0, findings: [], autoRun: true });
+
+  it('says why the grade stopped at A when the technician ran an essential test', () => {
+    const { score } = finishCase({ work: byTech });
+    expect(score.grade).toBe('A');
+    expect(score.techCapped).toBe(true);
+    const note = host.querySelector('[data-note="tech-cap"]');
+    expect(note?.textContent).toContain('An S needs your own hands on the essential tests.');
+    expect(host.textContent).toContain('Grade A');
+    expect(host.querySelector('[data-note="guess"]')).toBeNull();
+    expect(host.textContent).not.toMatch(BANNED);
+  });
+
+  it('says the same in the Hebrew edition', () => {
+    finishCase({ locale: 'he', work: byTech });
+    expect(host.querySelector('[data-note="tech-cap"]')?.textContent).toContain('כדי לקבל S צריך לבצע את הבדיקות החיוניות בעצמכם.');
+  });
+
+  it('shows no cap line when the player did the essential tests by hand', () => {
+    const { score } = finishCase({ work: (s) => s.session.recordTest({ testId: 'visual-acuity', accuracy: 1, timeMs: 1, findings: [] }) });
+    expect(score.grade).toBe('S');
+    expect(host.querySelector('[data-note]')).toBeNull();
+  });
+
+  it('tells a guesser the truth: right answer, no essential test, C at most (both editions)', () => {
+    const en = finishCase();
+    expect(en.score.guessed).toBe(true);
+    expect(['C', 'D']).toContain(en.score.grade);
+    expect(host.querySelector('[data-note="guess"]')?.textContent).toContain('this counts as a guess');
+    expect(host.querySelector('[data-note="tech-cap"]')).toBeNull();
+    act(() => render(null, host));
+    finishCase({ locale: 'he' });
+    expect(host.querySelector('[data-note="guess"]')?.textContent).toContain('זה נחשב ניחוש');
+  });
+
+  it('shows decision time against par and lists instrument time separately', () => {
+    finishCase({
+      work: (s, tick) => {
+        tick(25);
+        s.session.beginStage();
+        tick(400);
+        s.session.recordTest({ testId: 'visual-acuity', accuracy: 0.7, timeMs: 400_000, findings: [] });
+        s.session.endStage();
+        tick(10);
+      },
+    });
+    const foot = host.querySelector('.rs-ledger__foot')!;
+    expect(foot.textContent).toContain('0:35'); // decision time, not the 7:15 on the wall clock
+    expect(foot.textContent).not.toContain('7:15');
+    expect(foot.querySelector('.rs-ledger__stage')?.textContent).toContain('6:40');
+    expect(foot.querySelector('.rs-ledger__stage')?.textContent).toContain('at the instruments, not timed');
+  });
 });
 
 describe('run-summary scene', () => {

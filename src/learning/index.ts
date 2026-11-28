@@ -7,7 +7,7 @@ export { createLearning, isLumenLearning, LEARNING_SLOT, MASTERED_AT } from './l
 export type { CardView, LearningState, LumenLearning } from './learning';
 export { attachLearning, CONFUSION_QUALITY, TIMEOUT_QUALITY } from './attach';
 export {
-  DAY, MINUTE, DEFAULT_EASE, MIN_EASE, LAPSE_DELAY_MS, CONFUSION_DELAY_MS, MASTERY_REPS,
+  DAY, MINUTE, DEFAULT_EASE, MIN_EASE, MAX_EASE, LAPSE_DELAY_MS, CONFUSION_DELAY_MS, MASTERY_REPS,
   masteryOf, review, confuse, newCard, nextEase, isOnTime,
 } from './sm2';
 export type { Card } from './sm2';

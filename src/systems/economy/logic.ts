@@ -2,7 +2,7 @@
  * Pure economy maths — fees, crate rolls, day keys. Unit-tested, no side effects.
  * Fees scale with LEARNING quality (correctness, efficiency, mastery), never time spent.
  */
-import { createRng, type Grade, type Locale, type ScoreBreakdown } from '@core';
+import { createRng, repeatFactor, type Grade, type Locale, type ScoreBreakdown } from '@core';
 import { FEE_HE } from './strings';
 import {
   CATALOG, COIN_RANGE, CONTENT_ODDS, CRATES, DAILY_FULL_RATE, HINT_POINTS, HINT_TOKENS, PERFECT_BONUS, PITY_LIMIT,
@@ -14,13 +14,13 @@ import {
 export const GRADE_MULT: Record<Grade, number> = { S: 1.5, A: 1.2, B: 1, C: 0.85, D: 0.5, F: 0.3 };
 
 export interface FeeLine {
-  id: 'consult' | 'grade' | 'momentum' | 'perfect' | 'late';
+  id: 'consult' | 'grade' | 'momentum' | 'perfect' | 'repeat' | 'late';
   label: string;
   amount: number;
 }
 
 export interface FeeInput {
-  score: Pick<ScoreBreakdown, 'total' | 'max' | 'grade' | 'perfect' | 'diagnosisCorrect' | 'parts'> & Partial<Pick<ScoreBreakdown, 'unnecessaryTests'>>;
+  score: Pick<ScoreBreakdown, 'total' | 'max' | 'grade' | 'perfect' | 'diagnosisCorrect' | 'parts'> & Partial<Pick<ScoreBreakdown, 'unnecessaryTests' | 'workupShare'>>;
   /** Case difficulty 1..5 (unknown → 3). */
   difficulty?: number;
   /** Correct diagnoses in a row BEFORE this case. */
@@ -29,6 +29,8 @@ export interface FeeInput {
   coveredHints?: number;
   /** Case fees already earned today. */
   earnedToday?: number;
+  /** Times this same case was already completed today (0 = first time today: full fee). */
+  repeats?: number;
   /** Language of the fee line labels (default English). */
   locale?: Locale;
 }
@@ -52,7 +54,9 @@ export function caseFee(input: FeeInput): FeeResult {
   // A consult note only gives back what its hint actually cost: never the points
   // lost to unnecessary tests (a wasteful work-up stays a wasteful work-up).
   const wasted = (score.unnecessaryTests?.length ?? 0) * UNNECESSARY_TEST_POINTS;
-  const restored = eff ? Math.min((input.coveredHints ?? 0) * HINT_POINTS, Math.max(0, eff.max - wasted - eff.points)) : 0;
+  // Efficiency is scaled by the share of the essential work-up performed, and so is what a hint cost.
+  const hintCost = HINT_POINTS * Math.min(1, Math.max(0, score.workupShare ?? 1));
+  const restored = eff ? Math.min((input.coveredHints ?? 0) * hintCost, Math.max(0, eff.max - wasted - eff.points)) : 0;
   const ratio = Math.min(1, Math.max(0, (score.total + restored) / max));
   const base = 30 + 10 * difficulty;
   // Accuracy is rewarded steeply: an 95% case pays ~2.5x a 55% case.
@@ -68,12 +72,30 @@ export function caseFee(input: FeeInput): FeeResult {
   }
   if (score.perfect) lines.push({ id: 'perfect', label: he ? FEE_HE.perfect : 'Flawless work-up', amount: PERFECT_BONUS });
   let total = lines.reduce((s, l) => s + l.amount, 0);
+  // The Nth completion of the same case on the same day pays × 0.5^(N−1): replaying one memorised
+  // patient is not spaced practice. Another case, or the same case another day, pays in full.
+  const factor = repeatFactor(input.repeats ?? 0);
+  if (factor < 1) {
+    const cut = Math.round(total * factor) - total;
+    if (cut < 0) {
+      const x = factorText(factor);
+      lines.push({ id: 'repeat', label: he ? FEE_HE.repeat(x) : `Same patient again today (×${x})`, amount: cut });
+      total += cut;
+    }
+  }
   const late = lateShiftAdjust(total, input.earnedToday ?? 0);
   if (late < 0) {
     lines.push({ id: 'late', label: he ? FEE_HE.late : 'Late-shift rate (½ fee)', amount: late });
     total += late;
   }
   return { total, lines, quality: ratio, momentumMult };
+}
+
+/** 0.5 → "½", 0.25 → "¼", smaller → "1/8", "1/16"… */
+export function factorText(factor: number): string {
+  if (factor >= 0.5) return '½';
+  if (factor >= 0.25) return '¼';
+  return `1/${Math.round(1 / factor)}`;
 }
 
 /** Negative adjustment for the part of a fee above today's full-rate allowance. */

@@ -110,6 +110,8 @@ function outcomeLine(step: ComboStep, t: typeof S.en): string {
       return t.outSaved;
     case 'reset':
       return step.prevCount >= 2 ? t.outBanked(step.prevCount) : t.outFresh;
+    case 'solo':
+      return t.outSolo;
   }
 }
 

@@ -138,6 +138,9 @@
 .rs-head__text .lm-eyebrow { color: var(--lm-accent-text); }
 .rs-head__line { font-size: var(--lm-fs-4xl); font-weight: 800; line-height: 1.02; letter-spacing: var(--lm-tracking-display); color: var(--lm-ink); text-wrap: balance; }
 .rs-head__text p { font-size: var(--lm-fs-sm); max-width: 36ch; }
+/* Why the grade was capped (technician on an essential test / a guess): one calm line under the headline. */
+.rs-head__note { display: flex; align-items: flex-start; gap: 6px; font-weight: 600; color: var(--lm-ink-2); }
+.rs-head__note svg { flex: none; margin-top: 2px; color: var(--lm-accent-text); }
 .rs-seal {
   width: 138px; height: 138px; border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
   color: var(--lm-brand-700); text-transform: uppercase; letter-spacing: var(--lm-tracking-caps); font-size: var(--lm-fs-xs); font-weight: 750;

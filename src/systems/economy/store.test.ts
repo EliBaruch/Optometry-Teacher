@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createServices, memoryStorage, type EventName, type GameServices, type Grade, type ScoreBreakdown } from '@core';
 import economy from './index';
 import { DAILY_FULL_RATE, DAILY_PRACTICE_CAP, MAX_UNOPENED } from './catalog';
-import { activeEconomy, economyFor } from './store';
+import { STORAGE_FULL_PAYOUT, activeEconomy, economyFor } from './store';
 
 function score(grade: Grade, correct = true, perfect = false): ScoreBreakdown {
   const total = { S: 1250, A: 1080, B: 900, C: 700, D: 400, F: 150 }[grade];
@@ -15,11 +15,20 @@ function score(grade: Grade, correct = true, perfect = false): ScoreBreakdown {
 }
 
 function setup(seed = 'test') {
-  const services = createServices({ seed, now: () => new Date(2026, 10, 24, 10).getTime() });
+  let now = new Date(2026, 10, 24, 10).getTime();
+  const services = createServices({ seed, now: () => now });
   const log: { e: EventName; p: any }[] = [];
   services.bus.onAny((e, p) => log.push({ e, p }));
   const uninstall = economy.install(services);
-  return { services, log, uninstall, store: economyFor(services) };
+  return { services, log, uninstall, store: economyFor(services), advance: (ms: number) => void (now += ms) };
+}
+
+const HOUR = 3600_000;
+/** Complete one case and return the lumens it paid. */
+function pay(x: ReturnType<typeof setup>, grade: Grade, id: string, modeId = 'shift', over: Partial<ScoreBreakdown> = {}): number {
+  const before = x.store.balance;
+  x.services.bus.emit('case:completed', { caseId: id, modeId, score: { ...score(grade), ...over } });
+  return x.store.balance - before;
 }
 
 const complete = (s: GameServices, grade: Grade, correct = true, id = 'c1') =>
@@ -224,6 +233,103 @@ describe('economy system', () => {
     expect(store.earnCrate('case', 'overflow')).toBeNull();
     expect(store.state.get().crates).toHaveLength(MAX_UNOPENED);
     expect(store.balance).toBeGreaterThan(before);
+  });
+
+  it('the storage-full payout obeys the daily full-rate allowance instead of slipping past it', () => {
+    const { store, uninstall } = setup();
+    cleanup = uninstall;
+    for (let i = 0; i < MAX_UNOPENED; i++) store.earnCrate('case', 'x');
+    // Early in the day: paid in full, and counted as today's case income.
+    store.earnCrate('case', 'overflow');
+    expect(store.balance).toBe(STORAGE_FULL_PAYOUT);
+    expect(store.state.get().day.caseCoins).toBe(STORAGE_FULL_PAYOUT);
+    // Past the allowance: halved like any other case income.
+    store.state.update((s) => ({ ...s, day: { ...s.day, caseCoins: DAILY_FULL_RATE } }));
+    const before = store.balance;
+    store.earnCrate('case', 'overflow');
+    expect(store.balance - before).toBe(STORAGE_FULL_PAYOUT / 2);
+    expect(store.state.get().day.caseCoins).toBe(DAILY_FULL_RATE + STORAGE_FULL_PAYOUT / 2);
+  });
+
+  it('the Nth completion of the same case on the same day pays half the one before', () => {
+    const x = setup();
+    cleanup = x.uninstall;
+    const first = pay(x, 'B', 'same', 'single');
+    const second = pay(x, 'B', 'same', 'single');
+    const third = pay(x, 'B', 'same', 'single');
+    expect(second).toBe(Math.round(first / 2));
+    expect(third).toBe(Math.round(first / 4));
+    const fee = x.store.lastCase.get()!.fee;
+    expect(fee.lines.at(-1)).toMatchObject({ id: 'repeat', label: 'Same patient again today (×¼)' });
+    expect(fee.lines.reduce((a, l) => a + l.amount, 0)).toBe(fee.total);
+    // The reward chip on the results screen shows the reduced amount, not the full fee.
+    const chips = x.log.filter((l) => l.e === 'reward:granted' && l.p.label === 'Consultation fee').map((l) => l.p.value);
+    expect(chips).toEqual([`+${first} ✦`, `+${second} ✦`, `+${third} ✦`]);
+    // A different case pays in full; so does the same case on another day.
+    expect(pay(x, 'B', 'other', 'single')).toBe(first);
+    x.advance(24 * HOUR);
+    expect(pay(x, 'B', 'same', 'single')).toBe(first);
+    expect(x.store.state.get().day.seen).toEqual({ same: 1 });
+  });
+
+  it('replaying one memorised case 25 times cannot farm lumens or crates', () => {
+    const x = setup('farm');
+    cleanup = x.uninstall;
+    const first = pay(x, 'S', 'easy', 'single');
+    let total = first;
+    for (let i = 1; i < 25; i++) total += pay(x, 'S', 'easy', 'single');
+    expect(total).toBeLessThanOrEqual(2 * first + 3); // a halving series (+ rounding), not 25 fees
+    // One S crate for the case today, however many S grades followed, and no momentum crates:
+    expect(x.store.state.get().crates.map((c) => c.kind)).toEqual(['case']);
+    expect(x.store.lastCase.get()!.streak).toBe(0); // single-case play builds no momentum
+    expect(x.store.lastCase.get()!.fee.lines.some((l) => l.id === 'momentum')).toBe(false);
+    // Tomorrow the same case can earn its crate again.
+    x.advance(24 * HOUR);
+    pay(x, 'S', 'easy', 'single');
+    expect(x.store.state.get().crates.map((c) => c.kind)).toEqual(['case', 'case']);
+  });
+
+  it('with storage full, a replayed S case is paid the storage payout once a day, not every time', () => {
+    const x = setup();
+    cleanup = x.uninstall;
+    for (let i = 0; i < MAX_UNOPENED; i++) x.store.earnCrate('case', 'x');
+    const first = pay(x, 'S', 'easy', 'single');
+    const fee1 = x.store.lastCase.get()!.fee.total;
+    expect(first).toBe(fee1 + STORAGE_FULL_PAYOUT);
+    const second = pay(x, 'S', 'easy', 'single');
+    expect(second).toBe(x.store.lastCase.get()!.fee.total); // the fee only: no second payout
+    expect(x.store.state.get().crates).toHaveLength(MAX_UNOPENED);
+  });
+
+  it('momentum belongs to a run: single-case play neither builds, uses nor breaks it', () => {
+    const x = setup();
+    cleanup = x.uninstall;
+    x.services.bus.emit('mode:started', { modeId: 'shift' });
+    pay(x, 'B', 'r1');
+    pay(x, 'B', 'r2');
+    expect(x.store.lastCase.get()!.streak).toBe(2);
+    // A Codex detour: a correct single case, then a wrong one.
+    pay(x, 'B', 's1', 'single');
+    expect(x.store.lastCase.get()!.fee.momentumMult).toBe(1);
+    x.services.bus.emit('case:completed', { caseId: 's2', modeId: 'single', score: score('F', false) });
+    expect(x.store.lastCase.get()!.streak).toBe(2);
+    // Back in the run, the third correct call reaches the milestone as if nothing happened.
+    pay(x, 'B', 'r3');
+    expect(x.store.lastCase.get()!.streak).toBe(3);
+    expect(x.store.state.get().crates.map((c) => c.kind)).toEqual(['momentum']);
+  });
+
+  it('a blind correct guess does not build momentum', () => {
+    const x = setup();
+    cleanup = x.uninstall;
+    x.services.bus.emit('mode:started', { modeId: 'shift' });
+    pay(x, 'B', 'a');
+    pay(x, 'B', 'b');
+    pay(x, 'C', 'c', 'shift', { guessed: true, total: 700 });
+    expect(x.store.lastCase.get()!.streak).toBe(2); // kept, not built: no milestone crate for a guess
+    expect(x.store.state.get().crates).toEqual([]);
+    pay(x, 'B', 'd');
+    expect(x.store.state.get().crates.map((c) => c.kind)).toEqual(['momentum']);
   });
 
   it('halves fees past the daily full rate, and shows it on the receipt', () => {

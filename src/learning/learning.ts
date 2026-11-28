@@ -26,6 +26,13 @@ export interface LumenLearning extends LearningPort {
   card(diagnosisId: DiagnosisId): CardView | undefined;
   /** Every tracked diagnosis, most overdue first, then least mastered. */
   cards(): CardView[];
+  /**
+   * Tell the adapter which diagnoses a patient can actually teach (attachLearning passes
+   * "is the answer of at least one registered case"). A card for any other diagnosis is never
+   * reported as due (by due(), stats() or a card view): no case could ever clear it, so it would
+   * sit in Second Opinion's queue for ever. Until this is set, every card counts.
+   */
+  setPlayable(isPlayable: ((diagnosisId: DiagnosisId) => boolean) | null): void;
   state: ReadSignal<LearningState>;
   reset(): void;
 }
@@ -59,8 +66,12 @@ export function createLearning(save: SaveService, now: () => number): LumenLearn
     slot.update((s) => ({ cards: { ...s.cards, [id]: fn(s.cards[id], t) } }));
   };
 
+  let playable: ((id: DiagnosisId) => boolean) | null = null;
+  /** Due, and reviewable: a diagnosis with no case is never surfaced as due. */
+  const isDue = (id: DiagnosisId, c: Card, t: number): boolean => c.due <= t && (!playable || playable(id));
+
   const view = (id: DiagnosisId, c: Card, t: number): CardView => ({
-    ...c, id, mastery: masteryOf(c, t), isDue: c.due <= t,
+    ...c, id, mastery: masteryOf(c, t), isDue: isDue(id, c, t),
   });
 
   const port: LumenLearning = {
@@ -75,7 +86,7 @@ export function createLearning(save: SaveService, now: () => number): LumenLearn
     due(limit) {
       const t = now();
       const due = Object.entries(slot.get().cards)
-        .filter(([, c]) => c.due <= t)
+        .filter(([id, c]) => isDue(id, c, t))
         .sort(([, a], [, b]) => a.due - b.due || a.ease - b.ease);
       const ids = due.map(([id]) => id);
       return limit === undefined ? ids : ids.slice(0, Math.max(0, limit));
@@ -89,10 +100,10 @@ export function createLearning(save: SaveService, now: () => number): LumenLearn
     stats(): MasteryStats {
       const t = now();
       let seen = 0, mastered = 0, due = 0;
-      for (const c of Object.values(slot.get().cards)) {
+      for (const [id, c] of Object.entries(slot.get().cards)) {
         if (c.seen > 0) seen++;
         if (masteryOf(c, t) >= MASTERED_AT) mastered++;
-        if (c.due <= t) due++;
+        if (isDue(id, c, t)) due++;
       }
       return { seen, mastered, due };
     },
@@ -105,6 +116,9 @@ export function createLearning(save: SaveService, now: () => number): LumenLearn
       return Object.entries(slot.get().cards)
         .map(([id, c]) => view(id, c, t))
         .sort((a, b) => Number(b.isDue) - Number(a.isDue) || (a.isDue ? a.due - b.due : a.mastery - b.mastery));
+    },
+    setPlayable(isPlayable) {
+      playable = isPlayable;
     },
     reset() {
       slot.set({ cards: {} });

@@ -83,6 +83,36 @@ describe('case XP', () => {
     const r = xpForCase(score({ perfect: true, grade: 'S', total: 1290 }), { difficulty: 4, emergency: true, firstCorrect: true, review: true, confidence: 'certain' });
     expect(r.lines.reduce((s, l) => s + l.xp, 0)).toBe(r.total);
   });
+  it('the Nth same-day replay of a case earns × 0.5^(N−1), shown as its own line', () => {
+    const full = xpForCase(score(), ctx);
+    expect(full.lines.some((l) => l.id === 'repeat')).toBe(false);
+    expect(xpForCase(score(), { ...ctx, repeats: 0 })).toEqual(full);
+    const second = xpForCase(score(), { ...ctx, repeats: 1 });
+    expect(second.total).toBe(Math.round(full.total / 2));
+    expect(second.lines.at(-1)).toMatchObject({ id: 'repeat', label: 'Same patient again today ×½' });
+    expect(second.lines.reduce((s, l) => s + l.xp, 0)).toBe(second.total);
+    expect(xpForCase(score(), { ...ctx, repeats: 2 }).total).toBe(Math.round(full.total / 4));
+    expect(xpForCase(score(), { ...ctx, repeats: 3 }).lines.at(-1)!.label).toBe('Same patient again today ×1/8');
+    // Bonuses are halved with the rest, and a long grind fades to nothing (no floor for repeats).
+    const rich = { ...ctx, firstCorrect: true, confidence: 'certain' as const, review: true };
+    expect(xpForCase(score(), { ...rich, repeats: 1 }).total).toBe(Math.round(xpForCase(score(), rich).total / 2));
+    expect(xpForCase(score(), { ...ctx, repeats: 24 }).total).toBe(0);
+    // A missed diagnosis replayed is halved too.
+    const miss = score({ diagnosisCorrect: false, grade: 'D', total: 500 });
+    expect(xpForCase(miss, { ...ctx, repeats: 1 }).total).toBe(Math.round(xpForCase(miss, ctx).total / 2));
+    // The whole evening: 25 replays of one case are worth about two cases (a halving series), not 25.
+    let sum = 0;
+    for (let n = 0; n < 25; n++) sum += xpForCase(score(), { ...ctx, repeats: n }).total;
+    expect(sum).toBeLessThanOrEqual(2 * full.total + 3); // + rounding
+  });
+  it('a blind correct guess is paid for the case only: none of the learning bonuses', () => {
+    const guess = score({ total: 700, grade: 'C', guessed: true });
+    const r = xpForCase(guess, { difficulty: 3, emergency: true, firstCorrect: true, review: true, confidence: 'certain' });
+    expect(r.lines.map((l) => l.id)).toEqual(['performance', 'difficulty']);
+    const real = xpForCase(score({ total: 700, grade: 'C' }), { difficulty: 3, emergency: true, firstCorrect: true, review: true, confidence: 'certain' });
+    expect(real.lines.map((l) => l.id)).toEqual(expect.arrayContaining(['first', 'triage', 'calibrated', 'review']));
+    expect(r.total).toBeLessThan(real.total);
+  });
   it('clamps foreign grants', () => {
     expect(clampGrant(-5)).toBe(0);
     expect(clampGrant(1e9)).toBe(1000);
@@ -99,6 +129,11 @@ describe('mastery stars', () => {
     expect(starsFor({ ...emptyDx(), correct: 2, best: 'C' }, 0.9)).toBe(1);
     expect(starsFor({ ...emptyDx(), correct: 4, best: 'A' }, 0.85)).toBe(3);
     expect(starsFor({ ...emptyDx(), correct: 4, best: 'B' }, 0.85)).toBe(2);
+  });
+  it('uses the shared thresholds (0.35 / 0.8), the same ones the Codex page shows', () => {
+    const rec = { ...emptyDx(), correct: 3, best: 'S' as const };
+    expect([0.2, 0.34, 0.35, 0.55, 0.79, 0.8].map((m) => starsFor(rec, m))).toEqual([1, 1, 2, 2, 2, 3]);
+    expect(starsFor({ ...emptyDx(), correct: 0, best: null }, 0.9)).toBe(0);
   });
   it('betterGrade', () => {
     expect(betterGrade(null, 'B')).toBe('B');
@@ -134,6 +169,52 @@ describe('reducers', () => {
     expect(s.comebacks).toBe(1);
     expect(applyFailure(s).correctStreak).toBe(0);
     expect(applyFailure(s).xp).toBe(s.xp);
+  });
+  it('a blind correct guess is a case seen, not a credited diagnosis', () => {
+    const guess = score({ total: 700, grade: 'C', guessed: true, essentialMissed: ['tonometry'] });
+    let s = applyCase(initialState(), { ...input, score: score(), confidence: 'certain' }).next;
+    const before = s;
+    s = applyCase(s, { ...input, modeId: 'review', rare: true, score: guess, confidence: 'certain', dueAtStart: true }).next;
+    expect(s.cases).toBe(before.cases + 1);
+    expect(s.correct).toBe(before.correct);
+    expect(s.dx['poag']).toMatchObject({ seen: 2, correct: 1, missed: 0, best: 'A' });
+    expect(s.certainCorrect).toBe(before.certainCorrect);
+    expect(s.reviewCorrect).toBe(0);
+    expect(s.rareCorrect).toBe(0);
+    expect(s.correctStreak).toBe(before.correctStreak); // neither built nor broken
+    expect(starsFor(applyCase(initialState(), { ...input, score: guess }).next.dx['poag'], 0.9)).toBe(0);
+    // A guess on something once missed is not a comeback, and a real miss still breaks the streak.
+    let m = applyCase(initialState(), { ...input, score: score({ diagnosisCorrect: false, grade: 'D' }) }).next;
+    m = applyCase(m, { ...input, score: guess }).next;
+    expect(m.comebacks).toBe(0);
+    expect(applyCase(s, { ...input, score: score({ diagnosisCorrect: false, grade: 'F' }) }).next.correctStreak).toBe(0);
+  });
+  it('"Spaced review" XP needs Second Opinion and a diagnosis that was due at case start', () => {
+    const has = (c: Partial<typeof input> & { dueAtStart?: boolean }) =>
+      applyCase(initialState(), { ...input, ...c, score: score() }).gain.lines.some((l) => l.id === 'review');
+    expect(has({ modeId: 'review', dueAtStart: true })).toBe(true);
+    expect(has({ modeId: 'review', dueAtStart: false })).toBe(false);
+    expect(has({ modeId: 'review' })).toBe(false);
+    expect(has({ modeId: 'shift', dueAtStart: true })).toBe(false);
+    // The "Second Opinion" trophy still counts any correct review-mode case.
+    expect(applyCase(initialState(), { ...input, modeId: 'review', score: score() }).next.reviewCorrect).toBe(1);
+  });
+  it('remembers per-day completions, and judges "inside par" on decision time', () => {
+    const day1 = new Date(2026, 10, 28, 10).getTime();
+    let s = applyCase(initialState(), { ...input, now: day1, score: score() }).next;
+    s = applyCase(s, { ...input, now: day1 + 5000, score: score() }).next;
+    expect(s.repeats.byCase['c1']).toBe(2);
+    expect(s.lastGain!.lines.at(-1)!.id).toBe('repeat');
+    s = applyCase(s, { ...input, now: day1 + 26 * 3600_000, score: score() }).next;
+    expect(s.repeats.byCase).toEqual({ c1: 1 });
+    expect(s.lastGain!.lines.some((l) => l.id === 'repeat')).toBe(false);
+    // A save written before the log existed still folds cleanly.
+    const old = { ...initialState(), repeats: undefined } as unknown as ReturnType<typeof initialState>;
+    expect(applyCase(old, { ...input, score: score() }).next.repeats.byCase).toEqual({ c1: 1 });
+    // Ten minutes on the clock, mostly inside an instrument: an S inside par on decision time is "swift".
+    const careful = score({ grade: 'S', elapsedSec: 600, decisionSec: 90, parSec: 120 });
+    expect(applyCase(initialState(), { ...input, score: careful }).next.swift).toBe(1);
+    expect(applyCase(initialState(), { ...input, score: score({ grade: 'S', elapsedSec: 600, parSec: 120 }) }).next.swift).toBe(0);
   });
   it('counts tests performed (not auto-run), eagle eye and RAPD', () => {
     const f = buildFindings(60);

@@ -83,7 +83,7 @@
 .eco-receipt__line b { color: var(--lm-coin-deep); font-weight: 700; }
 .eco-receipt__line--grade b, .eco-receipt__line--perfect b { color: var(--lm-accent-text); }
 .eco-receipt__line--momentum b { color: var(--lm-streaks); }
-.eco-receipt__line--late b { color: var(--lm-ink-3); }
+.eco-receipt__line--late b, .eco-receipt__line--repeat b { color: var(--lm-ink-3); }
 @keyframes eco-line-in { from { opacity: 0; transform: translateX(-10px); } to { opacity: 1; transform: none; } }
 .eco-receipt__note { font-size: var(--lm-fs-xs); color: var(--lm-ink-3); }
 .eco-receipt__crates { display: grid; gap: 8px; margin-top: 4px; }

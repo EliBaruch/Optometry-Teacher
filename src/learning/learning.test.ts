@@ -5,7 +5,7 @@ import {
 } from '@core';
 import { attachLearning, createLearning, isLumenLearning } from './index';
 import {
-  DAY, DEFAULT_EASE, LAPSE_DELAY_MS, MIN_EASE, MINUTE, confuse, masteryOf, newCard, nextEase, review,
+  DAY, DEFAULT_EASE, LAPSE_DELAY_MS, MAX_EASE, MIN_EASE, MINUTE, confuse, masteryOf, newCard, nextEase, review, sanitizeCard,
 } from './sm2';
 
 function clock(start = Date.UTC(2026, 0, 1, 12)) {
@@ -52,6 +52,41 @@ describe('sm2 maths', () => {
     expect(again.intervalDays).toBe(1);
     expect(again.seen).toBe(2);
     card = again;
+  });
+
+  it('an early (not-yet-due) success never raises ease, however many times it is repeated', () => {
+    const c = clock();
+    const first = review(newCard(c.now()), 5, c.now());
+    let card = first;
+    // 25 S grades on the same evening, five minutes apart: the review found ease at 3.8 here.
+    for (let i = 0; i < 25; i++) {
+      c.advance(5 * MINUTE);
+      card = review(card, 5, c.now());
+    }
+    expect(card.ease).toBe(first.ease);
+    expect(card.reps).toBe(1);
+    expect(card.intervalDays).toBe(1);
+    expect(card.due).toBe(first.due);
+    expect(card.seen).toBe(26);
+  });
+
+  it('caps ease at a sane maximum, on-time reviews included, and repairs inflated saves', () => {
+    expect(MAX_EASE).toBeGreaterThanOrEqual(DEFAULT_EASE);
+    expect(MAX_EASE).toBeLessThanOrEqual(3);
+    expect(nextEase(MAX_EASE, 5)).toBe(MAX_EASE);
+    const c = clock();
+    let card = newCard(c.now());
+    for (let i = 0; i < 30; i++) {
+      c.set(card.due);
+      card = review(card, 5, c.now());
+      expect(card.ease).toBeLessThanOrEqual(MAX_EASE);
+    }
+    expect(card.ease).toBe(MAX_EASE);
+    // A card saved by the old rule (ease 3.8) is brought back inside the range when it loads,
+    // and an early success on it does not push it back up.
+    const repaired = sanitizeCard({ ease: 3.8, intervalDays: 6, reps: 2, due: c.now() + 6 * DAY, seen: 27 }, c.now())!;
+    expect(repaired.ease).toBe(MAX_EASE);
+    expect(review({ ...repaired, ease: 3.8 }, 5, c.now()).ease).toBe(MAX_EASE);
   });
 
   it('lapses reset repetitions and come back within minutes', () => {
@@ -207,6 +242,24 @@ describe('createLearning', () => {
     expect(learning.due()).toEqual(['anterior-uveitis']);
   });
 
+  it('never surfaces a due card for a diagnosis no case can teach', () => {
+    const { c, learning } = setup();
+    learning.record('poag', 1); // a real miss: due in 10 minutes
+    learning.confuse('phantom-dx'); // e.g. a card left in a save from before the rule
+    c.advance(DAY);
+    // Until the adapter is told which diagnoses have a patient, every card counts (as before).
+    expect(learning.due()).toEqual(['poag', 'phantom-dx']);
+    learning.setPlayable((id) => id === 'poag');
+    expect(learning.due()).toEqual(['poag']);
+    expect(learning.due(5)).toEqual(['poag']);
+    expect(learning.stats().due).toBe(1);
+    expect(learning.card('phantom-dx')?.isDue).toBe(false);
+    expect(learning.cards().filter((v) => v.isDue).map((v) => v.id)).toEqual(['poag']);
+    // The card itself is kept: the day a patient with that diagnosis exists, it is reviewable again.
+    learning.setPlayable(() => true);
+    expect(learning.due()).toEqual(['poag', 'phantom-dx']);
+  });
+
   it('seen() covers answers and confusions', () => {
     const { learning } = setup();
     learning.record('poag', 4);
@@ -246,6 +299,8 @@ describe('attachLearning', () => {
     const services = createServices({ now: c.now });
     services.learning = createLearning(services.save, c.now);
     services.registries.cases.register(kase);
+    // The differential also has a patient of its own, so a confusion with it can be reviewed.
+    services.registries.cases.register({ ...kase, id: 'uveitis-1', diagnosis: 'anterior-uveitis', differentials: ['acute-angle-closure'], emergency: undefined });
     const reviewed: { diagnosisId: string; quality: number }[] = [];
     services.bus.on('learning:reviewed', (p) => reviewed.push(p));
     const off = attachLearning(services);
@@ -284,6 +339,71 @@ describe('attachLearning', () => {
     const score = scoreCase({ kase, diagnosisId: 'anterior-uveitis', urgency: 'routine', testsDone: {}, askedQuestions: [], elapsedSec: 5, hintsUsed: 0 });
     services.bus.emit('case:completed', { caseId: kase.id, modeId: 'shift', score });
     expect(calls).toEqual([['acute-angle-closure', 0], ['anterior-uveitis', 2]]);
+    // A wrongly chosen diagnosis with no patient is not recorded for a foreign adapter either.
+    calls.length = 0;
+    const lost = scoreCase({ kase, diagnosisId: 'no-such-patient', urgency: 'routine', testsDone: {}, askedQuestions: [], elapsedSec: 5, hintsUsed: 0 });
+    services.bus.emit('case:completed', { caseId: kase.id, modeId: 'shift', score: lost });
+    expect(calls).toEqual([['acute-angle-closure', 0]]);
+  });
+
+  it('a wrongly chosen diagnosis that has no case gets no review card', () => {
+    const { c, services } = wired();
+    const l = services.learning;
+    if (!isLumenLearning(l)) throw new Error('expected lumen learning');
+    services.session.start(kase, 'shift');
+    services.session.submit('pituitary-adenoma', 'urgent'); // a real diagnosis id, but no patient has it
+    expect(l.card('pituitary-adenoma')).toBeUndefined();
+    expect(l.seen('pituitary-adenoma')).toBe(false);
+    expect(l.card('acute-angle-closure')?.lapses).toBe(1); // the real diagnosis still lapses
+    c.advance(DAY);
+    expect(l.due()).toEqual(['acute-angle-closure']);
+  });
+
+  it('a phantom card already in the save is never due, so Second Opinion is not stuck on it', () => {
+    const c = clock();
+    const storage = memoryStorage();
+    // An older save: a confusion card for a diagnosis with no case, long overdue.
+    storage.setItem('lumen:learning', JSON.stringify({ v: 1, data: { cards: {
+      'pituitary-adenoma': { ease: 2.35, intervalDays: 0, reps: 0, due: c.now() - 30 * DAY, lapses: 0, confusions: 1, lastQuality: null, seen: 0, lastReviewed: c.now() - 30 * DAY },
+      'acute-angle-closure': { ease: 2.5, intervalDays: 1, reps: 1, due: c.now() - DAY, lapses: 0, confusions: 0, lastQuality: 4, seen: 1, lastReviewed: c.now() - 2 * DAY },
+    } } }));
+    const services = createServices({ now: c.now, storage });
+    services.learning = createLearning(services.save, c.now);
+    services.registries.cases.register(kase);
+    attachLearning(services);
+    expect(services.learning.due()).toEqual(['acute-angle-closure']);
+    expect(services.learning.stats().due).toBe(1);
+    // Clearing the real one leaves nothing due: the queue can be emptied.
+    services.session.start(kase, 'review');
+    services.session.recordTest({ testId: 'tonometry', accuracy: 1, timeMs: 1, findings: [] });
+    services.session.submit('acute-angle-closure', 'emergency');
+    expect(services.learning.due()).toEqual([]);
+    expect(services.learning.stats().due).toBe(0);
+    // The day a patient with that diagnosis is added, the old confusion comes back for review.
+    services.registries.cases.register({ ...kase, id: 'pit-1', diagnosis: 'pituitary-adenoma', emergency: undefined });
+    expect(services.learning.due()).toEqual(['pituitary-adenoma']);
+  });
+
+  it('a correct diagnosis with no essential test is recorded as a lapse, not a successful recall', () => {
+    const { c, services, reviewed } = wired();
+    const l = services.learning;
+    if (!isLumenLearning(l)) throw new Error('expected lumen learning');
+    services.session.start(kase, 'shift');
+    services.session.submit('acute-angle-closure', 'emergency'); // right, but blind
+    expect(reviewed).toEqual([{ diagnosisId: 'acute-angle-closure', quality: 2 }]);
+    expect(l.card('acute-angle-closure')).toMatchObject({ reps: 0, lapses: 1, intervalDays: 0 });
+    expect(l.mastery('acute-angle-closure')).toBe(0);
+    c.advance(11 * MINUTE);
+    expect(l.due()).toEqual(['acute-angle-closure']); // it comes back in the same sitting
+    // Twenty-five blind right answers in a row master nothing.
+    for (let i = 0; i < 25; i++) {
+      services.session.clear();
+      services.session.start(kase, 'single');
+      services.session.submit('acute-angle-closure', 'emergency');
+      c.advance(MINUTE);
+    }
+    expect(l.mastery('acute-angle-closure')).toBe(0);
+    expect(l.card('acute-angle-closure')?.reps).toBe(0);
   });
 
   it('treats a timeout as a lapse but ignores abandoned cases', () => {

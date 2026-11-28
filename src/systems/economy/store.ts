@@ -3,12 +3,12 @@
  * One store per GameServices (WeakMap) so install() is idempotent and UI can
  * find it without globals.
  */
-import { pickStrings, signal, type GameServices, type Rng, type ScoreBreakdown, type Signal } from '@core';
+import { SINGLE_MODE, pickStrings, signal, type GameServices, type Rng, type ScoreBreakdown, type Signal } from '@core';
 import {
   CRATES, DAILY_PRACTICE_CAP, DEFAULT_EQUIPPED, ECONOMY_COLOR, COIN, MAX_UNOPENED, STARTER_ITEMS, isMomentumMilestone,
   itemById, type CrateKind, type ItemKind, type Rarity,
 } from './catalog';
-import { caseFee, dayKey, practiceFee, rollCrate, type CrateDrop, type FeeResult } from './logic';
+import { caseFee, dayKey, lateShiftAdjust, practiceFee, rollCrate, type CrateDrop, type FeeResult } from './logic';
 import { applyTheme, removeThemeLayer } from './theme';
 import { S } from './strings';
 import { crateText, itemText } from './text';
@@ -16,6 +16,19 @@ import { crateText, itemText } from './text';
 export const SYSTEM_ID = 'economy';
 export const SLOT = 'sys:economy';
 export const SLOT_VERSION = 1;
+/** Lumens paid instead of a crate when crate storage is full (counts toward the daily full-rate allowance). */
+export const STORAGE_FULL_PAYOUT = 60;
+
+/** Today's ledger. `seen` and `crated` are optional so saves written before they existed still load. */
+export interface DayLedger {
+  key: string;
+  caseCoins: number;
+  practiceCoins: number;
+  /** Completions per case today: the Nth same-day replay of one case pays × 0.5^(N−1). */
+  seen?: Record<string, number>;
+  /** Cases that already yielded a crate today (at most one crate per case per day). */
+  crated?: string[];
+}
 
 export interface StoredCrate {
   id: string;
@@ -43,7 +56,7 @@ export interface EconomyState {
   hintTokens: number;
   owned: string[];
   equipped: Record<ItemKind, string>;
-  day: { key: string; caseCoins: number; practiceCoins: number };
+  day: DayLedger;
   drops: DropRecord[];
   flags: string[];
   maxRank: number;
@@ -121,7 +134,7 @@ export class Economy {
         this.hints = { caseId: e.caseId, covered: 0 };
       }),
       bus.on('hint:used', (e) => this.onHint(e.caseId)),
-      bus.on('case:completed', (e) => this.onCaseCompleted(e.caseId, e.score)),
+      bus.on('case:completed', (e) => this.onCaseCompleted(e.caseId, e.score, e.modeId)),
       bus.on('case:failed', () => {
         this.streak = 0;
       }),
@@ -180,7 +193,7 @@ export class Economy {
     const key = dayKey(this.services.clock.now());
     const s = this.state.get();
     if (s.day.key === key) return s.day;
-    const day = { key, caseCoins: 0, practiceCoins: 0 };
+    const day: DayLedger = { key, caseCoins: 0, practiceCoins: 0, seen: {}, crated: [] };
     this.state.set({ ...s, day });
     return day;
   }
@@ -219,11 +232,16 @@ export class Economy {
   /* ── crates ─────────────────────────────────────────────────────────── */
 
   earnCrate(kind: CrateKind, reason: string): StoredCrate | null {
-    const s = this.state.get();
-    if (s.crates.length >= MAX_UNOPENED) {
-      this.credit(60, this.t.reasonStorage);
+    if (this.state.get().crates.length >= MAX_UNOPENED) {
+      // No room for the crate: pay lumens instead. The payout is case income like any other, so it
+      // counts toward (and is halved beyond) today's full-rate allowance instead of slipping past it.
+      const day = this.rollDay();
+      const pay = STORAGE_FULL_PAYOUT + lateShiftAdjust(STORAGE_FULL_PAYOUT, day.caseCoins);
+      this.state.update((st) => ({ ...st, day: { ...st.day, caseCoins: st.day.caseCoins + pay } }));
+      this.credit(pay, this.t.reasonStorage);
       return null;
     }
+    const s = this.state.get();
     const crate: StoredCrate = {
       id: `c${s.crateSeq + 1}`, kind, seed: this.seeds.int(1, 0x7fffffff), earnedAt: this.services.clock.now(), reason,
     };
@@ -280,16 +298,28 @@ export class Economy {
     this.services.bus.emit('toast', { message: this.t.consultNoteToast, icon: 'book', tone: 'info' });
   }
 
-  private onCaseCompleted(caseId: string, score: ScoreBreakdown): void {
+  private onCaseCompleted(caseId: string, score: ScoreBreakdown, modeId?: string): void {
     const day = this.rollDay();
     const kase = this.services.registries.cases.get(caseId);
     const covered = this.hints.caseId === caseId ? this.hints.covered : 0;
-    const prior = this.streak;
-    const fee = caseFee({ score, difficulty: kase?.difficulty, priorStreak: prior, coveredHints: covered, earnedToday: day.caseCoins, locale: this.services.locale });
-    this.streak = score.diagnosisCorrect ? prior + 1 : 0;
+    // Momentum belongs to a run. A case played on its own (Codex practice) neither uses, builds nor
+    // breaks it: nothing ever resets the streak there, so replays could ride it for ever.
+    const solo = modeId === SINGLE_MODE;
+    const prior = solo ? 0 : this.streak;
+    const repeats = day.seen?.[caseId] ?? 0;
+    const fee = caseFee({
+      score, difficulty: kase?.difficulty, priorStreak: prior, coveredHints: covered, earnedToday: day.caseCoins, repeats,
+      locale: this.services.locale,
+    });
+    // A blind correct guess keeps the streak where it was: only real work builds it, only a miss breaks it.
+    if (!solo) this.streak = !score.diagnosisCorrect ? 0 : score.guessed ? prior : prior + 1;
+    const built = !solo && score.diagnosisCorrect && !score.guessed;
     this.hints = { caseId: '', covered: 0 };
 
-    this.state.update((s) => ({ ...s, day: { ...s.day, caseCoins: s.day.caseCoins + fee.total } }));
+    this.state.update((s) => ({
+      ...s,
+      day: { ...s.day, caseCoins: s.day.caseCoins + fee.total, seen: { ...s.day.seen, [caseId]: repeats + 1 } },
+    }));
     this.credit(fee.total, this.t.reasonFee);
     const { bus } = this.services;
     bus.emit('reward:granted', {
@@ -298,13 +328,19 @@ export class Economy {
     });
 
     const crates: StoredCrate[] = [];
+    // At most one crate per case per local day (its storage-full payout included): the first
+    // completion that earns one takes it, replays of the same patient earn no more until tomorrow.
+    let crated = (day.crated ?? []).includes(caseId);
     const add = (kind: CrateKind, reason: string) => {
+      if (crated) return;
+      crated = true;
+      this.state.update((s) => ({ ...s, day: { ...s.day, crated: [...(s.day.crated ?? []), caseId] } }));
       const c = this.earnCrate(kind, reason);
       if (c) crates.push(c);
     };
     if (score.grade === 'S') add('case', this.t.reasonExemplary);
-    else if (score.grade === 'A' && score.diagnosisCorrect && this.seeds.chance(0.2)) add('case', this.t.reasonExcellent);
-    if (score.diagnosisCorrect && isMomentumMilestone(this.streak)) add('momentum', this.t.reasonStreak(this.streak));
+    else if (score.grade === 'A' && score.diagnosisCorrect && !crated && this.seeds.chance(0.2)) add('case', this.t.reasonExcellent);
+    if (built && isMomentumMilestone(this.streak)) add('momentum', this.t.reasonStreak(this.streak));
     for (const c of crates) {
       bus.emit('reward:granted', {
         source: SYSTEM_ID, label: crateText(c.kind, this.services.locale).name, value: this.t.newTag, icon: 'crate', color: CRATES[c.kind].trim,

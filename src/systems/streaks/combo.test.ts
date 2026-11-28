@@ -62,6 +62,24 @@ describe('applyCase', () => {
     expect(applyCase(c, 'rush', right).combo.count).toBe(1);
   });
 
+  it('a single patient outside a run never builds a combo, however often it is replayed', () => {
+    let c = freshCombo(null);
+    for (let i = 0; i < 25; i++) {
+      const s = applyCase(c, 'single', right);
+      expect(s.outcome).toBe('solo');
+      expect(s.combo.count).toBe(0);
+      expect(s.bonusXp).toBe(0);
+      expect(s.tierUp).toBe(false);
+      expect(s.tier.mult).toBe(1);
+      c = s.combo;
+    }
+    expect(c.best).toBe(0);
+    // The same calls inside a run do build one.
+    let r = freshCombo('shift');
+    for (let i = 0; i < 5; i++) r = applyCase(r, 'shift', right).combo;
+    expect(r.count).toBe(5);
+  });
+
   it('a timeout ends the combo', () => {
     const c = applyCase(applyCase(freshCombo('shift'), 'shift', right).combo, 'shift', right).combo;
     const f = applyFailure(c, 'shift');

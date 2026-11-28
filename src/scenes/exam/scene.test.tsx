@@ -136,6 +136,53 @@ describe('exam scene', () => {
     expect(services.session.state.get()?.chart[0]?.label).toBe('IOP');
     tick(1500);
     expect(host.querySelector('.exm-row--critical')).toBeTruthy();
+    // The technician opens no stage: none of that time is set aside as instrument time.
+    expect(services.session.stageSec()).toBe(0);
+  });
+
+  it('an all-technician case is graded A at most, with half the skill credit', () => {
+    mount();
+    press(byText('.exm-q', 'When did it start?'));
+    press(host.querySelector('button[aria-label*="Tonometry"].exm-tool__tech'));
+    now += 14_000;
+    const score = services.session.submit('dx-acg', 'emergency', 'certain');
+    expect(score.parts.find((p) => p.id === 'skill')?.points).toBe(75);
+    expect(score.total / score.max).toBeGreaterThanOrEqual(0.93);
+    expect(score.grade).toBe('A');
+    expect(score.techCapped).toBe(true);
+    expect(score.perfect).toBe(false);
+  });
+
+  it('time inside a manually played instrument is clocked as stage time and never costs Speed', () => {
+    mount();
+    press(byText('.exm-q', 'When did it start?'));
+    now += 20_000; // deciding what to do
+    press(byText('.exm-tool__main', 'Tonometry'));
+    tick(100);
+    expect(services.session.state.get()?.stageOpenedAt).toBe(now);
+    now += 600_000; // ten careful minutes at the tonometer (tutorial included)
+    act(() => void finish?.({ testId: 'tonometry', accuracy: 0.6, timeMs: 600_000, findings: [] }));
+    tick(500);
+    expect(services.session.state.get()?.stageOpenedAt).toBeUndefined();
+    expect(services.session.stageSec()).toBe(600);
+    now += 10_000;
+    const score = services.session.submit('dx-acg', 'emergency', 'certain');
+    expect(score.elapsedSec).toBe(630);
+    expect(score.decisionSec).toBe(30);
+    expect(score.parts.find((p) => p.id === 'speed')?.points).toBe(100);
+    expect(score.grade).toBe('S'); // 60% by hand, slowly: still beats sending the technician
+  });
+
+  it('a skipped or crashed stage also stops the stage clock', () => {
+    mount();
+    press(byText('.exm-tool__main', 'Amsler'));
+    tick(100);
+    expect(services.session.state.get()?.stageOpenedAt).toBeDefined();
+    now += 5_000;
+    press(byText('.exm-stage-failed button', 'Skip'));
+    tick(500);
+    expect(services.session.state.get()?.stageOpenedAt).toBeUndefined();
+    expect(services.session.stageSec()).toBe(5);
   });
 
   it('technician is hidden when the mode forbids auto-run', () => {
@@ -215,6 +262,30 @@ describe('exam scene', () => {
     expect(sub?.score.diagnosisCorrect).toBe(true);
     tick(2200);
     expect(services.router.current.get()).toMatchObject({ id: 'results', params: { caseId: kase.id, modeId: 'single' } });
+  });
+
+  it('diagnosis board: the card order is fixed for one attempt and reshuffled for the next', () => {
+    const openBoard = () => {
+      press(byText('button', 'Diagnose'));
+      tick(100);
+      return [...document.querySelectorAll<HTMLInputElement>('.exm-board input[name=dx]')].map((r) => r.value);
+    };
+    mount();
+    const first = openBoard();
+    expect([...first].sort()).toEqual(['dx-acg', 'dx-conj', 'dx-uveitis']);
+    press(document.querySelector('.exm-board__head button')); // back to the exam room
+    tick(100);
+    expect(openBoard()).toEqual(first); // re-opening during the same attempt never reshuffles
+    // Play the same case again and again: the answer does not stay in one place.
+    const orders = new Set([first.join('|')]);
+    for (let i = 0; i < 12; i++) {
+      act(() => render(null, host));
+      now += 97_531;
+      services.session.clear();
+      mount();
+      orders.add(openBoard().join('|'));
+    }
+    expect(orders.size).toBeGreaterThan(1);
   });
 
   it('timed cases fail with a timeout and go to results', () => {

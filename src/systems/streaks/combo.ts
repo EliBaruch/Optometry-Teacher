@@ -3,7 +3,7 @@
  * Pure functions, no side effects. The bonus is paid in XP and scales with the case's
  * score ratio, so a sloppy-but-correct case earns little; time spent earns nothing.
  */
-import type { ScoreBreakdown } from '@core';
+import { SINGLE_MODE, type ScoreBreakdown } from '@core';
 
 export type TierKey = 'steady' | 'kindled' | 'blazing' | 'white-hot';
 
@@ -66,7 +66,8 @@ export function freshCombo(modeId: string | null): ComboState {
   return { ...EMPTY_COMBO, modeId };
 }
 
-export type ComboOutcome = 'built' | 'saved' | 'reset';
+/** 'solo' = a single patient outside any run (Codex practice): combos only exist inside a run. */
+export type ComboOutcome = 'built' | 'saved' | 'reset' | 'solo';
 
 export interface ComboStep {
   combo: ComboState;
@@ -104,6 +105,12 @@ export function comboBonusXp(count: number, s: Pick<ScoreBreakdown, 'total' | 'm
 }
 
 export function applyCase(prev: ComboState, modeId: string, s: CaseScore): ComboStep {
+  // A case played on its own belongs to no run: no 'mode:started' ever resets a combo there, so
+  // replaying one memorised patient would stack it for ever. It neither builds nor pays a combo.
+  if (modeId === SINGLE_MODE) {
+    const steady = TIERS[0];
+    return { combo: freshCombo(SINGLE_MODE), outcome: 'solo', prevCount: 0, tier: steady, prevTier: steady, tierUp: false, bonusXp: 0 };
+  }
   const base = prev.modeId === modeId ? prev : freshCombo(modeId);
   const prevTier = tierFor(base.count);
   const cases = base.cases + 1;

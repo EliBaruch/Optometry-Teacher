@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { SceneProps } from '@core';
 import { Button, Icon, IconButton, Kbd, Modal, ProgressBar, Screen, cx, useReducedMotion, useRegistry, useSignal, useStrings } from '@ui-kit';
 import { EntryDetail } from './EntryDetail';
-import { CATEGORY_ORDER, categoryMeta, groupDiagnoses, neighbour, toRoman } from './logic';
+import { playableDiagnosisIds } from '@core';
+import { CATEGORY_ORDER, categoryMeta, discoveryProgress, groupDiagnoses, neighbour, toRoman } from './logic';
 import { EntryCard, Illumination, RarityGem, SearchGlyph, useNarrow, useParallax } from './parts';
 import { S } from './strings';
 import './codex.css';
@@ -15,6 +16,9 @@ export function CodexScene({ services, params }: SceneProps) {
   const t = useStrings(S);
   const reduced = useReducedMotion();
   const all = useRegistry(services.registries.diagnoses);
+  const cases = useRegistry(services.registries.cases);
+  /** Diagnoses a patient can teach: the only ones the "discovered" totals count. */
+  const playable = useMemo(() => playableDiagnosisIds(cases), [cases]);
   const prefsSlot = useMemo(() => services.save.slot<CodexPrefs>('scene:codex', { study: false }), []);
   const prefs = useSignal(prefsSlot);
   const study = prefs.study;
@@ -36,8 +40,8 @@ export function CodexScene({ services, params }: SceneProps) {
   const seen = (id: string) => services.learning.seen(id);
   const isUnlocked = (id: string) => study || seen(id) || id === deepLink;
 
-  const discovered = all.filter((d) => seen(d.id)).length;
-  const mastered = all.filter((d) => seen(d.id) && services.learning.mastery(d.id) >= 0.8).length;
+  const { discovered, total: discoverable } = discoveryProgress(all, playable, seen);
+  const mastered = all.filter((d) => playable.has(d.id) && seen(d.id) && services.learning.mastery(d.id) >= 0.8).length;
   const groups = useMemo(() => groupDiagnoses(all, { category, query }), [all, category, query]);
   const categories = useMemo(() => {
     const present = new Set(all.map((d) => d.category));
@@ -83,7 +87,7 @@ export function CodexScene({ services, params }: SceneProps) {
 
   const current = openId ? services.registries.diagnoses.get(openId) : undefined;
   const lockedDx = lockedId ? services.registries.diagnoses.get(lockedId) : undefined;
-  const ratio = all.length ? discovered / all.length : 0;
+  const ratio = discoverable ? discovered / discoverable : 0;
   /** Category metadata with this edition's words. */
   const cm = (c: string) => {
     const m = categoryMeta(c);
@@ -98,7 +102,7 @@ export function CodexScene({ services, params }: SceneProps) {
         <div class="codex-hero__text lm-enter">
           <p class="codex-hero__lede">{t.lede}</p>
           <div class="codex-hero__progress">
-            <ProgressBar value={discovered} max={Math.max(1, all.length)} label={t.discovered} valueText={<bdi dir="ltr"><b>{discovered}</b> / {all.length}</bdi>} shimmer={ratio > 0 && ratio < 1} />
+            <ProgressBar value={discovered} max={Math.max(1, discoverable)} label={t.discovered} valueText={<bdi dir="ltr"><b>{discovered}</b> / {discoverable}</bdi>} shimmer={ratio > 0 && ratio < 1} />
             <span class="codex-hero__mastered"><Icon name="star" /> <b class="lm-num">{mastered}</b> {t.masteredN}</span>
           </div>
           {discovered === 0 && all.length > 0 && !study && (
@@ -136,8 +140,7 @@ export function CodexScene({ services, params }: SceneProps) {
         </button>
         {categories.map((c) => {
           const m = cm(c);
-          const total = all.filter((d) => d.category === c).length;
-          const found = all.filter((d) => d.category === c && seen(d.id)).length;
+          const { discovered: found, total } = discoveryProgress(all.filter((d) => d.category === c), playable, seen);
           return (
             <button key={c} type="button" class={cx('codex-cat', category === c && 'is-active')} style={{ '--acc': m.accent }} aria-pressed={category === c}
               onClick={() => { setCategory(category === c ? null : c); services.audio.play('select', { volume: 0.5 }); }}>
@@ -165,6 +168,7 @@ export function CodexScene({ services, params }: SceneProps) {
       <div class="codex-groups">
         {groups.map((g, gi) => {
           const m = cm(g.category);
+          const prog = discoveryProgress(g.items, playable, seen);
           return (
             <section key={g.category} class="codex-group" style={{ '--acc': m.accent }} aria-labelledby={`cat-${g.category}`}>
               <header class="codex-group__head lm-enter" style={{ '--lm-delay': `${reduced ? 0 : 60 + gi * 60}ms` }}>
@@ -174,15 +178,15 @@ export function CodexScene({ services, params }: SceneProps) {
                   {m.blurb && <p class="codex-group__blurb">{m.blurb}</p>}
                 </div>
                 <span class="codex-group__rule" aria-hidden="true" />
-                <span class="codex-group__count lm-num" aria-label={t.discoveredOf(g.items.filter((d) => seen(d.id)).length, g.items.length)}>
-                  {g.items.filter((d) => seen(d.id)).length}<small>/{g.items.length}</small>
+                <span class="codex-group__count lm-num" aria-label={t.discoveredOf(prog.discovered, prog.total)}>
+                  {prog.discovered}<small>/{prog.total}</small>
                 </span>
               </header>
               <div class="codex-grid">
                 {g.items.map((d) => {
                   const s = seen(d.id);
                   return (
-                    <EntryCard key={d.id} d={d} cm={cm} unlocked={isUnlocked(d.id)} seen={s} mastery={s ? services.learning.mastery(d.id) : 0}
+                    <EntryCard key={d.id} d={d} cm={cm} unlocked={isUnlocked(d.id)} seen={s} noCase={!playable.has(d.id)} mastery={s ? services.learning.mastery(d.id) : 0}
                       index={cardIndex++} folio={folio.get(d.id)} reduced={reduced} onOpen={() => open(d.id)} />
                   );
                 })}

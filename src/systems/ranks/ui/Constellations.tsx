@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'preact/hooks';
-import type { Diagnosis, DiagnosisCategory, GameServices } from '@core';
+import { diagnosesWithCases, type Diagnosis, type DiagnosisCategory, type GameServices } from '@core';
 import { Stars, useSfx, useStrings, useLocale } from '@ui-kit';
 import { CATEGORY_ORDER, starsOf } from '../model/mastery';
 import { categoryLabel, constellationName, starLabel } from '../model/locale';
@@ -35,7 +35,8 @@ function viewOf(services: GameServices, s: RanksState, dx: Diagnosis): StarView 
 export function Constellations({ services, s }: { services: GameServices; s: RanksState }) {
   const t = useStrings(S);
   const groups = useMemo(() => {
-    const all = services.registries.diagnoses.all();
+    // Only diagnoses that have a patient: every star on the map (and its "x / y" total) can be lit.
+    const all = diagnosesWithCases(services.registries.diagnoses.all(), services.registries.cases.all());
     const by = new Map<DiagnosisCategory, StarView[]>();
     for (const d of all) {
       const list = by.get(d.category) ?? [];

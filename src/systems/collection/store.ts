@@ -6,7 +6,7 @@ import {
   createRng, hashString, pickStrings, signal,
   type Diagnosis, type GameEvents, type GameServices, type Signal,
 } from '@core';
-import { newlyCompletedSets, orderedDiagnoses, wingOf } from './catalog';
+import { collectibleDiagnoses, newlyCompletedSets, wingOf } from './catalog';
 import { S, wingText } from './strings';
 import {
   FRAME_TIERS, FRAME_XP, INITIAL_STATE, acquire, setReward, glimpse, markAllSeen, markSeen, newMilestones, oddsFor, rollRarity,
@@ -26,6 +26,7 @@ export interface CollectionStore {
   state: Signal<CollectionState>;
   /** False after uninstall: widgets render nothing (registries cannot unregister). */
   active: Signal<boolean>;
+  /** Every collectible card in Gallery order: diagnoses that have at least one case. */
   catalog(): Diagnosis[];
   diagnosis(id: string): Diagnosis | undefined;
   markSeen(dx: string): void;
@@ -43,7 +44,7 @@ export function createStore(services: GameServices): CollectionStore {
     services,
     state,
     active: signal(true),
-    catalog: () => orderedDiagnoses(services.registries.diagnoses.all()),
+    catalog: () => collectibleDiagnoses(services.registries.diagnoses.all(), services.registries.cases.all()),
     diagnosis: (id) => services.registries.diagnoses.get(id),
     markSeen: (dx) => state.update((s) => markSeen(s, dx)),
     markAllSeen: () => state.update((s) => markAllSeen(s)),
@@ -94,7 +95,8 @@ export function onCaseCompleted(store: CollectionStore, ev: GameEvents['case:com
     if (xp > 0) bus.emit('xp:grant', { amount: xp, reason: t.xpPolished(name, t.frame[pull.frameAfter]) });
   }
 
-  const all = registries.diagnoses.all();
+  // Sets and milestones count collectible cards only (diagnoses with a patient), so each can be finished.
+  const all = store.catalog();
   for (const set of newlyCompletedSets(next, all)) {
     const { xp, coins } = setReward(set.total);
     const w = wingText(t, set.category);

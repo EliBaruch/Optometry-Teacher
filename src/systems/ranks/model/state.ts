@@ -1,4 +1,4 @@
-import type { DiagnosisId, GameServices, Grade, Signal, TestId } from '@core';
+import { EMPTY_REPEATS, type DiagnosisId, type GameServices, type Grade, type RepeatLog, type Signal, type TestId } from '@core';
 import type { XpLine } from './xp';
 
 export const SLOT = 'sys:ranks';
@@ -7,6 +7,7 @@ export const SLOT_VERSION = 1;
 export interface DxRecord {
   /** Times this diagnosis was the answer to a completed case. */
   seen: number;
+  /** Times it was diagnosed correctly WITH work-up behind it (a blind correct guess is not counted). */
   correct: number;
   /** Times it was the answer and the player missed it. */
   missed: number;
@@ -67,6 +68,8 @@ export interface RanksState {
   /** Unlocked but not yet viewed on the trophy wall. */
   unseen: string[];
   lastGain: LastGain | null;
+  /** Completions per case today: the Nth same-day replay of one case earns XP × 0.5^(N−1). */
+  repeats: RepeatLog;
 }
 
 export const initialState = (): RanksState => ({
@@ -75,6 +78,7 @@ export const initialState = (): RanksState => ({
   comebacks: 0, fullHistory: 0, lean: 0, swift: 0, certainCorrect: 0, reviewCorrect: 0, rareCorrect: 0,
   eagleEye: 0, rapdCaught: 0, practice: 0,
   dx: {}, triaged: [], tests: {}, runs: {}, achievements: {}, unseen: [], lastGain: null,
+  repeats: EMPTY_REPEATS,
 });
 
 export const emptyDx = (): DxRecord => ({ seen: 0, correct: 0, missed: 0, perfect: 0, best: null, bestStars: 0 });

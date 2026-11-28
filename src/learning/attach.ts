@@ -1,4 +1,4 @@
-import type { GameServices } from '@core';
+import type { DiagnosisId, GameServices } from '@core';
 import { learningQuality } from '@core';
 import { isLumenLearning } from './learning';
 
@@ -16,17 +16,29 @@ export const CONFUSION_QUALITY = 2;
  *    the confusion pair resurfaces in Second Opinion.
  *  - case:failed (timeout) → a lapse on the case's diagnosis. Abandoned cases
  *    are not graded.
+ *
+ * Review cards exist only for diagnoses a patient can teach (the answer of at least one
+ * registered case): a wrongly chosen diagnosis with no case gets no card, and a phantom card
+ * already sitting in an older save is never surfaced as due (see LumenLearning.setPlayable).
  */
 export function attachLearning(services: GameServices): () => void {
   const { bus } = services;
+  /** Read at call time, so cases registered after attaching (content loads late) count. */
+  const hasCase = (id: DiagnosisId): boolean => services.registries.cases.all().some((c) => c.diagnosis === id);
+  const wire = () => {
+    const learning = services.learning;
+    if (isLumenLearning(learning)) learning.setPlayable(hasCase);
+  };
+  wire();
   const offs = [
     bus.on('case:completed', ({ score }) => {
+      wire(); // the adapter may have been swapped since attaching
       const learning = services.learning;
       const id = score.correctDiagnosisId;
       const quality = learningQuality(score);
       learning.record(id, quality);
       const chosen = score.chosenDiagnosisId;
-      if (!score.diagnosisCorrect && chosen && chosen !== id) {
+      if (!score.diagnosisCorrect && chosen && chosen !== id && hasCase(chosen)) {
         if (isLumenLearning(learning)) learning.confuse(chosen);
         else learning.record(chosen, CONFUSION_QUALITY);
       }

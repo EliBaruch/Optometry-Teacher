@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { DiagnosisCategory, GameServices } from '@core';
 import { Button, Chip, CountUp, Icon, RingMeter, Screen, cx, useRegistry, useSfx, useSignal, useStrings } from '@ui-kit';
-import { orderedDiagnoses, setProgress } from '../catalog';
+import { collectibleDiagnoses, setProgress } from '../catalog';
 import { CARD_RARITIES, frameFor, setReward, type CardRarity } from '../model';
 import { GALLERY_COLOR, RARITY_HEX, type CollectionStore } from '../store';
 import { S, wingText } from '../strings';
@@ -19,7 +19,9 @@ export function GalleryScene({ store, services }: { store: CollectionStore; serv
   const state = useSignal(store.state);
   const active = useSignal(store.active);
   const diagnoses = useRegistry(services.registries.diagnoses);
-  const catalog = useMemo(() => orderedDiagnoses(diagnoses), [diagnoses]);
+  const cases = useRegistry(services.registries.cases);
+  // Only cards that can be collected (diagnoses with a patient) are shown and counted.
+  const catalog = useMemo(() => collectibleDiagnoses(diagnoses, cases), [diagnoses, cases]);
   const sets = useMemo(() => setProgress(state, catalog), [state, catalog]);
   const play = useSfx();
 

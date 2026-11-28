@@ -1,5 +1,5 @@
 /** Pure helpers for the Codex scene (unit-tested). */
-import type { ClinicalCase, Diagnosis, DiagnosisCategory, DiagnosisId, Urgency } from '@core';
+import { masteryStars, type ClinicalCase, type Diagnosis, type DiagnosisCategory, type DiagnosisId, type Urgency } from '@core';
 
 export interface CategoryMeta {
   label: string;
@@ -118,6 +118,30 @@ export function confusedWith(cases: readonly ClinicalCase[], id: DiagnosisId, li
     else if (c.differentials.includes(id)) bump(c.diagnosis);
   }
   return [...count.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, limit).map(([k]) => k);
+}
+
+/**
+ * "x of y discovered" for a list of entries. Only diagnoses that have a patient (`playable`) are
+ * counted, on both sides: an entry no case can teach yet stays readable in the atlas, but it can
+ * never be "discovered" in clinic, so it must not sit in the total as a page nobody can ever turn.
+ */
+export function discoveryProgress(
+  list: readonly Pick<Diagnosis, 'id'>[],
+  playable: ReadonlySet<DiagnosisId>,
+  seen: (id: DiagnosisId) => boolean,
+): { discovered: number; total: number } {
+  const countable = list.filter((d) => playable.has(d.id));
+  return { discovered: countable.filter((d) => seen(d.id)).length, total: countable.length };
+}
+
+/**
+ * Mastery stars on a Codex page. Same rule and thresholds as the Career map (core `masteryStars`),
+ * so the two screens agree. The Codex only sees the learning port: "ever diagnosed correctly" is
+ * read as "has earned spaced mastery" (mastery > 0 needs a correct, worked-up diagnosis), and the
+ * Career's best-grade gates are not applied here because the grade record belongs to the Career.
+ */
+export function codexStars(mastery: number, seen: boolean): number {
+  return masteryStars({ everCorrect: seen && mastery > 0, mastery });
 }
 
 export type MasteryTier = 'Unstudied' | 'Novice' | 'Familiar' | 'Proficient' | 'Mastered';

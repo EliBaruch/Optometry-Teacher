@@ -55,6 +55,43 @@ describe('codex scene', () => {
     expect(text).not.toMatch(BANNED);
   });
 
+  it('counts only diagnoses that have a patient in the discovered totals', () => {
+    // Three entries in the atlas, one case: Myopia is the only diagnosis that can be met in clinic.
+    mount();
+    expect(host.querySelector('.codex-hero__progress')?.textContent).toContain('1 / 1');
+    const chips = [...host.querySelectorAll('.codex-cat')].map((c) => c.textContent);
+    expect(chips.some((c) => c?.includes('Refraction') && c.includes('1/1'))).toBe(true);
+    expect(chips.some((c) => c?.includes('Retina') && c.includes('0/0'))).toBe(true);
+    expect(chips[0]).toContain('3'); // "All" still lists every entry of the atlas
+    // A sealed page with no patient does not promise a meeting in clinic.
+    const sealed = [...host.querySelectorAll('.codex-card.is-locked')].map((c) => c.textContent ?? '');
+    expect(sealed).toHaveLength(2);
+    for (const text of sealed) {
+      expect(text).toContain('No case yet');
+      expect(text).not.toContain('Meet it in clinic');
+    }
+    // A patient arrives for Hyperopia: it now counts, and its sealed page invites the meeting.
+    act(() => services.registries.cases.register({ ...kase, id: 'case-hyperopia', diagnosis: 'hyperopia', differentials: ['myopia'] }));
+    expect(host.querySelector('.codex-hero__progress')?.textContent).toContain('1 / 2');
+    expect(host.querySelector('.codex-card.is-locked[data-id="hyperopia"]')?.textContent).toContain('Meet it in clinic');
+  });
+
+  it('the entry page shows the same stars as the Career map', () => {
+    // Mastery 0.4: "Competent" (two stars) on the Career map. The Codex used its own cut-offs
+    // (0.25 / 0.55 / 0.8) and showed one star here.
+    services.learning = { ...services.learning, seen: (id) => id === 'myopia', mastery: (id) => (id === 'myopia' ? 0.4 : 0) };
+    mount({ diagnosisId: 'myopia' });
+    act(() => void vi.advanceTimersByTime(400));
+    const label = () => document.querySelector('.codex-page__tierbox .lm-stars')?.getAttribute('aria-label') ?? '';
+    expect(label()).toMatch(/^2\b/);
+    // Just below the shared threshold: one star on both screens.
+    act(() => render(null, host));
+    services.learning = { ...services.learning, mastery: (id) => (id === 'myopia' ? 0.3 : 0) };
+    mount({ diagnosisId: 'myopia' });
+    act(() => void vi.advanceTimersByTime(400));
+    expect(label()).toMatch(/^1\b/);
+  });
+
   it('study mode opens every entry and persists', () => {
     mount();
     act(() => host.querySelector<HTMLButtonElement>('.codex-study')!.click());

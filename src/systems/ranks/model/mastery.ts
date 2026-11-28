@@ -1,4 +1,4 @@
-import type { DiagnosisCategory, DiagnosisId, Grade, LearningPort } from '@core';
+import { COMPETENT_AT, MASTERED_AT, masteryStars, type DiagnosisCategory, type DiagnosisId, type LearningPort } from '@core';
 import type { DxRecord } from './state';
 
 /**
@@ -9,19 +9,16 @@ import type { DxRecord } from './state';
  *   ★★★   Mastered   — spaced mastery ≥ 0.8 (several successes over weeks) and a best grade of A or S
  * Memory fades when reviews lapse, so stars can dim; the record of the best
  * stars ever earned is kept and shown as "due for review" (never revoked).
+ *
+ * The rule itself (thresholds and grade gates) lives in core (`masteryStars`), because the Codex
+ * page shows the same stars and scenes cannot import a system. `rec.correct` only counts
+ * diagnoses backed by their work-up: a blind correct guess earns no star (see reduce.ts).
  */
 export const STAR_LABEL = ['Undiscovered', 'Recognised', 'Competent', 'Mastered'] as const;
-export const COMPETENT_AT = 0.35;
-export const MASTERED_AT = 0.8;
-
-const goodAtLeast = (g: Grade | null, set: Grade[]) => !!g && set.includes(g);
+export { COMPETENT_AT, MASTERED_AT };
 
 export function starsFor(rec: DxRecord | undefined, mastery: number): number {
-  if (!rec || rec.correct <= 0) return 0;
-  const m = Number.isFinite(mastery) ? mastery : 0;
-  if (m >= MASTERED_AT && goodAtLeast(rec.best, ['S', 'A'])) return 3;
-  if (m >= COMPETENT_AT && goodAtLeast(rec.best, ['S', 'A', 'B'])) return 2;
-  return 1;
+  return masteryStars({ everCorrect: !!rec && rec.correct > 0, mastery, best: rec?.best ?? null });
 }
 
 export function starsOf(learning: LearningPort, rec: DxRecord | undefined, id: DiagnosisId): number {

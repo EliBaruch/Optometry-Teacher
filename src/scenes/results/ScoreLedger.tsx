@@ -32,6 +32,10 @@ export function ScoreLedger({ score, started, totalShown, step, instant, runPoin
   const play = useSfx();
   const t = useStrings(S);
   const he = useLocale() !== 'en';
+  // Speed is graded on decision time (the clock stops inside a manually played instrument), so that is
+  // the time shown against par; instrument time is listed beside it when there was any.
+  const decisionSec = score.decisionSec ?? score.elapsedSec;
+  const stageSec = score.stageSec ?? 0;
 
   useEffect(() => {
     if (!started || instant) return;
@@ -91,9 +95,14 @@ export function ScoreLedger({ score, started, totalShown, step, instant, runPoin
         </div>
       </div>
       <div class={cx('rs-ledger__foot', totalShown && 'is-shown')}>
-        <span>
-          <Icon name="clock" /> <bdi>{clockText(score.elapsedSec)}</bdi> <span class="lm-muted">· {t.par} <bdi>{clockText(score.parSec)}</bdi></span>
+        <span title={t.decisionTime}>
+          <Icon name="clock" /> <bdi>{clockText(decisionSec)}</bdi> <span class="lm-muted">· {t.par} <bdi>{clockText(score.parSec)}</bdi></span>
         </span>
+        {stageSec >= 1 && (
+          <span class="rs-ledger__stage">
+            <Icon name="eye" /> {t.stageTime(`\u2066${clockText(stageSec)}\u2069`)}
+          </span>
+        )}
         <span>
           <Icon name="book" /> {t.keyQuestions(score.keyQuestionsAsked, score.keyQuestionsTotal)}
         </span>

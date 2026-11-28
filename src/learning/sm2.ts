@@ -5,7 +5,9 @@
  * Tweaks to classic SM-2 for a game where the same diagnosis can come up
  * several times in one evening:
  *  - Early successes (reviewed well before the card is due) don't advance the
- *    interval — you can't cram your way to mastery; spacing is what counts.
+ *    interval and don't raise ease — you can't cram your way to mastery; spacing
+ *    is what counts. Ease is also capped (MAX_EASE), so no run of S grades can
+ *    stretch intervals without limit.
  *  - A lapse (quality < 3) schedules a short relearning step (minutes, not a
  *    day), so a missed diagnosis resurfaces in the same sitting.
  *  - A "confusion" (the player picked this diagnosis for someone else's case)
@@ -18,6 +20,8 @@ export const DAY = 86_400_000;
 
 export const DEFAULT_EASE = 2.5;
 export const MIN_EASE = 1.3;
+/** Ceiling for the easiness factor: 2.5 is where every card starts, five on-time perfect reviews reach 3.0. */
+export const MAX_EASE = 3.0;
 /** Relearning step after a lapse. */
 export const LAPSE_DELAY_MS = 10 * MINUTE;
 /** A confused-with diagnosis comes back for a second look this soon. */
@@ -58,10 +62,10 @@ export function clampQuality(q: number): number {
   return Math.max(0, Math.min(5, Math.round(q)));
 }
 
-/** Classic SM-2 easiness update. */
+/** Classic SM-2 easiness update, kept inside [MIN_EASE, MAX_EASE]. */
 export function nextEase(ease: number, q: number): number {
   const d = 5 - q;
-  return Math.max(MIN_EASE, +(ease + (0.1 - d * (0.08 + d * 0.02))).toFixed(4));
+  return Math.min(MAX_EASE, Math.max(MIN_EASE, +(ease + (0.1 - d * (0.08 + d * 0.02))).toFixed(4)));
 }
 
 function earlyTolerance(c: Card): number {
@@ -90,8 +94,9 @@ export function review(card: Card, quality: number, now: number): Card {
   }
 
   if (!isOnTime(card, now)) {
-    // Early success: a little ease credit, no schedule progress.
-    c.ease = Math.max(card.ease, nextEase(card.ease, q) - 0.05);
+    // Early (not-yet-due) success: no schedule progress and no ease credit either. Ease is only
+    // earned by a properly spaced review, so same-evening repeats cannot inflate it.
+    c.ease = Math.min(MAX_EASE, card.ease);
     return c;
   }
 
@@ -154,7 +159,8 @@ export function sanitizeCard(raw: unknown, now: number): Card | null {
   };
   const lq = o.lastQuality;
   return {
-    ease: Math.max(MIN_EASE, num('ease', DEFAULT_EASE, MIN_EASE)),
+    // Clamped on load too, which repairs saves whose ease was inflated by same-evening repeats.
+    ease: Math.min(MAX_EASE, Math.max(MIN_EASE, num('ease', DEFAULT_EASE, MIN_EASE))),
     intervalDays: num('intervalDays', 0),
     reps: Math.floor(num('reps', 0)),
     due: num('due', now),

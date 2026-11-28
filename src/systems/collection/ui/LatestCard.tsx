@@ -1,6 +1,6 @@
 import { useMemo } from 'preact/hooks';
 import { Badge, ProgressBar, useRegistry, useSfx, useSignal, useStrings } from '@ui-kit';
-import { orderedDiagnoses } from '../catalog';
+import { collectibleDiagnoses } from '../catalog';
 import { unseenCount } from '../model';
 import { GALLERY_COLOR, RARITY_HEX, type CollectionStore } from '../store';
 import { S, wingText } from '../strings';
@@ -14,7 +14,9 @@ export function LatestCard({ store }: { store: CollectionStore }) {
   const t = useStrings(S);
   const state = useSignal(store.state);
   const diagnoses = useRegistry(services.registries.diagnoses);
-  const catalog = useMemo(() => orderedDiagnoses(diagnoses), [diagnoses]);
+  const cases = useRegistry(services.registries.cases);
+  // Only cards that can be collected (diagnoses with a patient) are shown and counted.
+  const catalog = useMemo(() => collectibleDiagnoses(diagnoses, cases), [diagnoses, cases]);
   const play = useSfx();
   const latest = Object.values(state.cards).sort((a, b) => b.lastAt - a.lastAt)[0];
   const view = latest ? viewFor(state, catalog, latest.dx) : undefined;

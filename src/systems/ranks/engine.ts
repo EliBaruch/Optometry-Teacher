@@ -1,4 +1,4 @@
-import { pickStrings, type ClinicalCase, type DiagnosisId, type GameServices, type RewardGrant, type Signal } from '@core';
+import { diagnosesWithCases, pickStrings, type ClinicalCase, type DiagnosisId, type GameServices, type RewardGrant, type Signal } from '@core';
 import { newlyUnlocked, type AchievementDef, type AchievementEnv } from './model/achievements';
 import { levelForXp, levelInfo, type LevelInfo } from './model/ladder';
 import { starsOf } from './model/mastery';
@@ -30,7 +30,9 @@ export function buildEnv(services: GameServices, s: RanksState): AchievementEnv 
   const emergencies = new Set<DiagnosisId>();
   for (const c of r.cases.all()) if (isEmergencyCase(c)) emergencies.add(c.diagnosis);
   return {
-    diagnoses: r.diagnoses.all(),
+    // Only diagnoses that have a patient: a crest, "Living Atlas" or "Grand Master" must never
+    // depend on a diagnosis no case can teach yet.
+    diagnoses: diagnosesWithCases(r.diagnoses.all(), r.cases.all()),
     emergencyDiagnoses: [...emergencies],
     availableTests: r.minigames.all().map((m) => m.id),
     stars: (id) => starsOf(services.learning, s.dx[id], id),
@@ -54,6 +56,15 @@ export function startEngine(services: GameServices, hooks: EngineHooks = {}): { 
   const state = ranksSlot(services);
   const confidence = new Map<string, 'guessing' | 'fairly-sure' | 'certain'>();
   const pendingGrants = new Map<string, XpLine[]>();
+  /** Per case on the chair: was its diagnosis due for spaced review when the case STARTED? */
+  const dueAtStart = new Map<string, boolean>();
+  const isDue = (diagnosisId: DiagnosisId): boolean => {
+    try {
+      return services.learning.due().includes(diagnosisId);
+    } catch {
+      return false;
+    }
+  };
 
   const emitReward = (r: Omit<RewardGrant, 'source'>) => bus.emit('reward:granted', { source: SYSTEM_ID, ...r });
   const present = (m: Moment, delay: number) => {
@@ -114,6 +125,14 @@ export function startEngine(services: GameServices, hooks: EngineHooks = {}): { 
   };
 
   const offs = [
+    // Read "due" at the start: by the time the case completes, the learning port has usually
+    // recorded the answer already and the card is no longer due.
+    bus.on('case:started', ({ caseId }) => {
+      const kase = services.registries.cases.get(caseId);
+      dueAtStart.clear(); // one patient on the chair at a time
+      if (kase) dueAtStart.set(caseId, isDue(kase.diagnosis));
+    }),
+
     bus.on('diagnosis:submitted', (p) => {
       if (p.confidence) confidence.set(p.caseId, p.confidence);
       else confidence.delete(p.caseId);
@@ -140,8 +159,10 @@ export function startEngine(services: GameServices, hooks: EngineHooks = {}): { 
         rare: dx?.rarity === 'rare',
         confidence: confidence.get(caseId),
         now: services.clock.now(),
+        dueAtStart: dueAtStart.get(caseId) === true,
       });
       confidence.delete(caseId);
+      dueAtStart.delete(caseId);
       let s = next;
       const early = pendingGrants.get(caseId);
       if (early && s.lastGain) {
@@ -163,8 +184,10 @@ export function startEngine(services: GameServices, hooks: EngineHooks = {}): { 
 
     bus.on('case:failed', () => commit(applyFailure(state.get()), DELAY.now)),
 
-    bus.on('mode:ended', ({ modeId, casesCompleted }) => {
-      // casesCompleted counts correct cases; any finished run with a correct call counts.
+    bus.on('mode:ended', ({ modeId, casesCompleted, finished }) => {
+      // Run trophies ("End of Shift"…) are for runs seen through to their natural end, never for one
+      // the player walked out of. casesCompleted counts correct cases: at least one is needed.
+      if (finished !== true) return;
       commit(applyRunEnded(state.get(), modeId, casesCompleted), DELAY.now);
     }),
 
@@ -190,6 +213,7 @@ export function startEngine(services: GameServices, hooks: EngineHooks = {}): { 
       offs.forEach((off) => off());
       confidence.clear();
       pendingGrants.clear();
+      dueAtStart.clear();
     },
   };
 }

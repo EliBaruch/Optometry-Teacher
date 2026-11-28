@@ -1,4 +1,4 @@
-import type { Grade, ScoreBreakdown } from '@core';
+import { repeatFactor, type Grade, type ScoreBreakdown } from '@core';
 
 /**
  * Case XP. Every line rewards *learning quality* — correctness, a complete and
@@ -13,12 +13,14 @@ export interface CaseXpContext {
   emergency: boolean;
   /** First time this diagnosis has ever been made correctly. */
   firstCorrect: boolean;
-  /** Played in the spaced-repetition mode (Second Opinion). */
+  /** A genuine spaced review: played in Second Opinion AND the diagnosis was actually due when the case started. */
   review: boolean;
   confidence?: 'guessing' | 'fairly-sure' | 'certain';
+  /** Times this same case was already completed today (0 = first time today: full XP). */
+  repeats?: number;
 }
 
-export type XpLineId = 'performance' | 'grade' | 'difficulty' | 'first' | 'perfect' | 'triage' | 'calibrated' | 'review' | 'lesson' | 'bonus';
+export type XpLineId = 'performance' | 'grade' | 'difficulty' | 'first' | 'perfect' | 'triage' | 'calibrated' | 'review' | 'lesson' | 'bonus' | 'repeat';
 
 export interface XpLine {
   id: XpLineId;
@@ -55,24 +57,45 @@ export function xpForCase(score: ScoreBreakdown, ctx: CaseXpContext): CaseXp {
     if (v !== 0) lines.push({ id, label, xp: v });
   };
   const sum = () => lines.reduce((s, l) => s + l.xp, 0);
+  // Replaying one case again and again on the same day is not spaced practice: the Nth same-day
+  // completion earns × 0.5^(N−1), shown as its own (negative) line so the lines still add up.
+  // A first completion of the day keeps the small floor; a repeat is allowed to fade to nothing.
+  const finish = (): CaseXp => {
+    const factor = repeatFactor(ctx.repeats ?? 0);
+    if (factor >= 1) return { total: Math.max(MIN_CASE_XP, sum()), lines };
+    const full = sum();
+    const total = Math.max(0, Math.round(full * factor));
+    push('repeat', `Same patient again today ×${fmtFactor(factor)}`, total - full);
+    return { total, lines };
+  };
 
   if (!score.diagnosisCorrect) {
     const lesson = Math.max(MIN_CASE_XP, BASE_XP * ratio * MISS_RATE * difficultyMultiplier(ctx.difficulty));
     push('lesson', 'Lesson logged', lesson);
-    return { total: sum(), lines };
+    return finish();
   }
 
   push('performance', 'Case performance', BASE_XP * ratio);
   push('grade', `${score.grade} grade`, GRADE_BONUS[score.grade]);
   const mult = difficultyMultiplier(ctx.difficulty);
   if (mult !== 1) push('difficulty', `Difficulty ×${mult.toFixed(2).replace(/0$/, '')}`, sum() * (mult - 1));
+  // A blind correct guess (no essential test) is paid for what the case scored, never with the
+  // bonuses that mark real learning: new diagnosis, triage, calibration, spaced review.
+  if (score.guessed) return finish();
   if (ctx.firstCorrect) push('first', 'New diagnosis', FIRST_CORRECT_BONUS);
   if (score.perfect) push('perfect', 'Perfect work-up', PERFECT_BONUS);
   if (ctx.emergency && score.urgencyCorrect) push('triage', 'Emergency triaged', TRIAGE_BONUS);
   if (ctx.confidence === 'certain') push('calibrated', 'Called it with confidence', CALIBRATED_BONUS);
   if (ctx.review) push('review', 'Spaced review', sum() * REVIEW_RATE);
 
-  return { total: Math.max(MIN_CASE_XP, sum()), lines };
+  return finish();
+}
+
+/** 0.5 → "½", 0.25 → "¼", smaller → "1/8", "1/16"… */
+export function fmtFactor(factor: number): string {
+  if (factor >= 0.5) return '½';
+  if (factor >= 0.25) return '¼';
+  return `1/${Math.round(1 / factor)}`;
 }
 
 /** Sanitise an `xp:grant` amount from another module. */

@@ -258,6 +258,8 @@ function ResultsView({ services, kase, session, timeout }: { services: GameServi
                 <span class="lm-eyebrow">{score ? t.gradeEyebrow(score.grade) : t.noScore}</span>
                 <h2 class="rs-head__line">{headline}</h2>
                 {!score && <p class="lm-muted">{t.noScoreBody}</p>}
+                {score?.techCapped && <p class="rs-head__note" data-note="tech-cap"><Icon name="user" size={15} /> {t.techCapNote}</p>}
+                {score?.guessed && <p class="rs-head__note" data-note="guess"><Icon name="info" size={15} /> {t.guessNote}</p>}
               </div>
             </div>
 

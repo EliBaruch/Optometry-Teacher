@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { ClinicalCase, Diagnosis } from '@core';
-import { casesFor, confusedWith, groupDiagnoses, masteryTier, matchesQuery, neighbour, referenceLabel, safeUrl, silhouette, toRoman } from './logic';
+import {
+  casesFor, codexStars, confusedWith, discoveryProgress, groupDiagnoses, masteryTier, matchesQuery, neighbour, referenceLabel, safeUrl, silhouette, toRoman,
+} from './logic';
 
 const dx = (id: string, name: string, category: Diagnosis['category'], extra: Partial<Diagnosis> = {}): Diagnosis => ({
   id, name, category, summary: '', keyFindings: [], typicalUrgency: 'routine', pearls: [], rarity: 'common', ...extra,
@@ -60,5 +62,20 @@ describe('codex logic', () => {
     expect([1, 4, 9, 14, 40, 57, 1999].map(toRoman)).toEqual(['I', 'IV', 'IX', 'XIV', 'XL', 'LVII', 'MCMXCIX']);
     expect(toRoman(0)).toBe('');
     expect(toRoman(Number.NaN)).toBe('');
+  });
+
+  it('counts "discovered" over diagnoses that have a patient only', () => {
+    const playable = new Set(['wet-amd', 'myopia']);
+    const seen = (id: string) => id === 'wet-amd' || id === 'crao'; // crao: a card left over for a diagnosis with no case
+    expect(discoveryProgress(LIST, playable, seen)).toEqual({ discovered: 1, total: 2 });
+    expect(discoveryProgress(LIST.filter((d) => d.category === 'retina'), playable, seen)).toEqual({ discovered: 1, total: 1 });
+    expect(discoveryProgress(LIST, new Set(), seen)).toEqual({ discovered: 0, total: 0 });
+    // Everything with a patient met: the bar can actually fill.
+    expect(discoveryProgress(LIST, playable, () => true)).toEqual({ discovered: 2, total: 2 });
+  });
+
+  it('shows the same star thresholds as the Career map (0.35 and 0.8), not its own', () => {
+    expect([0, 0.1, 0.3, 0.34, 0.35, 0.5, 0.6, 0.79, 0.8, 1].map((m) => codexStars(m, true))).toEqual([0, 1, 1, 1, 2, 2, 2, 2, 3, 3]);
+    expect(codexStars(0.9, false)).toBe(0); // never met: no stars
   });
 });

@@ -1,7 +1,7 @@
 import { useMemo } from 'preact/hooks';
 import { playSingleCase, type Diagnosis, type GameServices } from '@core';
 import { Button, Icon, RingMeter, Stars, cx, useRegistry, useStrings } from '@ui-kit';
-import { URGENCY_META, casesFor, confusedWith, masteryTier, referenceLabel, safeUrl } from './logic';
+import { URGENCY_META, casesFor, codexStars, confusedWith, masteryTier, referenceLabel, safeUrl } from './logic';
 import { S } from './strings';
 import { Illumination, RarityGem, UrgencyTag, useNarrow } from './parts';
 
@@ -31,7 +31,7 @@ export function EntryDetail({ services, d, cm, isUnlocked, onNavigate }: EntryDe
   const url = safeUrl(d.reference);
   const urgency = { ...URGENCY_META[d.typicalUrgency], ...t.urgency[d.typicalUrgency] };
   const narrow = useNarrow();
-  const stars = mastery >= 0.8 ? 3 : mastery >= 0.55 ? 2 : mastery >= 0.25 ? 1 : 0;
+  const stars = codexStars(mastery, seen);
 
   const canPractise = examReady && pool.length > 0;
   const practise = () => {

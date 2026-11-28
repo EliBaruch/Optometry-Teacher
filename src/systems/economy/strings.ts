@@ -44,6 +44,7 @@ export const FEE_HE = {
   grade: (g: string) => `בונוס ציון ${g}`,
   momentum: (x: string) => `מומנטום ×${x}`,
   perfect: 'עבודה ללא רבב',
+  repeat: (x: string) => `אותו מטופל שוב היום (\u2066×${x}\u2069)`,
   late: 'תעריף סוף משמרת (חצי שכר)',
 };
 
@@ -75,6 +76,7 @@ export const S = defineStrings({
     receiptTitle: 'Consultation fee',
     coveredNote: (n: number) => `${n} consult note${n > 1 ? 's' : ''} covered your hint${n > 1 ? 's' : ''}.`,
     lateNote: 'You’ve had a big day — fees beyond today’s full rate are halved. Spaced practice sticks better; full fees return tomorrow.',
+    repeatNote: 'You have already seen this patient today, so the fee is reduced. A different patient, or this one on another day, pays in full.',
     openNow: 'Open now',
     opened: 'Opened',
     later: 'Or keep them for later — they wait in the Boutique.',
@@ -186,6 +188,7 @@ export const S = defineStrings({
     receiptTitle: 'שכר הבדיקה',
     coveredNote: (n: number) => (n === 1 ? 'פתק ייעוץ אחד כיסה את הרמז שלכם.' : `${n} פתקי ייעוץ כיסו את הרמזים שלכם.`),
     lateNote: 'היה לכם יום עמוס: שכר מעבר לתעריף המלא של היום מופחת בחצי. תרגול מפוזר נקלט טוב יותר מדחיסה של הרגע האחרון, והשכר המלא חוזר מחר.',
+    repeatNote: 'כבר בדקתם את המטופל הזה היום, ולכן השכר מופחת. מטופל אחר, או אותו מטופל ביום אחר, מזכים בשכר מלא.',
     openNow: 'פתחו עכשיו',
     opened: 'נפתח',
     later: 'או שמשאירים להמשך. הם מחכים לכם בבוטיק.',

@@ -72,6 +72,9 @@ function Receipt({ services, store }: { services: GameServices; store: Economy }
       {fee.lines.some((l) => l.id === 'late') && (
         <p class="eco-receipt__note">{t.lateNote}</p>
       )}
+      {fee.lines.some((l) => l.id === 'repeat') && (
+        <p class="eco-receipt__note">{t.repeatNote}</p>
+      )}
 
       {receipt.crates.length > 0 && (
         <div class="eco-receipt__crates" ref={cratesRef}>

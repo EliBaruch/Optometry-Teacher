@@ -81,7 +81,8 @@ export function onCaseCompleted(ctl: StreaksController, ev: GameEvents['case:com
   const { score, modeId } = ev;
   const day = ctl.today();
   const step = applyCase(ctl.combo.get(), modeId, score);
-  ctl.combo.set(step.combo);
+  // A single patient outside a run leaves the stored combo alone (it neither builds nor breaks one).
+  if (step.outcome !== 'solo') ctl.combo.set(step.combo);
 
   const s0 = state.get();
   const touched = touchDay(s0.daily, day);

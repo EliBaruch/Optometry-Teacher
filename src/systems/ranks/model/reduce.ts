@@ -1,4 +1,4 @@
-import type { DiagnosisId, MiniGameResult, PatientFindings, ScoreBreakdown, TestId } from '@core';
+import { dayKey, noteRepeat, repeatsToday, type DiagnosisId, type MiniGameResult, type PatientFindings, type ScoreBreakdown, type TestId } from '@core';
 import { betterGrade, emptyDx, type RanksState } from './state';
 import { xpForCase, type CaseXp } from './xp';
 
@@ -12,6 +12,8 @@ export interface CaseInput {
   rare: boolean;
   confidence?: 'guessing' | 'fairly-sure' | 'certain';
   now: number;
+  /** The case's diagnosis was due for spaced review when the case started (learning port, read at case start). */
+  dueAtStart?: boolean;
 }
 
 export const REVIEW_MODE = 'review';
@@ -19,20 +21,27 @@ export const REVIEW_MODE = 'review';
 /** Pure: fold a completed case into the Career state. */
 export function applyCase(s: RanksState, c: CaseInput): { next: RanksState; gain: CaseXp } {
   const { score } = c;
-  const ok = score.diagnosisCorrect;
+  const right = score.diagnosisCorrect;
+  // Credit goes to a diagnosis with work-up behind it. A blind correct guess (every essential test
+  // skipped) is recorded as a case seen, but earns no star, trophy progress or streak.
+  const ok = right && !score.guessed;
   const dxId = score.correctDiagnosisId;
   const rec = s.dx[dxId] ?? emptyDx();
   const firstCorrect = ok && rec.correct === 0;
   const comeback = ok && rec.correct === 0 && rec.missed > 0;
+  const day = dayKey(c.now);
   const gain = xpForCase(score, {
     difficulty: c.difficulty,
     emergency: c.emergency,
     firstCorrect,
-    review: c.modeId === REVIEW_MODE,
+    // "Spaced review" is only paid when the review was real: Second Opinion AND actually due.
+    review: c.modeId === REVIEW_MODE && c.dueAtStart === true,
     confidence: c.confidence,
+    repeats: repeatsToday(s.repeats, day, c.caseId),
   });
 
-  const correctStreak = ok ? s.correctStreak + 1 : 0;
+  // A guess neither builds nor breaks the run of correct calls; only a miss resets it.
+  const correctStreak = ok ? s.correctStreak + 1 : right ? s.correctStreak : 0;
   const perfectStreak = score.perfect ? s.perfectStreak + 1 : 0;
   const triaged = ok && score.urgencyCorrect && !s.triaged.includes(dxId) ? [...s.triaged, dxId] : s.triaged;
   const inc = (b: boolean) => (b ? 1 : 0);
@@ -52,7 +61,8 @@ export function applyCase(s: RanksState, c: CaseInput): { next: RanksState; gain
     comebacks: s.comebacks + inc(comeback),
     fullHistory: s.fullHistory + inc(score.keyQuestionsTotal > 0 && score.keyQuestionsAsked >= score.keyQuestionsTotal),
     lean: s.lean + inc(ok && score.essentialMissed.length === 0 && score.unnecessaryTests.length === 0),
-    swift: s.swift + inc(ok && score.grade === 'S' && score.elapsedSec <= score.parSec),
+    // "Inside par" is judged on decision time: care taken inside an instrument is never slowness.
+    swift: s.swift + inc(ok && score.grade === 'S' && (score.decisionSec ?? score.elapsedSec) <= score.parSec),
     certainCorrect: s.certainCorrect + inc(ok && c.confidence === 'certain'),
     reviewCorrect: s.reviewCorrect + inc(ok && c.modeId === REVIEW_MODE),
     rareCorrect: s.rareCorrect + inc(ok && c.rare),
@@ -63,12 +73,13 @@ export function applyCase(s: RanksState, c: CaseInput): { next: RanksState; gain
         ...rec,
         seen: rec.seen + 1,
         correct: rec.correct + inc(ok),
-        missed: rec.missed + inc(!ok),
+        missed: rec.missed + inc(!right),
         perfect: rec.perfect + inc(score.perfect),
         best: ok ? betterGrade(rec.best, score.grade) : rec.best,
       },
     },
     lastGain: { caseId: c.caseId, fromXp: s.xp, toXp: s.xp + gain.total, lines: gain.lines, at: c.now },
+    repeats: noteRepeat(s.repeats, day, c.caseId),
   };
   return { next, gain };
 }
@@ -117,6 +128,7 @@ export function applyTest(
   };
 }
 
+/** A run that reached its natural end (never an abandoned one: the engine only calls this for `finished` runs). */
 export function applyRunEnded(s: RanksState, modeId: string, casesSeen: number): RanksState {
   if (casesSeen <= 0) return s;
   return { ...s, runs: { ...s.runs, [modeId]: (s.runs[modeId] ?? 0) + 1 } };

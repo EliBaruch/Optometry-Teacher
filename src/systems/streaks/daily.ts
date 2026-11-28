@@ -170,9 +170,10 @@ export function collectMilestones(d: DailyState): { daily: DailyState; milestone
   return { daily: { ...d, claimed, freezes }, milestones };
 }
 
-export function isSolid(s: Pick<ScoreBreakdown, 'diagnosisCorrect' | 'grade'>): boolean {
+/** Solid work: a correct diagnosis graded B or better. A blind correct guess is never solid, whatever its grade. */
+export function isSolid(s: Pick<ScoreBreakdown, 'diagnosisCorrect' | 'grade'> & Partial<Pick<ScoreBreakdown, 'guessed'>>): boolean {
   const good: Grade[] = ['S', 'A', 'B'];
-  return s.diagnosisCorrect && good.includes(s.grade);
+  return s.diagnosisCorrect && !s.guessed && good.includes(s.grade);
 }
 
 /** Bank freeze progress for a solid case. Returns whether a freeze was earned. */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ClinicalCase, Diagnosis, MiniGameModule, MiniGameResult, RevealedFinding } from '@core';
-import { buildFindings } from '@core';
+import { TECH_SKILL_CREDIT, buildFindings, scoreCase } from '@core';
 import {
   boardOrder, chartKey, expressionFor, fmtClock, groupChart, groupHistory, moveSuspect, nextHint, orderInstruments, pinSuspect,
   runProgress, searchDiagnoses, techResult, timePressure, unpinSuspect, MAX_SUSPECTS,
@@ -49,8 +49,16 @@ describe('instruments', () => {
     const mg = { id: 'tonometry', report: () => [{ label: 'IOP', value: '15', flag: 'normal' }] } as unknown as MiniGameModule;
     const r = techResult(mg, kase);
     expect(r.autoRun).toBe(true);
-    expect(r.accuracy).toBe(0.5);
+    expect(r.accuracy).toBe(TECH_SKILL_CREDIT);
     expect(r.findings).toHaveLength(1);
+  });
+  it('keeps the promise on the technician button: half the skill credit, not a quarter', () => {
+    // techTitle says "only half the skill credit" in both editions; the score must agree.
+    const mg = (id: string) => ({ id, report: () => [] }) as unknown as MiniGameModule;
+    const testsDone = { tonometry: techResult(mg('tonometry'), kase), amsler: techResult(mg('amsler'), kase) };
+    const score = scoreCase({ kase, diagnosisId: 'dx-a', urgency: 'soon', testsDone, askedQuestions: ['a', 'c'], elapsedSec: 10, hintsUsed: 0 });
+    const skill = score.parts.find((p) => p.id === 'skill')!;
+    expect(skill.points).toBe(skill.max / 2);
   });
 });
 
@@ -137,9 +145,21 @@ describe('suspects', () => {
 });
 
 describe('diagnosis board', () => {
-  it('is deterministic, deduped and contains the answer', () => {
-    const a = boardOrder(kase);
-    expect(a).toEqual(boardOrder(kase));
+  it('is deduped, contains the answer, and is stable for one attempt', () => {
+    const a = boardOrder(kase, 1_700_000_000_000);
+    expect(a).toEqual(boardOrder(kase, 1_700_000_000_000)); // re-opening the board never reshuffles
     expect([...a].sort()).toEqual(['dx-a', 'dx-b', 'dx-c']);
+  });
+  it('is shuffled per attempt, so the position of the right card cannot be memorised', () => {
+    const attempts = Array.from({ length: 60 }, (_, i) => 1_700_000_000_000 + i * 61_337);
+    const orders = attempts.map((t) => boardOrder(kase, t));
+    for (const o of orders) expect([...o].sort()).toEqual(['dx-a', 'dx-b', 'dx-c']);
+    // The answer turns up in every slot across attempts, roughly evenly (3 cards: ~20 each of 60).
+    const slots = [0, 1, 2].map((i) => orders.filter((o) => o[i] === 'dx-a').length);
+    for (const n of slots) expect(n).toBeGreaterThanOrEqual(10);
+    expect(new Set(orders.map((o) => o.join('|'))).size).toBeGreaterThan(3);
+    // Another case with the same start time gets its own order stream.
+    const other = { ...kase, id: 'another-case' };
+    expect(attempts.some((t) => boardOrder(other, t).join() !== boardOrder(kase, t).join())).toBe(true);
   });
 });

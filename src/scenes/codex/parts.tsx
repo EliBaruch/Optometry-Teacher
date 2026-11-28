@@ -92,6 +92,8 @@ export function EntryCard(props: {
   cm: (c: string) => { label: string; accent: string };
   unlocked: boolean;
   seen: boolean;
+  /** No patient has this diagnosis yet: it cannot be met in clinic, so a sealed page says so. */
+  noCase?: boolean;
   mastery: number;
   index: number;
   /** 1-based page number in the atlas (shown on sealed pages). */
@@ -131,9 +133,11 @@ export function EntryCard(props: {
             </span>
             <span class="codex-card__sealed">
               {props.folio ? <span class="codex-card__folio">{t.folio(toRoman(props.folio), props.folio)}</span> : null}
-              {d.rarity !== 'common'
-                ? <RarityGem rarity={d.rarity} suffix={t.findSuffix} />
-                : <span class="codex-card__hint">{t.meetInClinic}</span>}
+              {props.noCase
+                ? <span class="codex-card__hint">{t.noCase}</span>
+                : d.rarity !== 'common'
+                  ? <RarityGem rarity={d.rarity} suffix={t.findSuffix} />
+                  : <span class="codex-card__hint">{t.meetInClinic}</span>}
             </span>
           </>
         )}

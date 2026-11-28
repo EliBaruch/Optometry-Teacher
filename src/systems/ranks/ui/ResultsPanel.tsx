@@ -14,6 +14,7 @@ function lineLabel(l: XpLine, he: Record<string, string>, locale: string): strin
   if (locale !== 'he') return l.label;
   if (l.id === 'grade') return `ציון ${l.label.charAt(0)}`;
   if (l.id === 'difficulty') return `${he.difficulty} ${l.label.replace(/^\D+/, '')}`;
+  if (l.id === 'repeat') return `${he.repeat} \u2066×${l.label.split('×')[1] ?? ''}\u2069`;
   return he[l.id] ?? l.label;
 }
 
@@ -35,8 +36,10 @@ function ResultsPanelInner({ services }: { services: GameServices }) {
   const stars = dxId ? starsOf(services.learning, s.dx[dxId], dxId) : 0;
   const total = gain ? gain.toXp - gain.fromXp : 0;
   const missed = session?.submitted ? !session.submitted.score.diagnosisCorrect : false;
-  const starText = stars === 0 && missed ? t.notCharted : starLabel(stars, locale);
-  const hint = stars === 0 && missed ? t.missedStep : t.nextStep[stars];
+  // Right answer with no essential test behind it: no star is charted, and the hint says how to earn it.
+  const guessed = !!session?.submitted?.score.guessed;
+  const starText = stars === 0 && (missed || guessed) ? t.notCharted : starLabel(stars, locale);
+  const hint = stars === 0 && guessed ? t.guessStep : stars === 0 && missed ? t.missedStep : t.nextStep[stars];
 
   return (
     <GlassPanel class="rk-results" accent={CAREER_COLOR} glow eyebrow={t.career} title={info.title} actions={<Crest rankIndex={info.rankIndex} tier={info.tier} size={44} animate />}>
@@ -49,7 +52,7 @@ function ResultsPanelInner({ services }: { services: GameServices }) {
             {gain.lines.map((l, i) => (
               <li key={i} class="rk-results__line lm-enter" style={{ '--lm-delay': `${500 + i * 110}ms` }}>
                 <span>{lineLabel(l, t.xpLine, locale)}</span>
-                <span class="lm-num">+{l.xp}</span>
+                <span class="lm-num">{l.xp < 0 ? '−' : '+'}{Math.abs(l.xp)}</span>
               </li>
             ))}
           </ul>

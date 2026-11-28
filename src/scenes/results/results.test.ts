@@ -49,7 +49,7 @@ function result(testId: TestId, findings: MiniGameResult['findings']): MiniGameR
 function session(over: Partial<CaseSession> = {}): CaseSession {
   return {
     caseId: kase.id, modeId: 'shift', startedAt: 1000, askedQuestions: ['halos', 'fhx'], testsDone: {}, chart: [],
-    hintsUsed: 0, clinicMinutes: 0, rewards: [], ...over,
+    hintsUsed: 0, clinicMinutes: 0, stageMs: 0, rewards: [], ...over,
   };
 }
 
