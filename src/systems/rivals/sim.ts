@@ -98,8 +98,16 @@ interface Draft {
   diagnosisId: DiagnosisId;
   urgency: Urgency;
   slip?: RivalSlip;
+  /**
+   * Multiplier on DECISION time (the clock Speed is graded on, as for the player). Time inside an
+   * instrument never counts, so skipping a test does not make a colleague faster; reading and
+   * weighing the result of a test nobody needed does cost decision time.
+   */
   timeFactor: number;
 }
+
+/** Decision time it takes to read and weigh the result of one test the patient did not need. */
+export const EXTRA_TEST_TIME_FACTOR = 0.1;
 
 /** The colleague's signature slip, if it applies to this case. */
 function signatureSlip(rival: Rival, kase: ClinicalCase, ctx: SimContext, rng: Rng, d: Draft): void {
@@ -124,7 +132,6 @@ function signatureSlip(rival: Rival, kase: ClinicalCase, ctx: SimContext, rng: R
           text: tx.simSkipMisled(skipPhrase(misleading.test, loc), dxName(misleading.mimic), dxName(kase.diagnosis), f),
           lesson: misleading.finding,
         };
-        d.timeFactor = 0.85;
         return;
       }
       // Otherwise skip a test that does not decide the diagnosis: right answer, incomplete work-up.
@@ -133,7 +140,6 @@ function signatureSlip(rival: Rival, kase: ClinicalCase, ctx: SimContext, rng: R
         const t = rng.pick(safe);
         d.tests.delete(t);
         d.slip = { kind: rival.slip, text: tx.simSkipSafe(skipPhrase(t, loc), f), lesson: skipLesson(kase, t, loc) };
-        d.timeFactor = 0.85;
       }
       return;
     }
@@ -147,7 +153,7 @@ function signatureSlip(rival: Rival, kase: ClinicalCase, ctx: SimContext, rng: R
           text: tx.simOverText(tx.listJoin(extras.map((t) => testNameInline(t, loc))), f),
           lesson: tx.simOverLesson,
         };
-        d.timeFactor = 1.3;
+        d.timeFactor = 1 + EXTRA_TEST_TIME_FACTOR * extras.length;
       }
       return;
     }
@@ -224,12 +230,16 @@ export function simulateRival(rival: Rival, kase: ClinicalCase, ctx: SimContext)
   }
 
   // Booked the right diagnosis one notch off (can stack with a work-up slip, never with a wrong call).
-  if (rollTriage && d.diagnosisId === kase.diagnosis && d.urgency === kase.urgency) {
-    const idx = URGENCIES.indexOf(kase.urgency);
-    const canDown = idx > 0;
-    const canUp = idx < URGENCIES.length - 1;
-    const want = rival.triageBias === 'either' ? (rng.chance(0.5) ? 'under' : 'over') : rival.triageBias;
-    const down = want === 'under' ? canDown : !canUp;
+  // The drift follows the colleague's bias: someone who books too gently never over-calls a routine
+  // patient, and someone who over-books never under-calls an emergency. Only 'either' drifts both ways.
+  const idx = URGENCIES.indexOf(kase.urgency);
+  const canDown = idx > 0;
+  const canUp = idx < URGENCIES.length - 1;
+  const want = rollTriage && d.diagnosisId === kase.diagnosis && d.urgency === kase.urgency
+    ? rival.triageBias === 'either' ? (rng.chance(0.5) ? 'under' : 'over') : rival.triageBias
+    : null;
+  const down = rival.triageBias === 'either' ? (want === 'under' ? canDown : !canUp) : want === 'under';
+  if (want && (down ? canDown : canUp)) {
     const u = URGENCIES[down ? idx - 1 : idx + 1]!;
     d.urgency = u;
     const B = loc === 'he' ? URGENCY_BOOKED_HE : URGENCY_BOOKED;
@@ -255,9 +265,12 @@ export function simulateRival(rival: Rival, kase: ClinicalCase, ctx: SimContext)
   const coverage = Math.max(0, Math.min(1, rival.history + rng.float(-0.15, 0.15)));
   const asked = keyQs.filter(() => rng.chance(coverage)).map((h) => h.id);
   const par = parTimeSec(kase);
+  // Decision time on the same par as the player's Speed. Colleagues run every test by hand, so there
+  // is no instrument time to subtract and no technician cap: they are scored by scoreCase, the very
+  // rules the player is scored by (a skipped essential test costs work-up, Efficiency and Speed).
   const timeSec = Math.max(15, Math.round((par * rng.float(0.7, 1.15) * d.timeFactor) / rival.speed));
 
-  const score = scoreCase({ kase, diagnosisId: d.diagnosisId, urgency: d.urgency, testsDone, askedQuestions: asked, elapsedSec: timeSec, hintsUsed: 0 });
+  const score = scoreCase({ kase, diagnosisId: d.diagnosisId, urgency: d.urgency, testsDone, askedQuestions: asked, elapsedSec: timeSec, stageSec: 0, hintsUsed: 0 });
   return {
     rivalId: rival.id,
     total: score.total,

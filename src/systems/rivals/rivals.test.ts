@@ -203,6 +203,14 @@ describe('league', () => {
     expect(res.state.last?.player.chosenDiagnosisId).toBe('x');
   });
 
+  it('compares the player on decision time, like the colleagues (instrument time excluded)', () => {
+    const s0 = initialState(at(2026, 11, 23, 8));
+    const handsOn = { ...score(true, 1200), elapsedSec: 600, stageSec: 420, decisionSec: 180 };
+    expect(applyCase(s0, TUE, 'k1', handsOn, []).state.last?.player.timeSec).toBe(180);
+    // Breakdowns from before the rebalance carry no decision time: fall back to the clock.
+    expect(applyCase(s0, TUE, 'k1', score(true, 1200), []).state.last?.player.timeSec).toBe(90);
+  });
+
   it('rolls the week, archiving the final place and adapting the field', () => {
     let s = initialState(at(2026, 11, 23, 8));
     s = applyCase(s, TUE, 'k1', score(), []).state;

@@ -71,6 +71,17 @@ export const DECISIVE: Record<DiagnosisId, TestId[]> = {
   'papilledema': ['ophthalmoscopy'],
   'pituitary-adenoma': ['visual-fields'],
   'presbyopia': ['phoropter'],
+  'blepharitis': ['slit-lamp'],
+  'hordeolum': ['slit-lamp'],
+  'chalazion': ['slit-lamp'],
+  'pinguecula': ['slit-lamp'],
+  'episcleritis': ['slit-lamp'],
+  'ocular-hypertension': ['tonometry', 'ophthalmoscopy', 'visual-fields'],
+  'normal-tension-glaucoma': ['ophthalmoscopy', 'tonometry', 'visual-fields'],
+  'astigmatism': ['retinoscopy'],
+  'anisometropia': ['phoropter'],
+  'intermittent-exotropia': ['cover-test'],
+  'adie-pupil': ['pupils', 'motility'],
 };
 
 /** Is it safe to skip `test` and still reach the diagnosis? Unknown diagnoses: only non-essential tests. */
@@ -262,6 +273,61 @@ export const CONTRASTS: Record<DiagnosisId, Contrast[]> = {
     C('hyperopia', 'phoropter', 'Normal distance acuity with near blur that clears fully with a small reading add in the mid-forties is presbyopia; latent hyperopia shows more plus once accommodation is relaxed.'),
     C('cataract', 'slit-lamp', 'Clear lenses and a symmetric near blur that a reading add fully fixes is presbyopia, not cataract.'),
   ],
+  'blepharitis': [
+    C('dry-eye', 'slit-lamp', 'Worst on waking, with crusts and collarettes at the lash roots, is blepharitis; evaporative dry eye is worst at the end of the day, and here the tear break-up time is normal.'),
+    C('allergic-conjunctivitis', 'slit-lamp', 'Itch along the lid margin with scurf at the lash roots is blepharitis; allergy itches the eye itself, with papillae and chemosis, and this conjunctiva is white and quiet.'),
+    C('bacterial-conjunctivitis', 'slit-lamp', 'Dry crusts on the lashes, no pus and a white conjunctiva: a chronic lid-margin disease, not an infective conjunctivitis.'),
+  ],
+  'hordeolum': [
+    C('chalazion', 'slit-lamp', 'Acute, tender and pointing at the lash line with a yellow head is a stye; a chalazion is firm, painless and quiet within the tarsus, and grows over weeks.'),
+    C('herpes-zoster-ophthalmicus', 'slit-lamp', 'One tender lump at the lash line with normal skin around it is a stye; zoster brings a painful vesicular rash over a dermatome that stops at the midline.'),
+    C('bacterial-conjunctivitis', 'slit-lamp', 'The redness stays on one tender lid lump; a white conjunctiva with no discharge rules out conjunctivitis.'),
+  ],
+  'chalazion': [
+    C('hordeolum', 'slit-lamp', 'A firm, painless, quiet nodule within the tarsus that has sat there for weeks is a chalazion; a stye is hot, tender and points at the lash line.'),
+    C('blepharitis', 'slit-lamp', 'One discrete, firm lump in the tarsus is a chalazion; blepharitis is diffuse crusting and redness along both lid margins.'),
+  ],
+  'pinguecula': [
+    C('pterygium', 'slit-lamp', 'The yellow-white nodule stops at the limbus: a pinguecula stays on the conjunctiva, while a pterygium crosses onto the cornea and can induce astigmatism.'),
+    C('episcleritis', 'slit-lamp', 'A stable yellow nodule at 3 or 9 o\'clock with no redness is a pinguecula; episcleritis is a tender, salmon-pink sector of engorged vessels with no nodule.'),
+  ],
+  'episcleritis': [
+    C('anterior-uveitis', 'slit-lamp', 'A quiet anterior chamber, no photophobia and a normal pupil make it episcleritis; uveitis gives cells and flare, a small pupil and light sensitivity.'),
+    C('subconjunctival-hemorrhage', 'slit-lamp', 'Engorged vessels in a salmon-pink sector that blanch with phenylephrine are episcleritis; a subconjunctival haemorrhage is flat blood with sharp edges.'),
+    C('viral-conjunctivitis', 'slit-lamp', 'A sector of redness with no discharge, no follicles and no preauricular node is episcleritis, not conjunctivitis.'),
+  ],
+  'ocular-hypertension': [
+    C('healthy-eyes', 'tonometry', 'Healthy discs and full fields, but the pressure is {iop}: consistently above 21 mmHg with open angles is ocular hypertension, a risk factor to monitor, not a clean bill of health.', true),
+    C('poag', 'ophthalmoscopy', 'Pressure alone is not glaucoma: symmetric C/D 0.35 with intact rims and a full field make it ocular hypertension. Call POAG only with rim thinning and a matching field defect.', true),
+    C('normal-tension-glaucoma', 'tonometry', 'The pressure separates them: {iop} here, with a healthy nerve. Normal-tension glaucoma is the reverse: a damaged nerve with pressure never above 21 mmHg.'),
+  ],
+  'normal-tension-glaucoma': [
+    C('poag', 'tonometry', 'The pressure separates them: {iop}, never above 21 mmHg on repeated readings with a normal corneal thickness. Glaucomatous cupping at that pressure is normal-tension glaucoma.', true),
+    C('ocular-hypertension', 'ophthalmoscopy', 'Ocular hypertension is a high pressure with a healthy nerve; here the pressure is normal and the disc shows rim thinning with a disc haemorrhage.'),
+    C('pituitary-adenoma', 'visual-fields', 'An arcuate defect that respects the HORIZONTAL midline, with matching cupping, is glaucoma; a chiasmal lesion gives bitemporal loss along the vertical midline and pallor out of proportion to cupping.'),
+    C('giant-cell-arteritis', 'ophthalmoscopy', 'Giant cell arteritis takes vision suddenly, with a chalky-white swollen disc, jaw claudication and scalp tenderness; here the disc is cupped, not swollen, and the loss crept in silently.'),
+  ],
+  'astigmatism': [
+    C('keratoconus', 'keratometry', 'Regular, orthogonal K readings under 47 D with clean mires and a crisp retinoscopy reflex mean regular astigmatism; keratoconus gives irregular mires, a scissors reflex and rising oblique cylinder.'),
+    C('myopia', 'retinoscopy', 'The two principal meridians neutralise at different powers, one in front of the retina and one behind: mixed astigmatism with a spherical equivalent near plano, which no sphere can fix.'),
+    C('amblyopia', 'visual-acuity', 'Both eyes reach 20/16 with the full cylinder in place, so the blur is purely optical; in amblyopia best-corrected acuity stays reduced.'),
+  ],
+  'anisometropia': [
+    C('amblyopia', 'visual-acuity', 'Best-corrected acuity is 20/16 in each eye: anisometropia without amblyopia. In amblyopia the weaker eye stays below 20/20 even with the right lenses in place.'),
+    C('keratoconus', 'keratometry', 'Identical, regular K readings in both eyes mean the difference is axial (one eye is longer), not an irregular cornea.'),
+    C('cataract', 'phoropter', 'Each eye refracts to 20/16 with clear media: the imbalance is refractive, not a lens opacity.'),
+  ],
+  'intermittent-exotropia': [
+    C('convergence-insufficiency', 'cover-test', 'Larger at distance (an intermittent exotropia) than at near (a small exophoria), with a normal near point: divergence excess. Convergence insufficiency is the mirror image, larger at near with a receded near point.'),
+    C('cn3-palsy', 'motility', 'Full, comitant versions with no ptosis and normal pupils rule out a third-nerve palsy; an acquired palsy gives an incomitant deviation, often with ptosis and a big pupil.'),
+    C('accommodative-esotropia', 'cover-test', 'The eye drifts OUT on the cover test, not in, and there is no significant hyperopia to drive a turn inwards: this is not an accommodative esotropia.'),
+    C('amblyopia', 'visual-acuity', 'Equal 20/20 acuity in each eye means no amblyopia: the child is binocular whenever the eyes are aligned.'),
+  ],
+  'adie-pupil': [
+    C('cn3-palsy', 'motility', 'No ptosis and full eye movements: a big pupil on its own, with light-near dissociation, is a tonic (Adie) pupil. A third-nerve palsy that dilates the pupil brings ptosis, a motility deficit and usually headache.'),
+    C('horner-syndrome', 'pupils', 'Anisocoria greater in the LIGHT means the big pupil is the abnormal one (parasympathetic): Adie. Horner is the small pupil, with anisocoria greater in the dark and mild ptosis.'),
+    C('healthy-eyes', 'pupils', 'Physiological anisocoria is under 1 mm, equal in light and dark, with brisk reactions; here it is 3 mm in the light with a slow, segmental light response and light-near dissociation.'),
+  ],
 };
 
 // ───────────────────────── Urgency
@@ -383,6 +449,7 @@ const SKIP_PHRASE: Partial<Record<TestId, string>> = {
   'ophthalmoscopy': 'the dilated fundus exam',
   'slit-lamp': 'the slit-lamp exam',
   'fluorescein': 'the fluorescein stain',
+  'motility': 'the eye-movement check',
 };
 const SKIP_PHRASE_HE: Partial<Record<TestId, string>> = {
   'tonometry': 'בדיקת הלחץ',
@@ -394,6 +461,8 @@ const SKIP_PHRASE_HE: Partial<Record<TestId, string>> = {
   'ophthalmoscopy': 'בדיקת קרקעית העין המורחבת',
   'slit-lamp': 'בדיקת מנורת הסדק',
   'fluorescein': 'צביעת הפלואורסצאין',
+  'motility': 'בדיקת תנועות העיניים',
+  'keratometry': 'הקרטומטריה',
 };
 export const skipPhrase = (t: TestId, locale: Locale = 'en') =>
   locale === 'he' ? SKIP_PHRASE_HE[t] ?? `בדיקת ${testNameInline(t, 'he')}` : SKIP_PHRASE[t] ?? `the ${testNameInline(t)}`;
@@ -412,6 +481,10 @@ const SKIP_LESSON_DX: Record<string, string> = {
   'keratoconus:slit-lamp': 'Vogt striae, a Fleischer ring and corneal thinning at the slit lamp confirm keratoconus and show how far it has gone.',
   'viral-conjunctivitis:fluorescein': 'Always stain a red eye: a branching dendrite under cobalt blue means herpes simplex, not adenovirus, and changes the treatment.',
   'presbyopia:visual-acuity': 'Record near acuity before and after the add: it proves the blur is purely optical and that the add fixes it.',
+  'astigmatism:keratometry': 'Keratometry shows the cylinder is corneal and regular (clean mires, K under 47 D): the baseline that rules out keratoconus today and catches it if the cylinder ever climbs or turns oblique.',
+  'astigmatism:visual-acuity': 'Acuity with and without the cylinder proves the blur is optical: both eyes reach 20/16 corrected, so there is no meridional amblyopia.',
+  'anisometropia:visual-acuity': 'Best-corrected acuity in each eye is what proves there is no amblyopia: refraction alone cannot tell anisometropia from anisometropic amblyopia.',
+  'intermittent-exotropia:motility': 'Full, comitant versions with normal lids and pupils are what rule out a third-nerve palsy: never call a divergent eye benign without them.',
 };
 
 /** Why skipping a (non-decisive) test still mattered, built from the case's own findings. */

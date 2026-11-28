@@ -10,6 +10,17 @@ const heJoin = (names: string[]) => (names.length <= 1 ? names[0] ?? '' : `${nam
 const hePts = (n: number) => `${n.toLocaleString('en')} נק׳`;
 const heTests = (n: number) => (n === 1 ? 'בדיקה אחת' : `${n} בדיקות`);
 const hePatients = (n: number) => (n === 1 ? 'מטופל אחד' : `${n} מטופלים`);
+// Countdown units as Hebrew says them ("יום אחד", "יומיים", "3 ימים"; "שעה", "שעתיים"; "דקה", "שתי דקות").
+const heDays = (n: number) => (n === 1 ? 'יום אחד' : n === 2 ? 'יומיים' : `${n} ימים`);
+const heHours = (n: number) => (n === 1 ? 'שעה' : n === 2 ? 'שעתיים' : `${n} שעות`);
+const heMinutes = (n: number) => (n === 1 ? 'דקה' : n === 2 ? 'שתי דקות' : `${n} דקות`);
+/** "ו" joins a word directly ("ושעתיים") and a number with a hyphen ("ו-5 שעות"). */
+const heAnd = (phrase: string) => (/^\d/.test(phrase) ? `ו-${phrase}` : `ו${phrase}`);
+const heTimeLeft = (d: number, h: number, m: number) => {
+  if (d > 0) return h > 0 ? `${heDays(d)} ${heAnd(heHours(h))}` : heDays(d);
+  if (h > 0) return m > 0 ? `${heHours(h)} ${heAnd(heMinutes(m))}` : heHours(h);
+  return heMinutes(Math.max(1, m));
+};
 
 export const S = defineStrings({
   en: {
@@ -191,7 +202,7 @@ export const S = defineStrings({
     ordinal: (n: number) => `מקום ${n}`,
     weekN: (n: number) => `שבוע ${n}`,
     pts: (n: number) => hePts(n),
-    timeLeft: (d: number, h: number, m: number) => (d > 0 ? `${d} ימים ו-${h} שע׳` : h > 0 ? `${h} שע׳ ${m} דק׳` : `${Math.max(1, m)} דק׳`),
+    timeLeft: heTimeLeft,
     miniJoin: 'לוח העמיתים: סיימו מטופל אחד וצטרפו לשבוע',
     miniGap: (rank: number, n: number, gap: number, short: string) => `לוח העמיתים: מקום ${rank} מתוך ${n}, ${hePts(gap)} לעקוף את ${short}`,
     miniTop: (n: number) => `לוח העמיתים: בראש מתוך ${n} השבוע`,

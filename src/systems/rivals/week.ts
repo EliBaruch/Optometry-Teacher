@@ -90,7 +90,9 @@ export function rivalPointsAt(rival: Rival, t: number, scale: number): number {
   const total = weights.reduce((a, b) => a + b, 0) || 1;
   const start = weekStart(t);
   const d = new Date(t);
-  const dayIdx = Math.min(6, Math.max(0, Math.floor((new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() - start) / DAY_MS + 0.01)));
+  // Local midnights are not always 24 h apart: a week with a daylight-saving change is an hour
+  // shorter or longer, so round to the nearest whole day (flooring lost a day after spring-forward).
+  const dayIdx = Math.min(6, Math.max(0, Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() - start) / DAY_MS)));
   let done = 0;
   for (let i = 0; i < dayIdx; i++) done += weights[i]!;
   const hour = d.getHours() + d.getMinutes() / 60;

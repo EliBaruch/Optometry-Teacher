@@ -268,7 +268,8 @@ export function applyCase(
         total: score.total,
         max: score.max,
         grade: score.grade,
-        timeSec: score.elapsedSec,
+        // Decision time, like the colleagues' (time inside hand-played instruments is not counted).
+        timeSec: score.decisionSec ?? score.elapsedSec,
         diagnosisCorrect: score.diagnosisCorrect,
         chosenDiagnosisId: score.chosenDiagnosisId,
       },
