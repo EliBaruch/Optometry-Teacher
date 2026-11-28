@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { beginRun, buildFindings, createServices, nullLearning, type ClinicalCase, type GameServices, type RunSnapshot, type Urgency } from '@core';
-import codeRed, { CODE_RED_FALLBACK_SEC, finaleCase, isCodeRed, isTrueEmergency } from './index';
+import codeRed, { CODE_RED_FALLBACK_SEC, FINALE_SPREAD, finaleCase, isCodeRed, isTrueEmergency, urgentSlot } from './index';
 
 const BANNED = /\b(sins?|deadly|vices?|pride|greed|envy|gluttony|lust|wrath|sloth|confess\w*|holy)\b/i;
 const findings = buildFindings(60);
@@ -82,21 +82,27 @@ describe('code-red mode', () => {
     return picked;
   }
 
-  it('fills at least 3 of 4 slots with true emergencies whenever 3+ exist', () => {
+  it('fills at least 3 of 4 slots with true emergencies whenever 3+ exist, and builds to a hard finale', () => {
     const many = [
       ...board,
       mk('gca', 'emergency', 4, 120), mk('cn3', 'emergency', 3, 120), mk('keratitis', 'urgent', 4, 150),
       mk('stroke', 'emergency', 4, 150), mk('horner', 'emergency', 5, 150), mk('pvd', 'urgent', 2), mk('wet-amd', 'urgent', 3),
     ];
+    const finales = new Set<string>();
     for (let i = 0; i < 40; i++) {
       const picked = play(many, `seed-${i}`);
       expect(picked).toHaveLength(4);
-      // 9 true emergencies on the board: no urgent warm-up needed at all.
-      expect(picked.every(isTrueEmergency)).toBe(true);
-      expect(picked[3]!.id).toBe('horner'); // the hardest emergency is the finale
+      expect(picked.filter(isTrueEmergency).length).toBeGreaterThanOrEqual(3); // at most one urgent warm-up
+      const finale = picked[3]!;
+      expect(isTrueEmergency(finale)).toBe(true);
+      expect(finale.difficulty).toBeGreaterThanOrEqual(4); // the hardest tier: top (5) − 1
+      // The run builds to its finale: no emergency before it is harder.
+      expect(Math.max(...picked.slice(0, 3).filter(isTrueEmergency).map((c) => c.difficulty))).toBeLessThanOrEqual(finale.difficulty);
+      finales.add(finale.id);
       const small = play(board, `seed-${i}`);
       expect(small.filter(isTrueEmergency).length).toBeGreaterThanOrEqual(3);
     }
+    expect(finales.size).toBeGreaterThanOrEqual(3); // not the same closing patient every run
   });
 
   it('counts a case with its own emergency timer as a true emergency', () => {
@@ -105,12 +111,13 @@ describe('code-red mode', () => {
     expect(isTrueEmergency(mk('pvd', 'urgent', 2))).toBe(false);
   });
 
-  it('uses urgent cases only as filler once the emergencies run out', () => {
+  it('when emergencies are short, urgent cases fill in first and the hardest emergency still closes the run', () => {
     const two = [mk('crao', 'emergency', 3, 120), mk('aac', 'emergency', 4, 120), mk('ulcer', 'urgent', 2), mk('pvd', 'urgent', 2), mk('cn6', 'urgent', 3)];
     for (const seed of ['a', 'b', 'c', 'd']) {
       const picked = play(two, seed);
       expect(picked).toHaveLength(4);
       expect(picked.filter(isTrueEmergency)).toHaveLength(2);
+      expect(picked.slice(0, 2).some(isTrueEmergency)).toBe(false); // the fillers are the warm-ups
       expect(picked[3]!.id).toBe('aac');
     }
   });
@@ -143,3 +150,74 @@ describe('code-red mode', () => {
     expect(s2.session.state.get()?.timeLimitSec).toBe(90);
   });
 });
+
+/**
+ * Variety over the REAL case registry (loaded with import.meta.glob so the mode itself never depends
+ * on content; with the content folders removed there is simply nothing to check).
+ */
+const caseMods = import.meta.glob<{ default: ClinicalCase | ClinicalCase[] }>(['../../content/cases/**/*.ts', '!**/*.test.ts'], { eager: true });
+const REAL = Object.entries(caseMods)
+  .filter(([f]) => !f.includes('.test.'))
+  .flatMap(([, m]) => (Array.isArray(m.default) ? m.default : m.default ? [m.default] : []));
+
+describe.skipIf(REAL.filter(isCodeRed).length < 8)('code-red line-ups on the real case registry', () => {
+  const RUNS = 400;
+  function run(seed: string): ClinicalCase[] {
+    const s = svc(REAL, 5);
+    s.run.start(codeRed, seed);
+    const picked: ClinicalCase[] = [];
+    for (let k = s.run.next(); k; k = s.run.next()) {
+      picked.push(k);
+      s.run.report(k.id, { diagnosisCorrect: true, total: 800 } as never);
+    }
+    return picked;
+  }
+  // Seeds shaped like the real ones (core's beginRun: "code-red:<start ms>").
+  const runs = Array.from({ length: RUNS }, (_, i) => run(`code-red:${1_800_000_000_000 + i * 7919}`));
+  const eligible = REAL.filter(isCodeRed);
+  const emergencies = REAL.filter(isTrueEmergency);
+  const top = Math.max(...emergencies.map((c) => c.difficulty));
+
+  it('every run keeps the shape: four patients, no repeats, mostly true emergencies, a hard true emergency last', () => {
+    for (const picked of runs) {
+      expect(picked).toHaveLength(4);
+      expect(picked.every(isCodeRed)).toBe(true);
+      expect(new Set(picked.map((c) => c.id)).size).toBe(4);
+      expect(picked.filter(isTrueEmergency).length).toBeGreaterThanOrEqual(3);
+      const finale = picked[3]!;
+      expect(isTrueEmergency(finale)).toBe(true);
+      expect(finale.difficulty).toBeGreaterThanOrEqual(top - FINALE_SPREAD);
+      for (const c of picked.slice(0, 3)) if (isTrueEmergency(c)) expect(c.difficulty).toBeLessThanOrEqual(finale.difficulty);
+      // An urgent warm-up only ever opens the run (first or second patient).
+      expect(picked.slice(2).every(isTrueEmergency)).toBe(true);
+      // The ramp: the opening patient is never the hardest tier.
+      expect(picked[0]!.difficulty).toBeLessThanOrEqual(3);
+    }
+  });
+
+  it('runs are varied: many distinct line-ups, several finales, and not the same two openers', () => {
+    const lineUps = new Set(runs.map((p) => p.map((c) => c.id).join('>')));
+    expect(lineUps.size).toBeGreaterThan(RUNS * 0.6);
+    const finales = new Map<string, number>();
+    for (const p of runs) finales.set(p[3]!.id, (finales.get(p[3]!.id) ?? 0) + 1);
+    const tier = emergencies.filter((c) => c.difficulty >= top - FINALE_SPREAD);
+    expect(finales.size).toBe(tier.length); // every case of the hardest tier closes some run
+    expect(Math.max(...finales.values())).toBeLessThan(RUNS * 0.5); // and none of them closes most runs
+    expect(new Set(runs.map((p) => p[0]!.id)).size).toBeGreaterThanOrEqual(8);
+    expect(new Set(runs.map((p) => p[1]!.id)).size).toBeGreaterThanOrEqual(8);
+  });
+
+  it('every eligible case is reachable, the urgent ones included', () => {
+    const met = new Set(runs.flatMap((p) => p.map((c) => c.id)));
+    expect(eligible.filter((c) => !met.has(c.id)).map((c) => c.id)).toEqual([]);
+    const withUrgent = runs.filter((p) => p.some((c) => !isTrueEmergency(c))).length;
+    expect(withUrgent).toBeGreaterThan(RUNS * 0.4); // a real urgent warm-up, sometimes...
+    expect(withUrgent).toBeLessThan(RUNS * 0.8); // ...not always
+  });
+
+  it('is the same run for the same seed, and the warm-up slot is decided by the seed alone', () => {
+    expect(run('code-red:123').map((c) => c.id)).toEqual(run('code-red:123').map((c) => c.id));
+    expect([-1, 0, 1]).toContain(urgentSlot('code-red:123'));
+  });
+});
+

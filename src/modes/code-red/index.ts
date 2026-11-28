@@ -21,58 +21,84 @@ export function isTrueEmergency(c: ClinicalCase): boolean {
 const gap = (c: ClinicalCase, min: number, max: number) =>
   c.difficulty < min ? min - c.difficulty : c.difficulty > max ? c.difficulty - max : 0;
 
+/** How far below the hardest emergency a finale may sit: the finale is drawn from difficulty ≥ top − FINALE_SPREAD. */
+export const FINALE_SPREAD = 1;
+
 /**
- * The emergency held back for the finale: the hardest unused one. Ties are
- * broken by a per-run hash of the id, so the choice is stable from patient 1
- * to patient 4 (removing other cases never changes which tied case wins).
+ * The emergency held back for the finale: one of the hardest tier (difficulty ≥ top − 1), chosen
+ * per run by a hash of the run seed and the case id. Hashing per case keeps the choice stable from
+ * patient 1 to patient 4 (removing other cases never changes which case wins), and choosing among a
+ * tier, not the single hardest case, means different runs end on different patients.
  */
 export function finaleCase(emergencies: readonly ClinicalCase[], seed: string): ClinicalCase | undefined {
+  if (!emergencies.length) return undefined;
   const top = Math.max(...emergencies.map((c) => c.difficulty));
   const hash = (c: ClinicalCase) => createRng(`${seed}|code-red|finale|${c.id}`).next();
   return emergencies
-    .filter((c) => c.difficulty === top)
+    .filter((c) => c.difficulty >= top - FINALE_SPREAD)
     .sort((a, b) => hash(a) - hash(b) || (a.id < b.id ? -1 : 1))[0];
 }
 
 /**
- * Every slot is drawn from TRUE emergencies (angle closure, RD, CRAO, GCA,
- * pupil-involving CN3, keratitis on a timer, acute stroke…):
- *  - slot 0 may be an 'urgent' warm-up, but only when there aren't enough
- *    unused emergencies to fill the whole shift;
- *  - urgent cases are otherwise only filler once the emergencies run out;
- *  - the hardest emergency is held back for the finale;
- *  - difficulty ramps patient by patient (1–2, 1–3, 2–4, 3–5; nearest if none fit).
+ * Which patient of the run (0-based) is an 'urgent' warm-up, or -1 for none: about two runs in
+ * five open on one, one in five has it second, the rest are emergencies throughout. Never more
+ * than one per run, never the last two patients.
+ */
+export function urgentSlot(seed: string): number {
+  const r = createRng(`${seed}|code-red|urgent`).next();
+  return r < 0.4 ? 0 : r < 0.6 ? 1 : -1;
+}
+
+/** Difficulty window per patient before the finale: a ramp wide enough that no two runs open the same way. */
+const WINDOWS: readonly (readonly [number, number])[] = [[1, 3], [2, 4], [3, 5]];
+
+/**
+ * Four patients, sight on the line:
+ *  - the finale is a TRUE emergency from the hardest tier (see finaleCase), held in reserve all run;
+ *  - the patients before it ramp up (1–3, 2–4, 3–5; nearest if none fit) and never outrank the finale;
+ *  - they are true emergencies, except that some runs take one same-day 'urgent' case as a warm-up
+ *    (see urgentSlot), and urgent cases fill in, earliest patients first, when emergencies are short;
+ *  - at least three of the four are true emergencies whenever three exist.
  * No repeats: when the board is clear the run ends (null).
  */
 function pickNext(services: GameServices, run: RunSnapshot): ClinicalCase | null {
   const used = new Set([...run.completed, ...run.failed]);
-  const fresh = services.registries.cases.all().filter((c) => isCodeRed(c) && !used.has(c.id));
+  const board = services.registries.cases.all().filter(isCodeRed);
+  const fresh = board.filter((c) => !used.has(c.id));
   if (!fresh.length) return null;
   const index = run.completed.length + run.failed.length;
   const rng = createRng(`${run.seed}|code-red|${index}`);
   const emergencies = fresh.filter(isTrueEmergency);
   const urgents = fresh.filter((c) => !isTrueEmergency(c));
   const slotsLeft = Math.max(1, CODE_RED_LENGTH - index);
-  const isFinale = slotsLeft === 1;
-  const finale = emergencies.length ? finaleCase(emergencies, run.seed) : undefined;
+  // Chosen from the whole board so it is the same case all run; if it has somehow been seen, from what is left.
+  const reserved = finaleCase(board.filter(isTrueEmergency), run.seed);
+  const finale = reserved && !used.has(reserved.id) ? reserved : finaleCase(emergencies, run.seed);
 
-  if (isFinale && finale) return finale;
+  if (slotsLeft === 1 && finale) return finale;
 
+  // Keep the finale in reserve while any other emergency remains.
+  const others = emergencies.filter((c) => c !== finale);
+  const hadUrgent = [...used].some((id) => {
+    const c = services.registries.cases.get(id);
+    return !!c && !isTrueEmergency(c);
+  });
+  // Too few emergencies for the patients before the finale: urgent cases fill in, and they go first.
+  const short = others.length < slotsLeft - 1;
+  // An optional warm-up: at most one urgent case per run, and only when it leaves three true emergencies.
+  const warmUp = !hadUrgent && index === urgentSlot(run.seed) && others.length >= slotsLeft - 2;
   let tier: ClinicalCase[];
-  if (!emergencies.length) tier = urgents; // filler: the emergencies have all been seen
-  else if (index === 0 && urgents.length && emergencies.length < slotsLeft) tier = urgents; // one warm-up
-  else {
-    // Keep the finale case in reserve while any other emergency remains.
-    // (Only the finale case left? An urgent filler first, if there is one.)
-    const others = emergencies.filter((c) => c !== finale);
-    tier = others.length ? others : urgents.length ? urgents : emergencies;
-  }
+  if (urgents.length && (short || warmUp)) tier = urgents;
+  else if (others.length) {
+    // The run builds to its finale: nothing before it is harder. On a tiny board where only harder
+    // emergencies are left, the reserved case is seen now and the harder one closes the run.
+    const upTo = finale ? others.filter((c) => c.difficulty <= finale.difficulty) : others;
+    tier = upTo.length ? upTo : finale ? [finale] : others;
+  } else tier = urgents.length ? urgents : emergencies; // nothing else left
 
-  const centre = Math.min(5, 1 + index);
-  const min = Math.max(1, centre - 1);
-  const max = Math.min(5, centre + 1);
-  const best = Math.min(...tier.map((c) => gap(c, min, max)));
-  return pickCase(tier.filter((c) => gap(c, min, max) === best), rng);
+  const [lo, hi] = WINDOWS[Math.min(index, WINDOWS.length - 1)]!;
+  const best = Math.min(...tier.map((c) => gap(c, lo, hi)));
+  return pickCase(tier.filter((c) => gap(c, lo, hi) === best), rng);
 }
 
 const codeRed: ModeModule = {
@@ -94,6 +120,11 @@ const codeRed: ModeModule = {
     autoRun: true,
   },
   pickNext,
+  // The unlock counter must be live from boot, not only once the hub has asked whether the mode is locked.
+  install(services) {
+    ensureTracking(services);
+    return () => undefined;
+  },
   locked(services) {
     ensureTracking(services);
     const done = casesCompleted(services);

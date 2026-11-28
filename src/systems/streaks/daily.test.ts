@@ -43,6 +43,27 @@ describe('touchDay', () => {
     expect(c.daily.today.cases).toBe(1);
   });
 
+  it('a day before the last one credited (device clock moved back) counts as the same day: no extra day, no loss', () => {
+    const three = touchDay(touchDay(touchDay(INITIAL_DAILY, D0).daily, addDays(D0, 1)).daily, addDays(D0, 2)).daily;
+    expect(three.current).toBe(3);
+    const back = touchDay(three, addDays(D0, 1)); // yesterday again
+    expect(back.outcome).toBe('same');
+    expect(back.daily).toMatchObject({ current: 3, best: 3, lastDay: addDays(D0, 2), totalDays: 3 });
+    expect(back.daily.played).toEqual(three.played);
+    expect(back.milestones).toEqual([]);
+    const farBack = touchDay(back.daily, addDays(D0, -40));
+    expect(farBack.outcome).toBe('same');
+    expect(farBack.daily.current).toBe(3);
+    // Ten "days" replayed by winding the clock back never add a day...
+    let s = three;
+    for (let i = 0; i < 10; i++) s = touchDay(s, addDays(D0, 1)).daily;
+    expect(s.current).toBe(3);
+    // ...and the honest next day still continues the streak.
+    const next = touchDay(s, addDays(D0, 3));
+    expect(next.outcome).toBe('continued');
+    expect(next.daily.current).toBe(4);
+  });
+
   it('auto-uses banked freezes for missed days', () => {
     const d = { ...streakOf(4), freezes: 2 };
     const r = touchDay(d, addDays(D0, 3 + 3)); // missed two days

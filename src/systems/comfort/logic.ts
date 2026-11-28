@@ -78,6 +78,11 @@ export interface WelcomeNote {
 export interface ComfortState {
   /** Last time the player was seen with the game in front of them. */
   lastSeenAt: number | null;
+  /**
+   * The latest clock reading the clinic has ever seen. Away earnings are only counted for time
+   * beyond it, so moving the device clock back and forward again cannot fill the jar twice.
+   */
+  latestSeenAt?: number | null;
   /** Uncollected clinic earnings (fractional coins). Only collecting ever lowers it. */
   jar: number;
   /**
@@ -108,6 +113,7 @@ export interface ComfortState {
 
 export const INITIAL: ComfortState = {
   lastSeenAt: null,
+  latestSeenAt: null,
   jar: 0,
   bonus: 0,
   keptCoins: null,
@@ -127,6 +133,7 @@ export function sanitize(s: Partial<ComfortState> | null | undefined): ComfortSt
   const num = (x: unknown, d: number) => (typeof x === 'number' && Number.isFinite(x) ? x : d);
   return {
     lastSeenAt: v.lastSeenAt == null ? null : num(v.lastSeenAt, 0) || null,
+    latestSeenAt: v.latestSeenAt == null ? null : num(v.latestSeenAt, 0) || null,
     jar: Math.max(0, num(v.jar, 0)),
     bonus: Math.max(0, Math.floor(num(v.bonus, 0))),
     keptCoins: v.keptCoins == null ? null : Math.max(0, num(v.keptCoins, 0)),
@@ -201,13 +208,17 @@ export function collectable(s: Pick<ComfortState, 'jar' | 'bonus'>): number {
  * that already holds more (the rate dropped since, or old saves) keeps every
  * coin. Only `collect` ever lowers the jar. Comeback gifts stack: a second one
  * that comes due while the first is still on an unread note is added to it.
- * A clock that moved backwards simply re-anchors `lastSeenAt`.
+ * A clock that moved backwards simply re-anchors `lastSeenAt`, and time is only ever counted once:
+ * an absence is measured from the latest clock reading the clinic has seen (`latestSeenAt`), so
+ * setting the device clock back and forward again earns nothing. An honest player loses nothing by it.
  */
 export function arrive(s: ComfortState, now: number): ComfortState {
   const seen = s.lastSeenAt;
-  if (seen == null || now <= seen) return { ...s, lastSeenAt: now };
-  const away = now - seen;
-  if (away < MIN_AWAY_MS) return { ...s, lastSeenAt: now };
+  if (seen == null) return { ...s, lastSeenAt: now, latestSeenAt: Math.max(s.latestSeenAt ?? 0, now) };
+  const latest = Math.max(s.latestSeenAt ?? 0, seen);
+  if (now <= latest) return { ...s, lastSeenAt: now, latestSeenAt: latest };
+  const away = now - latest;
+  if (away < MIN_AWAY_MS) return { ...s, lastSeenAt: now, latestSeenAt: now };
   const cap = jarCapacity(s);
   const jar = Math.max(s.jar, Math.min(cap, s.jar + earningsFor(s, away)));
   const comebackDue = away >= COMEBACK_AFTER_MS && (s.comebackAt == null || now - s.comebackAt >= COMEBACK_COOLDOWN_MS);
@@ -228,6 +239,7 @@ export function arrive(s: ComfortState, now: number): ComfortState {
   return {
     ...s,
     lastSeenAt: now,
+    latestSeenAt: now,
     jar,
     welcome,
     keptCoins: show ? null : s.keptCoins,
@@ -264,8 +276,13 @@ export function dismissWelcome(s: ComfortState): ComfortState {
 
 // ── Daily gift ───────────────────────────────────────────────────────────
 
+/**
+ * One gift per calendar day, and never for a day at or before the last one claimed: a device clock
+ * moved back cannot open yesterday's gift again (day keys sort as dates).
+ */
 export function giftReady(s: ComfortState, now: number): boolean {
-  return s.gift.lastClaimDay !== dayKey(now);
+  const last = s.gift.lastClaimDay;
+  return last == null || dayKey(now) > last;
 }
 
 export function nextGift(s: ComfortState): GiftDay {

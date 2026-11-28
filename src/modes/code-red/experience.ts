@@ -13,7 +13,7 @@ function slot(services: GameServices) {
   return services.save.slot<CodeRedSave>(CODE_RED_SLOT, { casesCompleted: 0 }, { version: 1 });
 }
 
-/** Lazily count completed cases (modes have no install hook). Idempotent per bus. */
+/** Count completed cases: attached at boot by the mode's install hook, lazily otherwise. Idempotent per bus. */
 export function ensureTracking(services: GameServices): void {
   if (tracked.has(services.bus)) return;
   tracked.add(services.bus);

@@ -143,6 +143,12 @@ export function createController(services: GameServices): ComfortController {
   return ctl;
 }
 
+/** Start time of the live run, read from its seed (core's beginRun seeds a run "<mode>:<start ms>"). */
+function runStartedAt(services: GameServices): number | null {
+  const ms = /:(\d{10,})$/.exec(services.run.state.get()?.seed ?? '')?.[1];
+  return ms ? Number(ms) : null;
+}
+
 /** Wire the controller to the bus and the page lifecycle. Returns the teardown. */
 export function attach(ctl: ComfortController): () => void {
   const { services, state } = ctl;
@@ -154,8 +160,10 @@ export function attach(ctl: ComfortController): () => void {
     bus.on('case:completed', ({ score }) => {
       state.set(recordCase(state.get(), score.total, score.max, now()));
     }),
-    bus.on('mode:ended', ({ modeId, casesCompleted }) => {
-      if (modeId === 'daily' && casesCompleted > 0) state.update((s) => ({ ...s, dailyDoneDay: dayKey(now()) }));
+    bus.on('mode:ended', ({ modeId, finished }) => {
+      // Only a round seen through to its end is done (one the player left can be picked up again),
+      // and it belongs to the day it STARTED: a round that ends after midnight leaves the new day open.
+      if (modeId === 'daily' && finished === true) state.update((s) => ({ ...s, dailyDoneDay: dayKey(runStartedAt(services) ?? now()) }));
     }),
   );
 

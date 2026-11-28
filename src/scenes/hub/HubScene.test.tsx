@@ -70,6 +70,21 @@ describe('hub scene', () => {
     expect(start).toHaveBeenCalledTimes(1);
   });
 
+  it('system Back while the door is opening calls the session off; otherwise the hub leaves it to the router', () => {
+    services.registries.modes.register(mode('a', 1));
+    const start = vi.spyOn(services.run, 'start');
+    services.router.replace('hub');
+    mount();
+    expect(services.router.systemBack()).toBe(false); // nothing open, nothing behind the hub
+    act(() => host.querySelector<HTMLElement>('.hub-mode')!.click());
+    expect(host.querySelector('.hub-door')).not.toBeNull();
+    act(() => void expect(services.router.systemBack()).toBe(true));
+    expect(host.querySelector('.hub-door')).toBeNull();
+    vi.advanceTimersByTime(2000);
+    expect(start).not.toHaveBeenCalled();
+    expect(services.router.current.get().id).toBe('hub');
+  });
+
   it('shows core wings only when their scene is registered', () => {
     mount();
     expect(host.querySelector('.hub-wing')).toBeNull();

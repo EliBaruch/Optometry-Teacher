@@ -114,7 +114,9 @@ export function touchDay(prev: DailyState, today: string): TouchResult {
   const base: DailyState = { ...prev, today: { day: today, cases: todayCount } };
   const empty = { usedFreezes: 0, milestones: [] as Milestone[], lostStreak: 0 };
 
-  if (prev.lastDay === today) return { daily: base, outcome: 'same', ...empty };
+  // The same day, or a day BEFORE the last one credited (the device clock moved back): nothing new
+  // to credit, and nothing lost. A day is only ever counted once, in calendar order.
+  if (prev.lastDay && daysBetween(prev.lastDay, today) <= 0) return { daily: base, outcome: 'same', ...empty };
 
   let next: DailyState = { ...base, lastDay: today, played: capList([...prev.played, today]), totalDays: prev.totalDays + 1 };
   let outcome: DayOutcome;
@@ -126,7 +128,6 @@ export function touchDay(prev: DailyState, today: string): TouchResult {
     next = { ...next, current: 1, claimed: [] };
     outcome = 'started';
   } else if (gap <= 1) {
-    // gap < 1 only happens if the clock went backwards; treat as a continuation, never a loss.
     next = { ...next, current: prev.current + 1 };
     outcome = 'continued';
   } else {

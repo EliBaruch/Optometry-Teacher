@@ -1,0 +1,541 @@
+import { describe, expect, it, vi } from 'vitest';
+import {
+  PLAY_SLOT, abandonRun, advanceRun, attemptKey, beginRun, buildFindings, createRouter, createEventBus, createSaveService, createServices,
+  memoryStorage, mergeDefaults, playSingleCase, restorePlay, trackPlay,
+  type ClinicalCase, type GameEvents, type GameServices, type MiniGameResult, type ModeModule, type RewardGrant, type SavedPlay, type SceneModule,
+  type StorageAdapter, type TestId,
+} from './index';
+
+/**
+ * Reliability: a shift survives a reload, the case clock only runs while the player can play,
+ * saves survive a second tab and a quick close, and system Back stays inside the game.
+ */
+
+const kase: ClinicalCase = {
+  id: 'aac', difficulty: 3, tags: [], chiefComplaint: 'Halos',
+  patient: { name: 'Tal Levi', age: 64, sex: 'F', avatar: { skin: 2, hair: 'bob', hairColor: '#999', irisColor: '#553', outfit: '#345' } },
+  history: [
+    { id: 'h1', category: 'symptoms', q: 'Halos?', a: 'Yes', relevance: 'key' },
+    { id: 'h2', category: 'social', q: 'Pets?', a: 'A cat', relevance: 'red-herring' },
+  ],
+  findings: buildFindings(64, { iop: { OD: 52 } }),
+  essentialTests: ['tonometry'], helpfulTests: [],
+  diagnosis: 'acute-angle-closure', differentials: ['anterior-uveitis'], urgency: 'emergency',
+  management: 'Refer', teachingPoints: [],
+};
+const second: ClinicalCase = { ...kase, id: 'aac-2' };
+const third: ClinicalCase = { ...kase, id: 'aac-3' };
+const timed: ClinicalCase = { ...kase, id: 'timed', emergency: { timeLimitSec: 120 } };
+const manual = (testId: TestId): MiniGameResult => ({
+  testId, accuracy: 0.8, timeMs: 1000, findings: [{ label: 'IOP', value: '52 mmHg', eye: 'OD', flag: 'critical' }],
+});
+const mode: ModeModule = {
+  id: 'mini', title: 'Mini', tagline: '', icon: '', accent: '', order: 1, rules: { length: 3, lives: 3 },
+  pickNext: (svc, run) => svc.registries.cases.all().find((c) => !run.completed.includes(c.id) && !run.failed.includes(c.id)) ?? null,
+};
+const scene = (id: string): SceneModule => ({ id, component: () => null as never });
+
+/** One "page": a services container over shared storage, with the plugins a real boot would register. */
+function page(storage: StorageAdapter, clock: { t: number }, opts: { track?: boolean } = {}): GameServices {
+  const s = createServices({ storage, now: () => clock.t });
+  [kase, second, third, timed].forEach((c) => s.registries.cases.register(c));
+  s.registries.modes.register(mode);
+  ['hub', 'exam', 'results', 'run-summary'].forEach((id) => s.registries.scenes.register(scene(id)));
+  if (opts.track !== false) trackPlay(s);
+  return s;
+}
+/** Close the page the way a browser does (pending writes are flushed on pagehide) and open it again. */
+function reload(prev: GameServices, storage: StorageAdapter, clock: { t: number }) {
+  prev.session.hold('hidden');
+  prev.save.flush();
+  const s = page(storage, clock, { track: false });
+  const restored = restorePlay(s);
+  trackPlay(s);
+  return { s, restored };
+}
+const sec = (clock: { t: number }, n: number) => { clock.t += n * 1000; };
+
+describe('save service: tolerant, flushable, shared between tabs', () => {
+  it('fills defaults through nested objects and replaces wrong-typed fields with their default', () => {
+    const initial = { coins: 10, name: '', on: false, list: [1], nested: { day: null as string | null, n: 0 }, tags: {} as Record<string, number> };
+    expect(mergeDefaults(initial, { coins: 'lots', name: 5, on: 'yes', list: 'x', nested: { n: 'three', extra: 1 }, tags: { a: 1 } })).toEqual({
+      coins: 10, name: '', on: false, list: [1], nested: { day: null, n: 0, extra: 1 }, tags: { a: 1 },
+    });
+    // Good values, unknown keys and nullable fields are kept as saved.
+    expect(mergeDefaults(initial, { coins: 3, nested: { day: '2026-11-24', n: 2 }, later: true })).toMatchObject({
+      coins: 3, name: '', nested: { day: '2026-11-24', n: 2 }, later: true,
+    });
+    expect(mergeDefaults(initial, null)).toBe(initial);
+    expect(mergeDefaults(initial, [1, 2])).toBe(initial);
+    expect(mergeDefaults(5, Number.NaN)).toBe(5);
+  });
+
+  it('a hand-edited record with the wrong shape loads as defaults instead of breaking its module', () => {
+    const storage = memoryStorage();
+    storage.setItem('lumen:sys', JSON.stringify({ v: 1, data: { coins: null, owned: 'none' } }));
+    storage.setItem('lumen:bad', JSON.stringify(null));
+    const save = createSaveService(storage, 0);
+    expect(save.slot('sys', { coins: 0, owned: [] as string[] }).get()).toEqual({ coins: 0, owned: [] });
+    expect(save.slot('bad', { n: 1 }).get()).toEqual({ n: 1 });
+  });
+
+  it('flush() writes what is still waiting in the debounce window', () => {
+    vi.useFakeTimers();
+    try {
+      const storage = memoryStorage();
+      const save = createSaveService(storage, 250);
+      save.slot('x', { n: 1 }).set({ n: 5 });
+      expect(storage.getItem('lumen:x')).toBeNull(); // not yet written
+      save.flush();
+      expect(JSON.parse(storage.getItem('lumen:x')!)).toEqual({ v: 1, data: { n: 5 } });
+      vi.advanceTimersByTime(1000); // nothing left to write twice
+      expect(JSON.parse(storage.getItem('lumen:x')!).data.n).toBe(5);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('adopts another tab’s write, so a stale tab cannot wipe newer progress', () => {
+    const storage = memoryStorage();
+    const tabA = createSaveService(storage, 0);
+    const tabB = createSaveService(storage, 0);
+    const a = tabA.slot('eco', { coins: 0, gems: 0 });
+    const b = tabB.slot('eco', { coins: 0, gems: 0 });
+    const seenByB: number[] = [];
+    b.subscribe((v) => seenByB.push(v.coins));
+    a.set({ coins: 500, gems: 0 });
+    tabB.sync('lumen:eco'); // the browser's `storage` event
+    expect(b.get().coins).toBe(500);
+    expect(seenByB).toEqual([500]);
+    b.update((v) => ({ ...v, gems: 1 })); // tab B now builds on tab A's progress
+    expect(JSON.parse(storage.getItem('lumen:eco')!).data).toEqual({ coins: 500, gems: 1 });
+    tabB.sync('other-site-key');
+    tabB.sync('lumen:unknown');
+    expect(b.get()).toEqual({ coins: 500, gems: 1 });
+  });
+
+  it('a slot with a change of its own still pending keeps it when another tab writes', () => {
+    vi.useFakeTimers();
+    try {
+      const storage = memoryStorage();
+      const tabA = createSaveService(storage, 0);
+      const tabB = createSaveService(storage, 250);
+      tabA.slot('x', { n: 0 });
+      const b = tabB.slot('x', { n: 0 });
+      b.set({ n: 2 });
+      tabA.slot('x', { n: 0 }).set({ n: 1 });
+      tabB.sync('lumen:x');
+      expect(b.get().n).toBe(2);
+      vi.advanceTimersByTime(300);
+      expect(JSON.parse(storage.getItem('lumen:x')!).data.n).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('reset and import also reset the live slots, so nothing queued can bring the old save back', () => {
+    vi.useFakeTimers();
+    try {
+      const storage = memoryStorage();
+      const save = createSaveService(storage, 250);
+      const coins = save.slot('eco', { coins: 0 });
+      coins.set({ coins: 900 });
+      save.flush();
+      coins.set({ coins: 950 }); // queued
+      save.resetAll();
+      expect(coins.get()).toEqual({ coins: 0 });
+      vi.advanceTimersByTime(1000);
+      save.flush(); // e.g. pagehide right after the reset
+      expect(storage.keys().filter((k) => k.startsWith('lumen:'))).toEqual([]);
+      save.importAll(JSON.stringify({ 'lumen:eco': JSON.stringify({ v: 1, data: { coins: 42 } }) }));
+      expect(coins.get()).toEqual({ coins: 42 });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('case clock: only time the player could play counts', () => {
+  function live(c: ClinicalCase = timed) {
+    const clock = { t: 1_000_000 };
+    const s = page(memoryStorage(), clock, { track: false });
+    s.session.start(c, 'mini');
+    return { s, clock };
+  }
+
+  it('a hidden tab holds the clock: no time passes and a timed case cannot expire while away', () => {
+    const { s, clock } = live();
+    sec(clock, 30);
+    s.session.hold('hidden');
+    sec(clock, 600); // ten minutes in another app, far beyond the 120 s limit
+    expect(s.session.elapsedSec()).toBe(30);
+    expect(s.session.held()).toBe(true);
+    s.session.release('hidden');
+    expect(s.session.elapsedSec()).toBe(30); // back on the paused clock, not on a timeout
+    sec(clock, 15);
+    expect(s.session.elapsedSec()).toBe(45);
+    expect(s.session.state.get()).toMatchObject({ pausedMs: 600_000, pausedAt: undefined });
+    const score = s.session.submit(timed.diagnosis, 'emergency');
+    expect(score.elapsedSec).toBe(45);
+  });
+
+  it('a tutorial inside an instrument holds the countdown, and held time is neither stage time nor decision time', () => {
+    const { s, clock } = live();
+    sec(clock, 10);
+    s.session.beginStage(); // the instrument opens...
+    s.session.hold('tutorial'); // ...on its first-time tutorial
+    sec(clock, 200);
+    expect(s.session.elapsedSec()).toBe(10);
+    expect(s.session.stageSec()).toBe(0);
+    s.session.release('tutorial');
+    sec(clock, 40); // playing the instrument
+    s.session.recordTest(manual('tonometry'));
+    s.session.endStage();
+    sec(clock, 5);
+    expect(s.session.elapsedSec()).toBe(55); // the countdown lost 55 s, not 255
+    expect(s.session.stageSec()).toBe(40);
+    const score = s.session.submit(timed.diagnosis, 'emergency');
+    expect(score.elapsedSec).toBe(55);
+    expect(score.decisionSec).toBe(15);
+  });
+
+  it('holds stack: the clock runs again only when every reason is gone, and a stage closed during a hold is exact', () => {
+    const { s, clock } = live();
+    s.session.beginStage();
+    sec(clock, 20);
+    s.session.hold('tutorial');
+    s.session.hold('hidden');
+    sec(clock, 100);
+    s.session.release('tutorial');
+    expect(s.session.held()).toBe(true);
+    s.session.endStage(); // e.g. the stage is torn down while the tab is hidden
+    sec(clock, 100);
+    s.session.release('hidden');
+    expect(s.session.held()).toBe(false);
+    expect(s.session.elapsedSec()).toBe(20);
+    expect(s.session.stageSec()).toBe(20);
+    // Holding with no case on the chair is harmless, and a case started while hidden starts held.
+    s.session.clear();
+    s.session.hold('hidden');
+    s.session.start(kase, 'mini');
+    sec(clock, 50);
+    expect(s.session.elapsedSec()).toBe(0);
+    s.session.release('hidden');
+    sec(clock, 3);
+    expect(s.session.elapsedSec()).toBe(3);
+  });
+
+  it('a finished case is never touched by a hold', () => {
+    const { s, clock } = live(kase);
+    sec(clock, 5);
+    const done = (s.session.submit(kase.diagnosis, 'emergency'), s.session.state.get());
+    s.session.hold('hidden');
+    s.session.release('hidden');
+    expect(s.session.state.get()).toBe(done);
+  });
+});
+
+describe('a shift in progress survives a reload', () => {
+  function playing() {
+    const storage = memoryStorage();
+    const clock = { t: Date.UTC(2026, 10, 24, 10) };
+    const s = page(storage, clock);
+    expect(beginRun(s, 'mini')).toBe(true);
+    return { storage, clock, s };
+  }
+
+  it('restores the same patient with questions, tests, chart, hints, suspects, shift position and attempt seed', () => {
+    const { storage, clock, s } = playing();
+    const startedAt = s.session.state.get()!.startedAt;
+    sec(clock, 20);
+    s.session.ask('h1');
+    s.session.recordTest(manual('tonometry'));
+    s.session.useHint('test:slit-lamp');
+    s.session.setSuspects(['acute-angle-closure', 'anterior-uveitis']);
+    sec(clock, 10);
+    const before = s.session.state.get()!;
+
+    sec(clock, 0);
+    const { s: s2, restored } = reload(s, storage, clock);
+    expect(restored).toEqual({ kind: 'exam', caseId: 'aac', modeId: 'mini' });
+    const back = s2.session.state.get()!;
+    expect(back).toMatchObject({
+      caseId: 'aac', modeId: 'mini', startedAt, askedQuestions: ['h1'], hintsUsed: 1, hintIds: ['test:slit-lamp'],
+      suspects: ['acute-angle-closure', 'anterior-uveitis'], clinicMinutes: before.clinicMinutes,
+    });
+    expect(back.chart).toEqual(before.chart);
+    expect(back.testsDone).toEqual(before.testsDone);
+    expect(attemptKey(back)).toBe(attemptKey(before)); // the answer-card order is seeded by it
+    expect(s2.run.state.get()).toEqual(s.run.state.get());
+    expect(s2.run.mode()?.id).toBe('mini');
+  });
+
+  it('time away is not counted, and the case is announced again only when the player is back in the room', () => {
+    const { storage, clock, s } = playing();
+    sec(clock, 30);
+    const { s: s2 } = reload(s, storage, clock);
+    const started: GameEvents['case:started'][] = [];
+    s2.bus.on('case:started', (e) => started.push(e));
+    sec(clock, 3600); // the phone dropped the tab an hour ago
+    expect(s2.session.awaitingResume()).toBe(true);
+    expect(s2.session.elapsedSec()).toBe(30);
+    expect(started).toEqual([]);
+    s2.session.release('hidden'); // the page being visible is not enough: the player has not come back in yet
+    expect(s2.session.elapsedSec()).toBe(30);
+    s2.session.release('away');
+    expect(s2.session.awaitingResume()).toBe(false);
+    expect(started).toEqual([{ caseId: 'aac', modeId: 'mini', emergency: false, timeLimitSec: undefined, resumed: true }]);
+    sec(clock, 12);
+    expect(s2.session.elapsedSec()).toBe(42);
+    s2.session.hold('away');
+    s2.session.release('away');
+    expect(started).toHaveLength(1); // re-announced once
+  });
+
+  it('a crash without any "page hidden" signal still never counts the time away', () => {
+    const { storage, clock, s } = playing();
+    sec(clock, 30);
+    s.session.ask('h1'); // last thing the page wrote
+    s.save.flush();
+    sec(clock, 500); // the browser is killed at some point in here
+    const s2 = page(storage, clock, { track: false });
+    expect(restorePlay(s2)?.kind).toBe('exam');
+    s2.session.release('away');
+    expect(s2.session.elapsedSec()).toBe(30);
+  });
+
+  it('a test stage that was open at reload is closed at that moment: its time is kept, the stage is simply re-opened', () => {
+    const { storage, clock, s } = playing();
+    sec(clock, 10);
+    s.session.beginStage();
+    sec(clock, 25);
+    const { s: s2 } = reload(s, storage, clock);
+    sec(clock, 900);
+    s2.session.release('away');
+    expect(s2.session.state.get()?.stageOpenedAt).toBeUndefined();
+    expect(s2.session.stageSec()).toBe(25);
+    expect(s2.session.elapsedSec()).toBe(35);
+  });
+
+  it('reload on the results screen: the patient is reported to the run exactly once and nothing is paid again', () => {
+    const { storage, clock, s } = playing();
+    const paid: RewardGrant[] = [];
+    // A stand-in engagement system: pays on sign-off, as the real ones do.
+    const pay = (svc: GameServices) => svc.bus.on('case:completed', () => {
+      const r: RewardGrant = { source: 'core', label: 'Fee', value: '+50' };
+      paid.push(r);
+      svc.bus.emit('reward:granted', r);
+    });
+    pay(s);
+    s.session.recordTest(manual('tonometry'));
+    const score = s.session.submit(kase.diagnosis, 'emergency');
+    expect(paid).toHaveLength(1);
+    // The results screen opens and reports the case to the run.
+    const afterReport = s.run.report('aac', score);
+    expect(afterReport.completed).toEqual(['aac']);
+
+    const { s: s2, restored } = reload(s, storage, clock);
+    pay(s2);
+    expect(restored).toEqual({ kind: 'results', caseId: 'aac', modeId: 'mini', timeout: false });
+    expect(paid).toHaveLength(1); // a restore grants nothing
+    expect(s2.session.state.get()?.rewards).toEqual([{ source: 'core', label: 'Fee', value: '+50' }]); // still shown
+    expect(s2.session.awaitingResume()).toBe(false);
+    // The run is back to just before the report; the results screen reports the same patient again.
+    expect(s2.run.state.get()?.completed).toEqual([]);
+    const again = s2.run.report('aac', s2.session.state.get()!.submitted!.score);
+    expect(again).toEqual(afterReport);
+
+    // ...and a second reload on the same screen is just as safe.
+    const { s: s3 } = reload(s2, storage, clock);
+    expect(s3.run.report('aac', s3.session.state.get()!.submitted!.score)).toEqual(afterReport);
+    expect(paid).toHaveLength(1);
+    // Next patient: the run moves on from the reported state.
+    expect(advanceRun(s3)).toBe(true);
+    expect(s3.session.state.get()?.caseId).toBe('aac-2');
+    expect(s3.run.state.get()?.completed).toEqual(['aac']);
+  });
+
+  it('a reload between sign-off and the results screen reports the case once', () => {
+    const { storage, clock, s } = playing();
+    s.session.submit(kase.diagnosis, 'emergency');
+    const { s: s2, restored } = reload(s, storage, clock);
+    expect(restored?.kind).toBe('results');
+    expect(s2.run.state.get()?.completed).toEqual([]);
+    expect(s2.run.report('aac', s2.session.state.get()!.submitted!.score).completed).toEqual(['aac']);
+  });
+
+  it('a timed-out case comes back to its results as a timeout', () => {
+    const { storage, clock, s } = playing();
+    s.session.fail('timeout');
+    expect(reload(s, storage, clock).restored).toEqual({ kind: 'results', caseId: 'aac', modeId: 'mini', timeout: true });
+  });
+
+  it('between patients the run comes back on its own', () => {
+    const { storage, clock, s } = playing();
+    const score = s.session.submit(kase.diagnosis, 'emergency');
+    s.run.report('aac', score);
+    s.session.clear();
+    const { s: s2, restored } = reload(s, storage, clock);
+    expect(restored).toEqual({ kind: 'run', modeId: 'mini' });
+    expect(s2.run.state.get()?.completed).toEqual(['aac']);
+    expect(advanceRun(s2)).toBe(true);
+    expect(s2.session.state.get()?.caseId).toBe('aac-2');
+  });
+
+  it('announces a restored run as mode:resumed, never as a new mode:started', () => {
+    const { storage, clock, s } = playing();
+    s.session.hold('hidden');
+    s.save.flush();
+    const s2 = page(storage, clock, { track: false });
+    const events: string[] = [];
+    s2.bus.onAny((e) => events.push(e));
+    restorePlay(s2);
+    expect(events).toContain('mode:resumed');
+    expect(events).not.toContain('mode:started');
+    expect(events).not.toContain('case:started');
+  });
+
+  it('leaving the exam room, finishing the run, or closing a single case clears the saved shift', () => {
+    const stored = (storage: StorageAdapter) => (JSON.parse(storage.getItem(`lumen:${PLAY_SLOT}`) ?? 'null') as { data: SavedPlay | null } | null)?.data ?? null;
+    const a = playing();
+    a.s.save.flush();
+    expect(stored(a.storage)?.session?.caseId).toBe('aac');
+    a.s.session.fail('abandoned');
+    abandonRun(a.s);
+    a.s.save.flush();
+    expect(stored(a.storage)).toBeNull();
+    expect(reload(a.s, a.storage, a.clock).restored).toBeNull();
+
+    const b = playing();
+    for (const id of ['aac', 'aac-2', 'aac-3', 'timed']) {
+      if (b.s.session.state.get()?.caseId !== id) continue;
+      b.s.run.report(id, b.s.session.submit(kase.diagnosis, 'emergency'));
+      advanceRun(b.s);
+    }
+    expect(b.s.run.state.get()).toBeNull(); // three patients: the run ended by itself
+    b.s.save.flush();
+    expect(stored(b.storage)).toBeNull();
+
+    const c = { storage: memoryStorage(), clock: { t: 5_000_000 } };
+    const single = page(c.storage, c.clock);
+    playSingleCase(single, 'aac');
+    single.save.flush();
+    expect(stored(c.storage)?.run).toBeNull();
+    expect(reload(single, c.storage, c.clock).restored).toEqual({ kind: 'exam', caseId: 'aac', modeId: 'single' });
+    single.session.clear();
+    single.save.flush();
+    expect(stored(c.storage)).toBeNull();
+  });
+
+  it('drops a saved shift that no longer fits the game instead of failing', () => {
+    const { storage, clock, s } = playing();
+    s.save.flush();
+    const raw = JSON.parse(storage.getItem(`lumen:${PLAY_SLOT}`)!) as { v: number; data: SavedPlay };
+    const put = (data: unknown) => storage.setItem(`lumen:${PLAY_SLOT}`, JSON.stringify({ v: raw.v, data }));
+    const boot = () => {
+      const p = page(storage, clock, { track: false });
+      return { p, restored: restorePlay(p) };
+    };
+    put({ ...raw.data, session: { ...raw.data.session, caseId: 'gone' } }); // the case was removed: the run survives
+    expect(boot().restored).toEqual({ kind: 'run', modeId: 'mini' });
+    put({ ...raw.data, run: { ...raw.data.run, modeId: 'gone' } }); // the mode was removed: nothing to go back to
+    expect(boot().restored).toBeNull();
+    put({ ...raw.data, session: { caseId: 'aac', askedQuestions: 'all' } }); // hand-edited
+    expect(boot().restored).toBeNull();
+    put('nonsense');
+    const last = boot();
+    expect(last.restored).toBeNull();
+    expect(last.p.session.state.get()).toBeNull();
+    expect(last.p.run.state.get()).toBeNull();
+  });
+
+  it('rewards earned elsewhere while a restored case waits are not added to its results', () => {
+    const { storage, clock, s } = playing();
+    const { s: s2 } = reload(s, storage, clock);
+    s2.bus.emit('reward:granted', { source: 'core', label: 'Daily gift', value: '+30' });
+    expect(s2.session.state.get()?.rewards).toEqual([]);
+    s2.session.release('away');
+    s2.bus.emit('reward:granted', { source: 'core', label: 'Fee', value: '+50' });
+    expect(s2.session.state.get()?.rewards).toHaveLength(1);
+  });
+});
+
+describe('run flow', () => {
+  it('beginRun closes a run that is still open before starting another', () => {
+    const clock = { t: 1 };
+    const s = page(memoryStorage(), clock, { track: false });
+    const other: ModeModule = { ...mode, id: 'other' };
+    s.registries.modes.register(other);
+    const events: [string, unknown][] = [];
+    s.bus.onAny((e, p) => events.push([e, p]));
+    beginRun(s, 'mini');
+    s.router.replace('hub'); // back at the hub with the shift still open
+    expect(beginRun(s, 'other')).toBe(true);
+    const names = events.map(([e]) => e);
+    expect(names.filter((e) => e === 'mode:ended')).toHaveLength(1);
+    expect(events.find(([e]) => e === 'mode:ended')?.[1]).toMatchObject({ modeId: 'mini', finished: false });
+    expect(events.find(([e]) => e === 'case:failed')?.[1]).toMatchObject({ caseId: 'aac', reason: 'abandoned' });
+    expect(names.indexOf('mode:ended')).toBeLessThan(names.lastIndexOf('mode:started'));
+    expect(s.run.state.get()).toMatchObject({ modeId: 'other', completed: [], failed: [] });
+    // A locked mode never costs the open run.
+    const locked: ModeModule = { ...mode, id: 'locked', locked: () => 'later' };
+    s.registries.modes.register(locked);
+    expect(beginRun(s, 'locked')).toBe(false);
+    expect(s.run.state.get()?.modeId).toBe('other');
+  });
+
+  it('moving between the scenes of a run replaces the route, so Back never returns into a finished patient', () => {
+    const s = page(memoryStorage(), { t: 1 }, { track: false });
+    s.router.replace('hub');
+    beginRun(s, 'mini'); // hub → exam (pushed)
+    s.router.replace('results', { caseId: 'aac' }); // what the exam room does on sign-off
+    s.run.report('aac', { diagnosisCorrect: true, total: 900 } as never);
+    advanceRun(s); // results → next exam
+    expect(s.router.current.get()).toMatchObject({ id: 'exam', params: { caseId: 'aac-2' } });
+    expect(s.router.systemBack()).toBe(true);
+    expect(s.router.current.get().id).toBe('hub'); // not the first patient's results or exam room
+    expect(s.router.systemBack()).toBe(false); // nothing behind the hub: the gesture may leave the game
+  });
+});
+
+describe('router: system Back', () => {
+  it('asks overlays, then the host’s dialog, then the scene, then goes to the previous scene', () => {
+    const router = createRouter(createEventBus(), { id: 'title', params: {} });
+    router.go('hub');
+    router.go('exam');
+    const calls: string[] = [];
+    let overlayOpen = true;
+    const off = router.intercept((stage) => {
+      calls.push(stage);
+      if (stage === 'overlay') {
+        if (!overlayOpen) return false;
+        overlayOpen = false;
+        return true;
+      }
+      return true; // the exam room answers "go back" itself
+    });
+    expect(router.systemBack(() => { calls.push('dialog'); return false; })).toBe(true);
+    expect(calls).toEqual(['overlay']);
+    expect(router.systemBack(() => { calls.push('dialog'); return true; })).toBe(true);
+    expect(calls).toEqual(['overlay', 'overlay', 'dialog']);
+    expect(router.systemBack(() => false)).toBe(true);
+    expect(calls.slice(3)).toEqual(['overlay', 'scene']);
+    expect(router.current.get().id).toBe('exam'); // never left
+    off();
+    expect(router.systemBack()).toBe(true);
+    expect(router.current.get().id).toBe('hub');
+    expect(router.systemBack()).toBe(true);
+    expect(router.current.get().id).toBe('title');
+    expect(router.systemBack()).toBe(false);
+  });
+
+  it('a scene with nothing behind it goes to the hub, and a throwing interceptor is skipped', () => {
+    const router = createRouter(createEventBus(), { id: 'results', params: {} });
+    const err = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    router.intercept(() => { throw new Error('boom'); });
+    expect(router.systemBack()).toBe(true);
+    expect(router.current.get().id).toBe('hub');
+    expect(router.systemBack()).toBe(false);
+    err.mockRestore();
+  });
+});

@@ -49,6 +49,17 @@ export function HubScene({ services }: SceneProps) {
     return () => { window.removeEventListener('keydown', onKey); window.clearTimeout(timer.current); busy.current = false; };
   }, [cancel]);
 
+  // System Back (browser / Android Back button) while the door is opening calls the session off, like Escape.
+  useEffect(
+    () =>
+      services.router.intercept((stage) => {
+        if (stage !== 'overlay' || !busy.current) return false;
+        cancel();
+        return true;
+      }),
+    [services, cancel],
+  );
+
   const sceneIds = useMemo(() => new Set(scenes.map((s) => s.id)), [scenes]);
   const { playable, soon } = useMemo(() => splitModes(modes, (m) => m.locked?.(services)), [modes, services]);
   const wings = useMemo(

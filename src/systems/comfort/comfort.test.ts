@@ -137,9 +137,29 @@ describe('Lounge system install', () => {
     dailyLocked = 'done today';
     expect(ctl.plan()?.modeId).toBe('shift');
     dailyLocked = undefined;
-    services.bus.emit('mode:ended', { modeId: 'daily', casesCompleted: 3, totalScore: 3000 });
+    // A round the player left part-way is not done: it can be picked up again, so Continue still offers it.
+    services.bus.emit('mode:ended', { modeId: 'daily', casesCompleted: 1, totalScore: 900, finished: false });
+    expect(ctl.state.get().dailyDoneDay).toBeNull();
+    expect(ctl.plan()?.modeId).toBe('daily');
+    services.bus.emit('mode:ended', { modeId: 'daily', casesCompleted: 3, totalScore: 3000, finished: true });
     expect(ctl.state.get().dailyDoneDay).toBe(dayKey(services.clock.now()));
     expect(ctl.plan()?.modeId).toBe('shift');
+    off();
+  });
+
+  it('a daily round that ends after midnight is done for the day it started, not for the new day', () => {
+    const started = new Date(2026, 10, 24, 23, 57).getTime();
+    const { services, tick } = setup({ now: started });
+    const off = comfort.install(services);
+    const ctl = comfortOf(services)!;
+    const daily = mode('daily', 20);
+    services.registries.modes.register(daily);
+    services.run.start(daily, `daily:${started}`); // core's beginRun seeds a run with its start time
+    tick(6 * 60_000); // 00:03 the next day
+    expect(services.run.next()).toBeNull(); // nobody left to serve...
+    services.run.end(); // ...so this is a natural end
+    expect(ctl.state.get().dailyDoneDay).toBe('2026-11-24');
+    expect(ctl.plan()?.modeId).toBe('daily'); // today's round (the 25th) is still waiting
     off();
   });
 

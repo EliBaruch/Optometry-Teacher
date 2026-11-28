@@ -61,6 +61,25 @@ describe('arrive (returning to the clinic)', () => {
     expect(back.lastSeenAt).toBe(T0 - 5 * H);
   });
 
+  it('counts time once: moving the device clock back and forward again fills nothing', () => {
+    const rate = RATE_BASE + RATE_SKILL;
+    let s = arrive({ ...withSkill(1), lastSeenAt: T0 }, T0 + 3 * H); // a real 3-hour absence
+    expect(s.jar).toBeCloseTo(3 * rate);
+    s = arrive(s, T0 - 20 * H); // the clock is set back a day...
+    expect(s.jar).toBeCloseTo(3 * rate);
+    expect(s.lastSeenAt).toBe(T0 - 20 * H);
+    s = arrive(s, T0 + 3 * H); // ...and forward again to where it was: nothing new has passed
+    expect(s.jar).toBeCloseTo(3 * rate);
+    s = arrive(s, T0 + 5 * H); // two genuinely new hours are paid, and only those
+    expect(s.jar).toBeCloseTo(5 * rate);
+    // The same trick, repeated, never adds a coin; an honest player who simply comes back later loses nothing.
+    for (let i = 0; i < 5; i++) s = arrive(arrive(s, T0 - 8 * H), T0 + 5 * H);
+    expect(s.jar).toBeCloseTo(5 * rate);
+    // A save from before this rule (no latestSeenAt) behaves as it always did.
+    const old = arrive({ ...withSkill(1), lastSeenAt: T0, latestSeenAt: undefined }, T0 + 2 * H);
+    expect(old.jar).toBeCloseTo(2 * rate);
+  });
+
   it('fills the jar and prepares a welcome note after a real absence', () => {
     const s = arrive({ ...withSkill(1), lastSeenAt: T0 }, T0 + 3 * H);
     expect(s.jar).toBeCloseTo(3 * (RATE_BASE + RATE_SKILL));
@@ -208,6 +227,13 @@ describe('daily gift calendar', () => {
     expect(giftReady(a.state, T0 + H)).toBe(false);
     expect(claimGift(a.state, T0 + H, 0.5)).toBeNull();
     expect(giftReady(a.state, T0 + DAY)).toBe(true);
+    // A device clock moved back never re-opens a gift: only a day after the last one claimed does.
+    expect(giftReady(a.state, T0 - DAY)).toBe(false);
+    expect(claimGift(a.state, T0 - DAY, 0.5)).toBeNull();
+    expect(giftReady(a.state, T0 - 30 * DAY)).toBe(false);
+    const next = claimGift(a.state, T0 + DAY, 0.5)!;
+    expect(giftReady(next.state, T0)).toBe(false); // back to "today": yesterday's and today's are both spent
+    expect(giftReady(next.state, T0 + 2 * DAY)).toBe(true);
   });
 
   it('never resets after missed days and cycles after day 7', () => {
