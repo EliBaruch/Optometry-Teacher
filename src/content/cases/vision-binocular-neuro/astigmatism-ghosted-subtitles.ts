@@ -39,7 +39,7 @@ const astigmatismGhostedSubtitles: ClinicalCase = {
   ],
   findings: buildFindings(26, {
     va: {
-      OD: { uncorrected: 0.3, bestCorrected: -0.1, pinhole: 0, nearUncorrected: 0.2 },
+      OD: { uncorrected: 0.4, bestCorrected: -0.1, pinhole: 0, nearUncorrected: 0.2 },
       OS: { uncorrected: 0.4, bestCorrected: -0.1, pinhole: 0, nearUncorrected: 0.2 },
     },
     // Mixed with-the-rule astigmatism: one meridian slightly hyperopic, the other myopic, SE near plano.
@@ -62,7 +62,7 @@ const astigmatismGhostedSubtitles: ClinicalCase = {
   management:
     'Prescribe the full correction for full-time wear: OD +0.75 −2.00 × 180, OS +0.50 −2.25 × 005, refined with the Jackson cross-cylinder (axis first, then power). Warn her that new cylinder can make the floor tilt or the world look "stretched" for a week or two; with the axes near 180 she will adapt quickly. Toric soft contact lenses are a good option for evenings out. Recheck in two years, sooner if her vision changes, and repeat keratometry or topography if the cylinder ever rises or turns oblique.',
   teachingPoints: [
-    'Pinhole lifts both eyes from 20/40–20/50 to 20/20: the blur is optical. "Ghost" letters, smeared lights and blur at every distance are the voice of astigmatism.',
+    'Pinhole lifts both eyes from 20/50 to 20/20: the blur is optical. "Ghost" letters, smeared lights and blur at every distance are the voice of astigmatism.',
     'Keratometry shows about 2.25–2.50 D of with-the-rule corneal cylinder (steep meridian vertical) on the same axis as the refractive cylinder: the cornea is the source. Javal\'s rule predicts slightly less refractive cylinder because the crystalline lens adds about 0.50 D against the rule.',
     'This is mixed astigmatism: one meridian focuses in front of the retina and one behind, so the spherical equivalent is near plano. No sphere alone can fix it, which is why "myopia" or "hyperopia" is the wrong label.',
     'Regular, orthogonal meridians, K readings under 47 D, regular mires, a crisp retinoscopy reflex and years of stability argue against keratoconus. A scissors reflex, irregular mires or rising oblique cylinder would change that.',
