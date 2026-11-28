@@ -8,14 +8,28 @@ import { ALL_TESTS, URGENCIES, type ClinicalCase, type PatientFindings } from '@
 
 const mods = import.meta.glob<{ default: ClinicalCase }>(['./*.ts', '!./*.test.ts'], { eager: true });
 const cases = Object.values(mods).map((m) => m.default);
+/** Every case of a diagnosis (myopia and hyperopia now have two patients each). */
+const casesOf = (dx: string): ClinicalCase[] => cases.filter((k) => k.diagnosis === dx);
+/** THE case of a diagnosis that has exactly one; throws for a diagnosis with two, so its checks must use casesOf or byId. */
 const byDx = (dx: string): ClinicalCase => {
-  const c = cases.find((k) => k.diagnosis === dx);
-  if (!c) throw new Error(`no case for ${dx}`);
+  const all = casesOf(dx);
+  if (all.length !== 1) throw new Error(`${all.length} cases for ${dx}: use casesOf() or byId()`);
+  return all[0]!;
+};
+const byId = (id: string): ClinicalCase => {
+  const c = cases.find((k) => k.id === id);
+  if (!c) throw new Error(`no case ${id}`);
   return c;
 };
 const f = (dx: string): PatientFindings => byDx(dx).findings;
 
 const SIN_WORDS = /\b(sins?|deadly|vice|vices|pride|greed|envy|gluttony|lust|wrath|sloth)\b/i;
+
+/** Diagnoses with a second patient, and those patients' ids: [first, second]. */
+const SECOND_PATIENTS: Record<string, [string, string]> = {
+  myopia: ['myopia-back-row', 'myopia-floodlit-referee'],
+  hyperopia: ['hyperopia-latent-translator', 'hyperopia-book-dodger'],
+};
 
 const ASSIGNED = [
   'myopia', 'hyperopia', 'presbyopia', 'amblyopia', 'convergence-insufficiency', 'accommodative-esotropia',
@@ -25,10 +39,14 @@ const ASSIGNED = [
 ];
 
 describe('vision-binocular-neuro cases: contract', () => {
-  it('has 20 unique cases covering each assigned diagnosis once', () => {
-    expect(cases).toHaveLength(20);
-    expect(new Set(cases.map((c) => c.id)).size).toBe(20);
-    expect(cases.map((c) => c.diagnosis).sort()).toEqual([...ASSIGNED].sort());
+  it('has 22 cases with unique ids: every assigned diagnosis once, plus a second patient for myopia and hyperopia', () => {
+    expect(cases).toHaveLength(22);
+    expect(new Set(cases.map((c) => c.id)).size).toBe(22);
+    expect([...new Set(cases.map((c) => c.diagnosis))].sort()).toEqual([...ASSIGNED].sort());
+    for (const dx of ASSIGNED) {
+      const ids = casesOf(dx).map((c) => c.id).sort();
+      expect(ids, dx).toEqual(SECOND_PATIENTS[dx] ? [...SECOND_PATIENTS[dx]!].sort() : [expect.any(String)]);
+    }
   });
 
   for (const c of cases) {
@@ -84,10 +102,10 @@ describe('vision-binocular-neuro cases: contract', () => {
 
 describe('vision-binocular-neuro cases: clinical consistency', () => {
   it('refractive blur improves with pinhole; amblyopia does not', () => {
-    for (const dx of ['myopia']) {
+    for (const c of casesOf('myopia')) {
       for (const eye of ['OD', 'OS'] as const) {
-        const va = f(dx).va[eye];
-        expect(va.pinhole!).toBeLessThan(va.uncorrected - 0.3);
+        const va = c.findings.va[eye];
+        expect(va.pinhole!, `${c.id} ${eye}`).toBeLessThan(va.uncorrected - 0.3);
       }
     }
     const amb = f('amblyopia').va.OS;
@@ -293,7 +311,7 @@ describe('vision-binocular-neuro cases: review regressions', () => {
     for (const c of cases) {
       for (const s of c.sources ?? []) expect(dead.some((d) => s.includes(d)), `${c.id}: ${s}`).toBe(false);
     }
-    expect(byDx('hyperopia').sources?.join(' ')).not.toMatch(/esotropia/i);
+    for (const c of casesOf('hyperopia')) expect(c.sources?.join(' '), c.id).not.toMatch(/esotropia/i);
   });
 
   it('CN IV: the lower (hypertropic eye) image is the tilted one', () => {
@@ -305,9 +323,9 @@ describe('vision-binocular-neuro cases: review regressions', () => {
     expect(v?.OS ?? 0).toBeGreaterThanOrEqual(-2);
   });
 
-  it('myopia squints on the avatar; the latent hyperope (0.0 unaided) does not', () => {
-    expect(f('myopia').external?.squinting).toBe(true);
-    expect(f('hyperopia').external?.squinting ?? false).toBe(false);
+  it('myopes squint on the avatar; the latent hyperope (0.0 unaided) does not', () => {
+    for (const c of casesOf('myopia')) expect(c.findings.external?.squinting, c.id).toBe(true);
+    expect(byId('hyperopia-latent-translator').findings.external?.squinting ?? false).toBe(false);
   });
 
   it('homonymous hemianopia pearl does not credit macular sparing for preserved acuity', () => {
@@ -351,7 +369,7 @@ describe('vision-binocular-neuro cases: fair work-up and triage', () => {
   });
 
   it('headache presentations count a disc check', () => {
-    for (const dx of ['hyperopia', 'convergence-insufficiency', 'astigmatism']) expect(relevant(byDx(dx)), dx).toContain('ophthalmoscopy');
+    for (const c of [...casesOf('hyperopia'), byDx('convergence-insufficiency'), byDx('astigmatism')]) expect(relevant(c), c.id).toContain('ophthalmoscopy');
   });
 
   it('presbyopia counts pupils (Adie differential) and retinoscopy (hyperopia differential)', () => {
@@ -390,3 +408,81 @@ describe('vision-binocular-neuro cases: fair work-up and triage', () => {
     expect(fam.a).toMatch(/brother sees colours fine/);
   });
 });
+
+/** A second patient of a diagnosis must be a genuinely different presentation, still fairly diagnosable. */
+describe('vision-binocular-neuro cases: second patients', () => {
+  const band = (age: number) => (age < 18 ? 'child' : age < 65 ? 'adult' : 'older');
+  const se = (c: ClinicalCase, e: 'OD' | 'OS') => c.findings.refraction[e].sphere + c.findings.refraction[e].cylinder / 2;
+
+  it.each(Object.entries(SECOND_PATIENTS))('%s: the two patients differ in person, story and answer board', (_dx, [a, b]) => {
+    const x = byId(a);
+    const y = byId(b);
+    expect(band(x.patient.age) !== band(y.patient.age) || x.patient.sex !== y.patient.sex).toBe(true);
+    expect(x.patient.name).not.toBe(y.patient.name);
+    expect(x.patient.occupation).not.toBe(y.patient.occupation);
+    expect(x.chiefComplaint).not.toBe(y.chiefComplaint);
+    expect(y.differentials.some((d) => !x.differentials.includes(d))).toBe(true);
+    expect(new Set(y.differentials)).not.toEqual(new Set(x.differentials));
+    // the diagnosis-defining test stays essential for both
+    for (const c of [x, y]) expect(c.essentialTests, c.id).toContain('retinoscopy');
+  });
+
+  it('every myopia patient: minus SE with regular corneas, fully correctable, so no distractor is also true', () => {
+    for (const c of casesOf('myopia')) {
+      for (const eye of ['OD', 'OS'] as const) {
+        expect(se(c, eye), `${c.id} ${eye}`).toBeLessThanOrEqual(-0.5);
+        expect(se(c, eye)).toBeGreaterThan(-6);
+        expect(c.findings.refraction[eye].cylinder).toBeGreaterThanOrEqual(-0.5);
+        expect(c.findings.keratometry[eye].mires).toBe('regular');
+        expect(c.findings.keratometry[eye].k2).toBeLessThan(46);
+        expect(c.findings.retinoscopyReflex[eye]).toBe('normal');
+        expect(c.findings.va[eye].bestCorrected).toBeLessThanOrEqual(0);
+      }
+      if (c.differentials.includes('anisometropia')) expect(Math.abs(se(c, 'OD') - se(c, 'OS')), c.id).toBeLessThan(1);
+      expect(c.urgency).toBe('routine');
+    }
+  });
+
+  it('adult myope: first low prescription, blur worse at night, below the driving standard unaided, dry eye fairly excluded', () => {
+    const c = byId('myopia-floodlit-referee');
+    expect(c.patient.age).toBeGreaterThanOrEqual(18);
+    expect(c.difficulty).toBe(1);
+    expect(c.history.find((h) => h.id === 'night')?.relevance).toBe('key');
+    // 6/12 (0.3 logMAR) is the binocular driving standard; both eyes are worse than it unaided
+    for (const eye of ['OD', 'OS'] as const) expect(c.findings.va[eye].uncorrected).toBeGreaterThan(0.3);
+    expect(c.teachingPoints.join(' ')).toMatch(/6\/12/);
+    // dry eye is on the board, so the tear break-up time (fluorescein) must count
+    expect(c.differentials).toContain('dry-eye');
+    expect(relevantOf(c)).toEqual(expect.arrayContaining(['fluorescein', 'slit-lamp', 'keratometry', 'pinhole']));
+    for (const eye of ['OD', 'OS'] as const) expect(c.findings.anterior[eye].tbutSec ?? 12).toBeGreaterThanOrEqual(10);
+  });
+
+  it('child hyperope: manifest (reduced unaided acuity), straight eyes with a near esophoria, normal best-corrected acuity', () => {
+    const c = byId('hyperopia-book-dodger');
+    const x = c.findings;
+    expect(c.patient.age).toBeLessThan(18);
+    expect(c.difficulty).toBe(2);
+    for (const eye of ['OD', 'OS'] as const) {
+      expect(x.refraction[eye].sphere).toBeGreaterThanOrEqual(3);
+      expect(x.refraction[eye].sphere).toBeLessThan(5); // below the bilateral amblyogenic level
+      expect(x.va[eye].uncorrected).toBeGreaterThan(x.va[eye].bestCorrected); // manifest, unlike the latent adult
+      expect(x.va[eye].nearUncorrected!).toBeGreaterThan(x.va[eye].uncorrected);
+      expect(x.va[eye].bestCorrected).toBeLessThanOrEqual(0); // so amblyopia is a fair distractor
+      expect(x.accommodation.amplitudeD[eye]).toBeLessThan(15 - 0.25 * c.patient.age); // under the Hofstetter minimum unaided
+    }
+    expect(Math.abs(se(c, 'OD') - se(c, 'OS'))).toBeLessThan(1);
+    expect(x.motility.distance.type).toBe('ortho');
+    expect(x.motility.near.type).toBe('phoria');
+    expect(x.motility.near.horizontal).toBeGreaterThan(0); // esophoria at near: not convergence insufficiency
+    expect(x.motility.npcCm).toBeLessThanOrEqual(6);
+    expect(Object.keys(x.motility.versions)).toHaveLength(0);
+    expect(c.differentials).toEqual(expect.arrayContaining(['convergence-insufficiency', 'accommodative-esotropia', 'amblyopia']));
+    expect(relevantOf(c)).toEqual(expect.arrayContaining(['cover-test', 'convergence', 'pinhole', 'ophthalmoscopy']));
+    // morning headaches are asked about and denied
+    expect(c.history.find((h) => h.id === 'headache')?.a).toMatch(/Never when I wake up/);
+  });
+});
+
+function relevantOf(c: ClinicalCase) {
+  return [...c.essentialTests, ...c.helpfulTests];
+}
