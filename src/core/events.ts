@@ -33,8 +33,19 @@ export interface GameEvents {
    * events emitted by older code: treat a missing value as "not known to be finished".
    */
   'mode:ended': { modeId: string; casesCompleted: number; totalScore: number; finished?: boolean };
+  /**
+   * A run that was in progress when the page closed has been put back after a reload (`seen` =
+   * patients already seen). It is the SAME run: per-run trackers may re-arm, nothing may be reset
+   * or counted again.
+   */
+  'mode:resumed': { modeId: string; seen: number };
 
-  'case:started': { caseId: string; modeId: string; emergency: boolean; timeLimitSec?: number };
+  /**
+   * `resumed` is true when this is not a new case but one restored after a reload, announced again
+   * as the player re-enters the exam room so that per-case trackers (which live in memory) can
+   * re-arm. Anything that COUNTS case starts must skip an event with `resumed: true`.
+   */
+  'case:started': { caseId: string; modeId: string; emergency: boolean; timeLimitSec?: number; resumed?: boolean };
   'history:asked': { caseId: string; questionId: string; relevance: 'key' | 'helpful' | 'neutral' | 'red-herring' };
   'test:started': { caseId: string; testId: TestId };
   'test:completed': { caseId: string; result: MiniGameResult };

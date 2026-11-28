@@ -24,6 +24,18 @@ export interface CaseSession {
   stageMs: number;
   /** Clock time at which the currently open test stage was opened; undefined while no stage is open. */
   stageOpenedAt?: number;
+  /**
+   * Real ms during which the case clock was HELD (tab hidden, a first-time instrument tutorial on
+   * screen, the player away from the exam room, the page closed). Held time is not part of the case
+   * at all: it counts neither toward `elapsedSec` (Speed, the emergency countdown) nor toward stage time.
+   */
+  pausedMs?: number;
+  /** Clock time at which the current hold began; undefined while the clock is running. */
+  pausedAt?: number;
+  /** Diagnoses the player has pinned as suspects, in their order (working notes; never scored). */
+  suspects?: string[];
+  /** Ids of the hints already given in this case, in order. */
+  hintIds?: string[];
   timeLimitSec?: number;
   submitted?: { diagnosisId: DiagnosisId; urgency: Urgency; score: ScoreBreakdown; confidence?: Confidence };
   /** Every 'reward:granted' emitted while this case is active (incl. synchronously on completion). */
@@ -31,17 +43,46 @@ export interface CaseSession {
   failed?: 'timeout' | 'abandoned';
 }
 
+/**
+ * Why the case clock is held. The clock runs only while no hold is active:
+ *  - 'hidden'   the tab / app is in the background;
+ *  - 'tutorial' a mini-game's how-to overlay is open (a first lesson never eats an emergency countdown);
+ *  - 'away'     the exam room is not on screen (a shift restored after a reload, before the player is back in).
+ */
+export type ClockHold = 'hidden' | 'tutorial' | 'away';
+
 export interface CaseSessionController {
   state: ReadSignal<CaseSession | null>;
   start(kase: ClinicalCase, modeId: string, timeLimitSec?: number): void;
   ask(questionId: string): void;
   recordTest(result: MiniGameResult): void;
-  useHint(): void;
+  /** `hintId` (optional) is remembered so a restored case never repeats a hint. */
+  useHint(hintId?: string): void;
+  /** Remember the player's pinned suspects with the case (so they survive a reload). */
+  setSuspects(ids: readonly string[]): void;
   /** confidence: the player's self-rated certainty (metacognition; confident-but-wrong is flagged for review) */
   submit(diagnosisId: DiagnosisId, urgency: Urgency, confidence?: Confidence): ScoreBreakdown;
   fail(reason: 'timeout' | 'abandoned'): void;
-  /** Real seconds since the case started (drives the emergency countdown). */
+  /**
+   * Seconds the case clock has run: real time since the case started, minus every hold (see ClockHold).
+   * Drives the emergency countdown and, less stage time, the Speed score.
+   */
   elapsedSec(): number;
+  /** Hold the case clock for `reason` (idempotent per reason). Safe to call with no case on the chair. */
+  hold(reason: ClockHold): void;
+  /** Release one hold; the clock runs again once none is left. */
+  release(reason: ClockHold): void;
+  /** True while any hold is active. */
+  held(): boolean;
+  /**
+   * Put a saved case back on the chair after a reload. The clock is held ('away') from the moment it
+   * was last seen running, so time away never counts; nothing is emitted until the player is back in
+   * the exam room (the first release of 'away' re-announces the case as 'case:started' with
+   * `resumed: true`, so per-case trackers can re-arm without counting it twice).
+   */
+  restore(saved: CaseSession, lastSeenAt?: number): void;
+  /** True for a restored case that the player has not yet resumed. */
+  awaitingResume(): boolean;
   /** A manually played test stage (instrument or its tutorial) opened: its time must not count against Speed. */
   beginStage(): void;
   /** The open test stage closed (result recorded, skipped or handed to the technician). Safe to call when none is open. */
@@ -62,17 +103,32 @@ export function createCaseSession(
     if (!s) throw new Error('No active case');
     return s;
   };
+  /** Active holds. 'hidden' outlives a case (the tab is still hidden); the others belong to one case. */
+  const holds = new Set<ClockHold>();
+  /** A restored case waits here until the player is back in the exam room. */
+  let rearm = false;
+  const live = (s: CaseSession | null): s is CaseSession => !!s && !s.submitted && !s.failed;
+  /** The moment the clocks read: frozen at the start of a hold. */
+  const clockNow = (s: CaseSession) => s.pausedAt ?? now();
   bus.on('reward:granted', (r) => {
     const s = state.get();
-    if (s) state.set({ ...s, rewards: [...s.rewards, r] });
+    // A restored case that is still waiting for the player does not collect rewards earned elsewhere
+    // (a gift opened on the hub is not part of this patient's results).
+    if (!s || (rearm && live(s))) return;
+    state.set({ ...s, rewards: [...s.rewards, r] });
   });
   const ctl: CaseSessionController = {
     state,
     start(kase, modeId, timeLimitSec) {
       const limit = timeLimitSec ?? kase.emergency?.timeLimitSec;
+      holds.delete('tutorial');
+      holds.delete('away');
+      rearm = false;
+      const at = now();
       state.set({
-        caseId: kase.id, modeId, startedAt: now(), askedQuestions: [], testsDone: {}, chart: [],
-        hintsUsed: 0, clinicMinutes: 0, stageMs: 0, timeLimitSec: limit, rewards: [],
+        caseId: kase.id, modeId, startedAt: at, askedQuestions: [], testsDone: {}, chart: [],
+        hintsUsed: 0, clinicMinutes: 0, stageMs: 0, pausedMs: 0, pausedAt: holds.size ? at : undefined,
+        suspects: [], hintIds: [], timeLimitSec: limit, rewards: [],
       });
       bus.emit('case:started', { caseId: kase.id, modeId, emergency: !!limit, timeLimitSec: limit });
     },
@@ -95,9 +151,17 @@ export function createCaseSession(
       });
       bus.emit('test:completed', { caseId: s.caseId, result });
     },
-    useHint() {
+    useHint(hintId) {
       const s = need();
-      state.set({ ...s, hintsUsed: s.hintsUsed + 1 });
+      state.set({ ...s, hintsUsed: s.hintsUsed + 1, hintIds: hintId ? [...(s.hintIds ?? []), hintId] : s.hintIds });
+    },
+    setSuspects(ids) {
+      const s = state.get();
+      if (!s) return;
+      const next = [...ids];
+      const cur = s.suspects ?? [];
+      if (cur.length === next.length && cur.every((id, i) => id === next[i])) return;
+      state.set({ ...s, suspects: next });
     },
     submit(diagnosisId, urgency, confidence) {
       ctl.endStage(); // defensive: a stage left open must not leak into decision time
@@ -121,25 +185,76 @@ export function createCaseSession(
     },
     elapsedSec() {
       const s = state.get();
-      return s ? Math.max(0, (now() - s.startedAt) / 1000) : 0;
+      return s ? Math.max(0, (clockNow(s) - s.startedAt - (s.pausedMs ?? 0)) / 1000) : 0;
     },
+    hold(reason) {
+      holds.add(reason);
+      const s = state.get();
+      if (live(s) && s.pausedAt === undefined) state.set({ ...s, pausedAt: now() });
+    },
+    release(reason) {
+      holds.delete(reason);
+      const s = state.get();
+      if (!live(s)) return;
+      if (!holds.size && s.pausedAt !== undefined) {
+        const gap = Math.max(0, now() - s.pausedAt);
+        state.set({
+          ...s,
+          pausedMs: (s.pausedMs ?? 0) + gap,
+          pausedAt: undefined,
+          // A stage that was open across the hold keeps only the time it was really played.
+          stageOpenedAt: s.stageOpenedAt !== undefined ? s.stageOpenedAt + gap : undefined,
+        });
+      }
+      if (reason === 'away' && rearm) {
+        rearm = false;
+        const cur = state.get();
+        if (live(cur)) {
+          bus.emit('case:started', {
+            caseId: cur.caseId, modeId: cur.modeId, emergency: !!cur.timeLimitSec, timeLimitSec: cur.timeLimitSec, resumed: true,
+          });
+        }
+      }
+    },
+    held: () => holds.size > 0,
+    restore(saved, lastSeenAt) {
+      holds.delete('tutorial');
+      const done = !!saved.submitted || !!saved.failed;
+      rearm = !done;
+      if (done) {
+        holds.delete('away');
+        state.set({ ...saved, pausedAt: undefined, stageOpenedAt: undefined });
+        return;
+      }
+      holds.add('away');
+      // The clock stopped when the page was last known to be running this case (never in the future).
+      const at = now();
+      const seen = Math.min(at, saved.pausedAt ?? lastSeenAt ?? at);
+      // A stage that was open when the page closed is closed at that moment: it is simply re-opened.
+      const stageMs = (saved.stageMs ?? 0) + (saved.stageOpenedAt !== undefined ? Math.max(0, seen - saved.stageOpenedAt) : 0);
+      state.set({ ...saved, stageMs, stageOpenedAt: undefined, pausedMs: saved.pausedMs ?? 0, pausedAt: Math.max(saved.startedAt, seen) });
+    },
+    awaitingResume: () => rearm && live(state.get()),
     beginStage() {
       const s = state.get();
       if (!s || s.submitted || s.failed || s.stageOpenedAt !== undefined) return;
-      state.set({ ...s, stageOpenedAt: now() });
+      state.set({ ...s, stageOpenedAt: clockNow(s) });
     },
     endStage() {
       const s = state.get();
       if (!s || s.stageOpenedAt === undefined) return;
-      state.set({ ...s, stageMs: (s.stageMs ?? 0) + Math.max(0, now() - s.stageOpenedAt), stageOpenedAt: undefined });
+      state.set({ ...s, stageMs: (s.stageMs ?? 0) + Math.max(0, clockNow(s) - s.stageOpenedAt), stageOpenedAt: undefined });
     },
     stageSec() {
       const s = state.get();
       if (!s) return 0;
-      const open = s.stageOpenedAt !== undefined ? Math.max(0, now() - s.stageOpenedAt) : 0;
+      const open = s.stageOpenedAt !== undefined ? Math.max(0, clockNow(s) - s.stageOpenedAt) : 0;
       return ((s.stageMs ?? 0) + open) / 1000;
     },
     clear() {
+      holds.delete('tutorial');
+      holds.delete('away');
+      rearm = false;
       state.set(null);
     },
   };
@@ -160,6 +275,11 @@ export interface RunController {
    */
   end(): RunSnapshot | null;
   mode(): ModeModule | null;
+  /**
+   * Put a saved run back after a reload, exactly as it stood. Emits 'mode:resumed' (never
+   * 'mode:started': nothing about the run starts over).
+   */
+  restore(mode: ModeModule, snapshot: RunSnapshot): void;
 }
 
 export function createRunController(bus: EventBus, getServices: () => import('./services').GameServices): RunController {
@@ -218,6 +338,12 @@ export function createRunController(bus: EventBus, getServices: () => import('./
       return s;
     },
     mode: () => mode,
+    restore(m, snapshot) {
+      mode = m;
+      exhausted = false;
+      state.set({ ...snapshot, modeId: m.id });
+      bus.emit('mode:resumed', { modeId: m.id, seen: snapshot.completed.length + snapshot.failed.length });
+    },
   };
   return ctl;
 }

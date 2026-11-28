@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { Eye, Gaze, MiniGameContext, MiniGameDone } from '@core';
-import { Button, Icon, ProgressBar } from '@ui-kit';
+import { Button, Icon, ProgressBar, useTutorialPause } from '@ui-kit';
 import { pickStrings } from '@core';
 import { eyeStateFromFindings } from '@render';
 import {
@@ -64,6 +64,10 @@ export function MotilityGame({ ctx, done }: { ctx: MiniGameContext; done: MiniGa
   const challenge = useMemo(() => (ctx.mode === 'practice' ? motilityChallenge(f, rng.fork('q'), ctx.locale) : null), []);
 
   const [tutorial, setTutorial] = useState(true);
+
+  // The exam room holds the case clock while this overlay is open (see ui-kit useTutorialPause).
+
+  useTutorialPause(ctx, tutorial);
   const [mine, setMine] = useState<Grid>(emptyGrid);
   const [sel, setSel] = useState<GradeSel>(null);
   const [visited, setVisited] = useState<string[]>([]);

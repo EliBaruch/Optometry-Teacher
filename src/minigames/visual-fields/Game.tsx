@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { EYES, otherEye, type Eye, type MiniGameContext, type MiniGameResult, type SfxId } from '@core';
-import { Button, Icon, Kbd } from '@ui-kit';
+import { Button, Icon, Kbd, useTutorialPause } from '@ui-kit';
 import type { BowlLiveRef } from './Bowl';
 import { DebriefPane, InterpretPane, TestPane } from './Panes';
 import { Printout } from './Printout';
@@ -70,6 +70,8 @@ export function Game({ ctx, finish }: GameProps) {
   const [fresh, setFresh] = useState<string | null>(null);
   const [glance, setGlance] = useState<{ x: number; y: number } | null>(null);
   const [tutorial, setTutorial] = useState(() => !tutorialSeen());
+  // The exam room holds the case clock while this overlay is open (see ui-kit useTutorialPause).
+  useTutorialPause(ctx, tutorial);
   const [picks, setPicks] = useState<Record<Eye, Pattern | null>>({ OD: null, OS: null });
   const [loc, setLoc] = useState<Localisation | null>(null);
   const [scores, setScores] = useState<{ technique: Record<Eye, TechniqueScore>; classify: Record<Eye, number>; exam: ExamScore } | null>(null);

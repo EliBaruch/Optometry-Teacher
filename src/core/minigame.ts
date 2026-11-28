@@ -40,6 +40,12 @@ export interface MiniGameContext {
   reducedMotion: boolean;
   /** Edition language — mini-games render their own text in it. */
   locale: import('./i18n').Locale;
+  /**
+   * Tell the host that the game's how-to overlay (tutorial) opened or closed. While it is open the
+   * exam room holds the case clock, so reading a first lesson never costs an emergency countdown.
+   * Absent outside a case (arcade practice). Games call it through ui-kit's `useTutorialPause`.
+   */
+  onTutorial?: (open: boolean) => void;
 }
 
 export type MiniGameDone = (result: MiniGameResult) => void;

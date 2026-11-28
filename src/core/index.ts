@@ -18,6 +18,7 @@ export * from './router';
 export * from './mode';
 export * from './settings';
 export * from './session';
+export * from './play-state';
 export * from './services';
 export * from './create-services';
 export * from './case-picking';

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { JSX } from 'preact';
 import { EYES, hashString, type Eye, type MiniGameContext, type MiniGameDone, type StainPattern } from '@core';
-import { Button, Icon, IconButton, ProgressBar } from '@ui-kit';
+import { Button, Icon, IconButton, ProgressBar, useTutorialPause } from '@ui-kit';
 import { eyeStateFromFindings, stainGeometry } from '@render';
 import { BLINK_SECONDS, freshEye, observedPatternCredit, PATTERNS, scoreFluo, stainObserved, tbutCredit, tbutTolerance, VIEW_SECONDS, type FluoEye } from './fluo-model';
 import { createFluoPainter, type FluoPainter } from './fluo-paint';
@@ -80,6 +80,8 @@ export function Fluorescein({ ctx, done }: { ctx: MiniGameContext; done: MiniGam
   const [clock, setClock] = useState(0);
   const [toast, setToast] = useState<Toast | null>(null);
   const [tutorial, setTutorial] = useState(() => !tutorialSeen());
+  // The exam room holds the case clock while this overlay is open (see ui-kit useTutorialPause).
+  useTutorialPause(ctx, tutorial);
   const [phase, setPhase] = useState<'exam' | 'challenge' | 'debrief'>('exam');
   const [right, setRight] = useState<boolean[]>([]);
   const [dim, setDim] = useState({ d: 480 });

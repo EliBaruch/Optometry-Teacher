@@ -90,6 +90,25 @@ type Rule = [RegExp, string | ((...m: string[]) => string)];
 
 const TROPIA: Record<string, string> = { eso: 'אזו', exo: 'אקזו', hyper: 'היפר', hypo: 'היפו' };
 const SIDE: Record<string, string> = { R: 'בעין ימין', L: 'בעין שמאל', alternating: 'מתחלפת' };
+/** Cover-test distance/near patterns (src/minigames/cover-test/strings.ts). */
+const PATTERN: Record<string, string> = {
+  'convergence excess': 'עודף התכנסות',
+  'convergence insufficiency': 'אי־ספיקת התכנסות',
+  'divergence excess': 'עודף התבדרות',
+  'divergence insufficiency': 'אי־ספיקת התבדרות',
+};
+/** Where on the Amsler grid a defect sits (src/minigames/amsler/strings.ts `locs`). */
+const AMSLER_LOC: Record<string, string> = {
+  central: 'במרכז', superior: 'למעלה', inferior: 'למטה', temporal: 'בצד הרקה', nasal: 'בצד האף',
+  superotemporal: 'ברביע הרקתי העליון', superonasal: 'ברביע האפי העליון',
+  inferotemporal: 'ברביע הרקתי התחתון', inferonasal: 'ברביע האפי התחתון',
+};
+const AMSLER_KIND: Record<string, string> = {
+  'Metamorphopsia': 'מטמורפופסיה', 'Central scotoma': 'סקוטומה מרכזית', 'Paracentral scotoma': 'סקוטומה פרה־מרכזית',
+};
+const amslerSize = (size: string) => (size === 'fills the grid' ? 'ממלאת את כל הרשת' : `ברוחב ${size.replace(/ across$/, '')}`);
+/** Van Herick descriptions (src/minigames/slit-lamp/strings.ts `vhDesc`). */
+const VH: Record<string, string> = { 'wide open': 'פתוחה לרווחה', open: 'פתוחה', narrow: 'צרה', 'closure possible': 'סגירה אפשרית' };
 
 const RULES: Rule[] = [
   // ---- cover test
@@ -99,7 +118,8 @@ const RULES: Rule[] = [
     `${TROPIA[t]}טרופיה ${k === 'constant' ? 'קבועה' : 'לסירוגין'} ${SIDE[s]}`],
   [/(constant|intermittent) (eso|exo|hyper|hypo)tropia/g, (_m, k, t) => `${TROPIA[t]}טרופיה ${k === 'constant' ? 'קבועה' : 'לסירוגין'}`],
   [/(eso|exo|hyper|hypo)phoria/g, (_m, t) => `${TROPIA[t]}פוריה`],
-  [/Distance > near: divergence insufficiency pattern/g, 'רחוק גדול מקרוב: דפוס של אי־ספיקת התבדרות'],
+  [/(Distance > near|Near > distance): (convergence|divergence) (excess|insufficiency) pattern/g, (_m, which, v, k) =>
+    `${which === 'Distance > near' ? 'רחוק גדול מקרוב' : 'קרוב גדול מרחוק'}: דפוס של ${PATTERN[`${v} ${k}`]}`],
   [/head tilt left/g, 'הטיית ראש שמאלה'],
   [/head tilt right/g, 'הטיית ראש ימינה'],
   [/face turn left/g, 'סיבוב פנים שמאלה'],
@@ -122,6 +142,9 @@ const RULES: Rule[] = [
   [/Central scotoma — fills the grid/g, 'סקוטומה מרכזית: ממלאת את כל הרשת'],
   [/Central scotoma — (\d+)° across/g, (_m, n) => `סקוטומה מרכזית, ברוחב ${n}°`],
   [/Paracentral scotoma — temporal, (\d+)° across/g, (_m, n) => `סקוטומה פרה־מרכזית בצד הרקה, ברוחב ${n}°`],
+  // any other location the Amsler grid reports ("Paracentral scotoma — superonasal, 4° across")
+  [/(Metamorphopsia|Central scotoma|Paracentral scotoma) — ([a-z]+), (\d+° across|fills the grid)/g, (m, kind, loc, size) =>
+    AMSLER_LOC[loc] ? `${AMSLER_KIND[kind]} ${AMSLER_LOC[loc]}, ${amslerSize(size)}` : m],
   [/Unable — demo plate not seen/g, 'לא הצליח: לוח ההדגמה לא נראה'],
   [/R-G/g, 'אדום־ירוק'],
   [/B-Y/g, 'כחול־צהוב'],
@@ -146,7 +169,7 @@ const RULES: Rule[] = [
   [/ISNT rim intact/g, 'טבעת העצב שומרת על כלל ISNT'],
   [/inferior rim thinning/g, 'דילול בקצה התחתון של הטבעת'],
   [/\(asymmetric vs fellow eye\)/g, '(לא סימטרי מול העין השנייה)'],
-  [/Cup filled in by swelling/g, 'הגביע התמלא מהנפיחות'],
+  [/Cup filled in by swelling/g, 'הקעירה התמלאה מהנפיחות'],
   [/Healthy pink rim, sharp margins/g, 'טבעת ורודה ובריאה, גבולות חדים'],
   [/Hyperaemic, swollen, elevated blurred margins/g, 'אדומה ונפוחה, גבולות מטושטשים ומורמים'],
   [/Pale \(optic atrophy\), swollen, elevated blurred margins/g, 'חיוורת (ניוון עצב הראייה), נפוחה, גבולות מטושטשים ומורמים'],
@@ -185,6 +208,9 @@ const RULES: Rule[] = [
   [/inferonasal/g, 'נזאלי תחתון'],
   // ---- pupils
   [/Fixed \(no reaction\)/g, 'קבוע (בלי תגובה)'],
+  // wording of src/minigames/pupils/strings.ts (he `react.tonic`, `nearLnd`)
+  [/Tonic \(slow, segmental\)/g, 'טונית (איטית, סגמנטלית)'],
+  [/Light-near dissociation \(poor to light, constricts to near\)/g, 'דיסוציאציה אור-קרוב (תגובה חלשה לאור, מתכווץ לקרוב)'],
   [/Brisk/g, 'מהירה'],
   [/Sluggish/g, 'איטית'],
   [/Absent/g, 'לא קיים'],
@@ -198,7 +224,7 @@ const RULES: Rule[] = [
   [/\(larger pupil (OD|OS)\)/g, '(האישון הגדול: $1)'],
   [/\(smaller pupil (OD|OS)\)/g, '(האישון הקטן: $1)'],
   [/Slow to dilate in the dark \((\d+) s > (\d+) s\)/g, 'מתרחב לאט בחושך ($1 שנ׳ לעומת $2 שנ׳)'],
-  [/^Ptosis$/g, 'צניחת עפעף'],
+  [/\bPtosis\b/g, 'צניחת עפעף'],
   [/(\d+(?:\.\d+)?) mm\b/g, '$1 מ״מ'],
   // ---- retinoscopy
   [/\bPlano\b/g, 'פלנו'],
@@ -217,6 +243,14 @@ const RULES: Rule[] = [
   [/Lid oedema/g, 'בצקת בעפעף'],
   [/Meibomian dysfunction/g, 'תפקוד לקוי של בלוטות מייבום'],
   [/Lid vesicles/g, 'שלפוחיות בעפעף'],
+  // lid signs: wording of src/minigames/slit-lamp/he.ts LABEL_HE
+  [/Anterior blepharitis/g, 'בלפריטיס קדמית'],
+  [/\bChalazion\b/g, 'כלזיון'],
+  [/Hordeolum \(stye\)/g, 'שעורה'],
+  [/\bTrichiasis\b/g, 'טריכיאזיס'],
+  [/\bEctropion\b/g, 'אקטרופיון'],
+  [/\bEntropion\b/g, 'אנטרופיון'],
+  [/Giant papillae/g, 'פפילות ענק'],
   [/White and quiet/g, 'לבנה ושקטה'],
   [/Diffuse injection/g, 'הזרקה מפושטת'],
   [/Sectoral injection/g, 'הזרקה מקטעית'],
@@ -232,23 +266,33 @@ const RULES: Rule[] = [
   [/Subconj\. haemorrhage/g, 'דימום תת־לחמיתי'],
   [/Corneal oedema/g, 'בצקת קרנית'],
   [/Keratic precipitates/g, 'משקעים קרטיים'],
-  [/^Abrasion$/g, 'שחיקה'],
+  [/\bAbrasion\b/g, 'שחיקה'],
   [/Foreign body/g, 'גוף זר'],
   [/Rust ring/g, 'טבעת חלודה'],
   [/Punctate keratitis/g, 'קרטיטיס נקודתית'],
-  [/^Dendrite$/g, 'דנדריט'],
+  [/Pseudodendrite/g, 'פסאודו־דנדריט'],
+  [/\bDendrite\b/g, 'דנדריט'],
+  [/\bPannus\b/g, 'פאנוס'],
   [/Cone \/ thinning/g, 'חרוט ודילול'],
   [/Vogt striae/g, 'קווי פוגט'],
   [/Fleischer ring/g, 'טבעת פליישר'],
   [/Ulcer/g, 'כיב'],
   [/Infiltrate/g, 'חדירה'],
   [/Cells ([\d.]+\+), flare (\d\+)/g, 'תאים $1, פלייר $2'],
+  [/\bhypopyon\b/gi, 'היפופיון'],
+  [/\bhyphaema\b/gi, 'היפמה'],
   [/Deep and quiet/g, 'עמוקה ושקטה'],
-  [/Grade 1 \(closure possible\), shallow chamber/g, 'דרגה 1 (סגירה אפשרית), לשכה רדודה'],
-  [/Grade 4 \(wide open\)/g, 'דרגה 4 (פתוחה לרווחה)'],
+  [/Grade (\d) \((wide open|open|narrow|closure possible)\)(?:, (shallow|flat) chamber)?/g, (_m, g, d, depth) =>
+    `דרגה ${g} (${VH[d]})${depth ? `, לשכה ${depth === 'flat' ? 'שטוחה' : 'רדודה'}` : ''}`],
   [/Normal, flat/g, 'תקינה, שטוחה'],
   [/Posterior synechiae/g, 'הדבקות אחוריות'],
   [/Nuclear sclerosis gr (\d)/g, 'סקלרוזיס גרעיני דרגה $1'],
+  [/Posterior subcapsular gr (\d)/g, 'קטרקט תת־קפסולרי אחורי דרגה $1'],
+  [/\bPhacodonesis\b/g, 'פאקודונזיס'],
+  [/\bRubeosis\b/g, 'רובאוזיס (כלי דם חדשים בקשתית)'],
+  [/\bTransillumination\b/g, 'טרנסאילומינציה'],
+  [/\bHeterochromia\b/g, 'הטרוכרומיה'],
+  [/Iris nevus/g, 'נבוס בקשתית'],
   [/Cortical cataract gr (\d)/g, 'קטרקט קורטיקלי דרגה $1'],
   [/Pseudophakia \(IOL\)/g, 'פסאודופקיה (עדשה תוך־עינית)'],
   // ---- fluorescein

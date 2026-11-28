@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { EYES, type Eye, type MiniGameContext, type MiniGameResult, type SfxId } from '@core';
-import { Button, Icon, Kbd, ProgressBar } from '@ui-kit';
+import { Button, Icon, Kbd, ProgressBar, useTutorialPause } from '@ui-kit';
 import { FundusView, PatientAvatar, type FundusMark, type FundusViewport } from '@render';
 import { LensDial } from './Dial';
 import { Debrief, Quiz } from './Debrief';
@@ -64,6 +64,8 @@ export function Game({ ctx, finish }: GameProps) {
   const [dial, setDial] = useState(0);
   const [lit, setLit] = useState(false);
   const [tutorial, setTutorial] = useState(() => !tutorialSeen());
+  // The exam room holds the case clock while this overlay is open (see ui-kit useTutorialPause).
+  useTutorialPause(ctx, tutorial);
   const [radial, setRadial] = useState<{ x: number; y: number; wx: number; wy: number; W: number; H: number; group: string | null } | null>(null);
   const [sheet, setSheet] = useState<SheetId>(null);
   const [toast, setToast] = useState<{ text: string; k: number } | null>(null);

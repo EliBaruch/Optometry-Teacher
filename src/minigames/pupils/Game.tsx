@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { EYES, type Eye, type MiniGameContext, type MiniGameDone } from '@core';
 import { EyeCanvas, eyeStateFromFindings, type EyeState } from '@render';
-import { Button, Icon, Kbd, ProgressBar } from '@ui-kit';
+import { Button, Icon, Kbd, ProgressBar, useTutorialPause } from '@ui-kit';
 import { pickStrings } from '@core';
 import { fix, S } from './strings';
 import { LocaleContext } from './locale';
@@ -52,6 +52,8 @@ export function Game({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDone }
   const [room, setRoom] = useState<Room>('dim');
   const [near, setNear] = useState(false);
   const [tutorial, setTutorial] = useState(true);
+  // The exam room holds the case clock while this overlay is open (see ui-kit useTutorialPause).
+  useTutorialPause(ctx, tutorial);
   const [phase, setPhase] = useState<'exam' | 'debrief'>('exam');
   const [eye, setEye] = useState<Eye>('OD');
   const [gauge, setGauge] = useState(4);

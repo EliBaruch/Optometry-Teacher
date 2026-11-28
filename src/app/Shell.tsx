@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { GameServices, Route } from '@core';
 import { asComponent, useRegistry, useServices, useSignal } from '@ui-kit';
+import { SceneBoundary } from './SceneBoundary';
 
 /**
  * The app shell: renders whichever scene the router points at, with a
@@ -40,11 +41,23 @@ export function Shell() {
 
   if (!scene) return <MissingScene services={services} id={shown.id} />;
   const C = asComponent(scene.component);
+  const key = `${shown.id}:${safeKey(shown.params)}`;
   return (
     <div class={`scene-host scene-host--${phase}`} data-scene={scene.id}>
-      <C key={`${shown.id}:${JSON.stringify(shown.params)}`} services={services} params={shown.params} />
+      <SceneBoundary services={services} resetKey={key}>
+        <C key={key} services={services} params={shown.params} />
+      </SceneBoundary>
     </div>
   );
+}
+
+/** Route params are plain data, but a key must never be the thing that throws. */
+function safeKey(params: Record<string, unknown>): string {
+  try {
+    return JSON.stringify(params);
+  } catch {
+    return '?';
+  }
 }
 
 function MissingScene(props: { services: GameServices; id: string }) {

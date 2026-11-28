@@ -5,7 +5,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { EYES, pickStrings, type Eye, type MiniGameContext, type MiniGameResult, type SfxId } from '@core';
-import { Button, Icon, Kbd, SpeechBubble } from '@ui-kit';
+import { Button, Icon, Kbd, SpeechBubble, useTutorialPause } from '@ui-kit';
 import type { AvatarExpression } from '@render';
 import { canUseOptotype, chartLines, defaultOptotype, expectedLevel, lineSymbols, levelLabel, type ChartKind, type Optotype } from './charts';
 import { acuityChallenge, pinholeChallenge } from './challenge';
@@ -82,6 +82,8 @@ export function Game({ ctx, variant, finish }: GameProps) {
   const [phase, setPhase] = useState<'exam' | 'quiz' | 'stamp'>('exam');
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [tutorial, setTutorial] = useState(() => !tutorialSeen(variant));
+  // The exam room holds the case clock while this overlay is open (see ui-kit useTutorialPause).
+  useTutorialPause(ctx, tutorial);
   const [, setTick] = useState(0);
   const logs = useRef(new Map<string, LevelLog>());
   const marks = useRef(new Map<string, Map<number, boolean[]>>());

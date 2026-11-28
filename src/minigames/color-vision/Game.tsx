@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { Eye, MiniGameContext, MiniGameResult } from '@core';
-import { Button, IconButton, SpeechBubble } from '@ui-kit';
+import { Button, IconButton, SpeechBubble, useTutorialPause } from '@ui-kit';
 import { PatientAvatar } from '@render';
 import { eyeVision, interpret, reportFor, scoreSession, unscreenedEyes, type Interpretation, type Score } from './clinical';
 import { Dial } from './Dial';
@@ -53,6 +53,8 @@ export function ColorVisionGame({ ctx, finish }: GameProps) {
 
   const [phase, setPhase] = useState<Phase>('plates');
   const [tutorial, setTutorial] = useState(() => !tutorialSeen());
+  // The exam room holds the case clock while this overlay is open (see ui-kit useTutorialPause).
+  useTutorialPause(ctx, tutorial);
   const [eye, setEye] = useState<Eye>('OD');
   const [idx, setIdx] = useState(0);
   const [dir, setDir] = useState(1);

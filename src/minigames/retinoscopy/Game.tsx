@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { JSX } from 'preact';
 import { EYES, otherEye, pickStrings, type Eye, type MiniGameContext, type MiniGameDone, type RetinoscopyReflex } from '@core';
-import { Button, Icon } from '@ui-kit';
+import { Button, Icon, useTutorialPause } from '@ui-kit';
 import { MeridianDial } from './Dial';
 import { LensDrum } from './LensDrum';
 import {
@@ -74,6 +74,8 @@ export function Game({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDone }
   const [eye, setEye] = useState<Eye>('OD');
   const [eyes, setEyes] = useState<Record<Eye, EyeSession>>(() => ({ OD: fresh('OD'), OS: fresh('OS') }));
   const [tutorial, setTutorial] = useState(() => !tutorialSeen());
+  // The exam room holds the case clock while this overlay is open (see ui-kit useTutorialPause).
+  useTutorialPause(ctx, tutorial);
   const [phase, setPhase] = useState<Phase>('measure');
   const [result, setResult] = useState<Assessment | null>(null);
   const [answer, setAnswer] = useState<boolean | null>(null);

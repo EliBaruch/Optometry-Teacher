@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { JSX } from 'preact';
 import { EYES, hashString, type Eye, type MiniGameContext, type MiniGameDone } from '@core';
-import { Button, Icon, IconButton, ProgressBar } from '@ui-kit';
+import { Button, Icon, IconButton, ProgressBar, useTutorialPause } from '@ui-kit';
 import { eyeStateFromFindings } from '@render';
 import { Dial } from './Dial';
 import { presentOf } from './gate';
@@ -85,6 +85,8 @@ export function SlitLamp({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDo
   const [menu, setMenu] = useState<MenuState | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
   const [tutorial, setTutorial] = useState(() => !tutorialSeen());
+  // The exam room holds the case clock while this overlay is open (see ui-kit useTutorialPause).
+  useTutorialPause(ctx, tutorial);
   const [phase, setPhase] = useState<'exam' | 'challenge' | 'debrief'>('exam');
   const [right, setRight] = useState<boolean[]>([]);
   const [dim, setDim] = useState({ d: 480, w: 700, h: 520 });

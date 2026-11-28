@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { EYES, otherEye, type Eye, type MiniGameContext, type MiniGameResult, type SfxId } from '@core';
-import { Button, Icon, Kbd, SpeechBubble } from '@ui-kit';
+import { Button, Icon, Kbd, SpeechBubble, useTutorialPause } from '@ui-kit';
 import { PatientAvatar } from '@render';
 import { Card } from './Card';
 import { Dial } from './Dial';
@@ -55,6 +55,8 @@ export function AmslerGame({ ctx, finish }: AmslerGameProps) {
   const [rippleKey, setRippleKey] = useState(0);
   const [phase, setPhase] = useState<Phase>('exam');
   const [tutorial, setTutorial] = useState(() => !tutorialSeen());
+  // The exam room holds the case clock while this overlay is open (see ui-kit useTutorialPause).
+  useTutorialPause(ctx, tutorial);
   const [scores, setScores] = useState<Record<Eye, EyeScore> | null>(null);
   const [examTime, setExamTime] = useState(0);
   const [choice, setChoice] = useState<string | null>(null);

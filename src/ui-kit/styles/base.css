@@ -68,7 +68,9 @@ code, kbd, samp { font-family: var(--lm-font-num); }
 }
 .lm-display { font-family: var(--lm-font-display); font-weight: 700; letter-spacing: var(--lm-tracking-display); }
 .lm-num { font-family: var(--lm-font-num); font-variant-numeric: tabular-nums; letter-spacing: 0.01em; unicode-bidi: isolate; }
-.lm-num:not([dir=auto]) { direction: ltr; }
+/* Numbers read LTR unless the element states its own direction: CSS `direction` would beat the dir attribute,
+   so a Hebrew chart value with dir="rtl" ("תאים 0.5+, פלייר 1+") would otherwise be laid out LTR and scrambled. */
+.lm-num:not([dir]) { direction: ltr; }
 .lm-countup { font-family: var(--lm-font-num); font-variant-numeric: tabular-nums; }
 .lm-eyebrow {
   font-family: var(--lm-font-ui); font-size: var(--lm-fs-2xs); font-weight: 650;

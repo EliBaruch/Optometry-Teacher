@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { Eye, MiniGameContext, MiniGameDone } from '@core';
-import { Button, Icon, ProgressBar } from '@ui-kit';
+import { Button, Icon, ProgressBar, useTutorialPause } from '@ui-kit';
 import { pickStrings } from '@core';
 import { eyeStateFromFindings, nasalSign } from '@render';
 import {
@@ -40,6 +40,10 @@ export function ConvergenceGame({ ctx, done }: { ctx: MiniGameContext; done: Min
   const challenge = useMemo(() => (ctx.mode === 'practice' ? convergenceChallenge(f, age, rng.fork('q'), ctx.locale) : null), []);
 
   const [tutorial, setTutorial] = useState(true);
+
+  // The exam room holds the case clock while this overlay is open (see ui-kit useTutorialPause).
+
+  useTutorialPause(ctx, tutorial);
   const [phase, setPhase] = useState<Phase>('brk');
   const [ampEye, setAmpEye] = useState<Eye>('OD');
   const [marks, setMarks] = useState<{ brk: number | null; rec: number | null; amp: Partial<Record<Eye, number>> }>({ brk: null, rec: null, amp: {} });

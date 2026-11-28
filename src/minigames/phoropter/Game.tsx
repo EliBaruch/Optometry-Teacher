@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { EYES, formatDiopters, formatRx, pickStrings, type Eye, type MiniGameContext, type MiniGameDone } from '@core';
 import { AvatarBust } from '@render';
-import { Button, Icon, Kbd, SpeechBubble } from '@ui-kit';
+import { Button, Icon, Kbd, SpeechBubble, useTutorialPause } from '@ui-kit';
 import { ChartView } from './ChartView';
 import { windowFor, type ChartFrame } from './chart';
 import { Debrief } from './Debrief';
@@ -67,6 +67,8 @@ export function Game({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDone }
   const [note, setNote] = useState<string | null>(null);
   const [tab, setTab] = useState<DeckTab>('sph');
   const [tutorial, setTutorial] = useState(() => !tutorialSeen());
+  // The exam room holds the case clock while this overlay is open (see ui-kit useTutorialPause).
+  useTutorialPause(ctx, tutorial);
   const [result, setResult] = useState<Assessment | null>(null);
   const timers = useRef<number[]>([]);
   const finished = useRef(false);

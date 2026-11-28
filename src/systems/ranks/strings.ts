@@ -62,7 +62,7 @@ export const ACH_HE: Record<string, { title: string; description: string }> = {
   'red-flag-radar': { title: 'מכ״ם לדגלים אדומים', description: 'קבעו את רמת הדחיפות הנכונה ב-25 תיקים.' },
   'pressure-point': { title: 'נקודת לחץ', description: 'אבחנו סגירת זווית חריפה ושלחו אותה ישר לטיפול חירום.' },
   'curtain-call': { title: 'הוילון יורד', description: 'זהו היפרדות רשתית ומיינו אותה כחירום.' },
-  'temporal-clue': { title: 'הרמז ברקה', description: 'חשדו בדלקת עורקים ענקית-תאית (GCA) ומיינו אותה כחירום.' },
+  'temporal-clue': { title: 'הרמז ברקה', description: 'חשדו בדלקת עורקים של תאי ענק (GCA) ומיינו אותה כחירום.' },
   'crao-triage': { title: 'מרוץ נגד השעון', description: 'אבחנו ומיינו נכון חסימת עורק מרכזי ברשתית (CRAO).' },
 
   'crest-refractive': { title: 'סמל הרפרקציה', description: 'אבחנו נכון כל מצב בתחום הרפרקציה.' },

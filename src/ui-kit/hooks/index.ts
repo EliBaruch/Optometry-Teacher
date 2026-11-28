@@ -4,3 +4,4 @@ export { useInterval, useTimeout, useAnimationFrame, useLatest } from './timing'
 export { useFocusTrap } from './useFocusTrap';
 export { useLiteRendering } from './useLiteRendering';
 export { useInView } from './useInView';
+export { useTutorialPause } from './useTutorialPause';

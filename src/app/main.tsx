@@ -5,7 +5,7 @@ import '@fontsource/space-grotesk/500.css';
 import '@fontsource/space-grotesk/700.css';
 // Hebrew edition typography (unicode-range subsets: only downloaded when Hebrew glyphs render)
 import '@fontsource-variable/heebo';
-import { browserStorage, createServices, isLocale, isRtl, type Locale } from '@core';
+import { browserStorage, createServices, isLocale, isRtl, restorePlay, trackPlay, type GameServices, type Locale } from '@core';
 import { APP_TEXT } from './strings';
 import { ServicesProvider } from '@ui-kit';
 import { createAudio } from '@audio';
@@ -13,6 +13,8 @@ import { createFx } from '@render';
 import { attachLearning, createLearning } from '@learning';
 import { discoverPlugins } from './discover';
 import { Shell } from './Shell';
+import { dismissTopDialog, installBackGuard } from './history';
+import { claimPlay, holdClockWhileHidden, keepSaveSafe } from './lifecycle';
 import './app.css';
 
 /**
@@ -45,6 +47,8 @@ async function boot() {
   window.addEventListener('keydown', unlock, { once: true });
 
   watchHostBadge();
+  // The case clock never runs while the player cannot see the game (sandbox previews included).
+  holdClockWhileHidden(services);
   const sandbox = new URLSearchParams(location.search).get('sandbox');
   if (sandbox) {
     const { mountSandbox } = await import('./sandbox/Sandbox');
@@ -55,10 +59,15 @@ async function boot() {
 
   const { report } = await discoverPlugins(services);
   console.info('[lumen] plugins', report);
+  // Registered after the plugins so it runs after their own "page is going away" handlers.
+  keepSaveSafe(services);
+  await resumeShift(services);
   if (!services.registries.scenes.has(services.router.current.get().id)) {
     const fallback = services.registries.scenes.has('hub') ? 'hub' : services.registries.scenes.all()[0]?.id;
     if (fallback) services.router.replace(fallback);
   }
+  // Browser / Android Back stays inside the game (see ./history).
+  installBackGuard({ history: window.history, target: window, onBack: () => services.router.systemBack(() => dismissTopDialog()) });
 
   render(
     <ServicesProvider services={services}>
@@ -69,6 +78,30 @@ async function boot() {
   services.bus.emit('app:ready', {});
   // Debug handle for QA / e2e tests.
   (window as unknown as { __lumen: unknown }).__lumen = services;
+}
+
+/**
+ * A shift in progress survives a reload: the run and the patient on the chair are kept in the save
+ * as they change and put back here, and the player lands where they were (exam room with the clock
+ * held, the results they were reading, or the hub between patients). Only the tab that owns the
+ * shift restores it: a second tab opened meanwhile starts clean and takes over once the first is gone.
+ */
+async function resumeShift(services: GameServices) {
+  const owner = await claimPlay(() => trackPlay(services));
+  if (!owner) return;
+  let restored: ReturnType<typeof restorePlay> = null;
+  try {
+    restored = restorePlay(services);
+  } catch (err) {
+    console.error('[lumen] could not restore the shift in progress', err);
+  }
+  trackPlay(services);
+  if (!restored) return;
+  const scenes = services.registries.scenes;
+  if (restored.kind === 'exam' && scenes.has('exam')) services.router.replace('exam', { caseId: restored.caseId, modeId: restored.modeId });
+  else if (restored.kind === 'results' && scenes.has('results')) {
+    services.router.replace('results', { caseId: restored.caseId, modeId: restored.modeId, ...(restored.timeout ? { timeout: true } : {}) });
+  } else if (scenes.has('hub')) services.router.replace('hub');
 }
 
 /**
