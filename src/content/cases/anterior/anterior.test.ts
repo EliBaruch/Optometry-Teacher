@@ -305,6 +305,10 @@ describe('anterior case group: lids, surface and the glaucoma spectrum', () => {
     expect(f.posterior.OS.lesions.some((l) => l.type === 'disc-hemorrhage')).toBe(true);
     expect(f.fields.OS).toBe('superior-arcuate');
     expect(f.fields.OD).toBe('full');
+    // Paracentral loss near fixation (her "smudge above the words") sits in the same, superior hemifield.
+    expect(f.amsler.OS.result).toBe('paracentral-scotoma');
+    expect(f.amsler.OS.center?.y ?? 0).toBeGreaterThan(0);
+    expect(f.amsler.OD.result).toBe('normal');
     expect(f.pupils.rapd).toBe('OS' satisfies Eye);
     expect(c.essentialTests).toEqual(expect.arrayContaining(['tonometry', 'ophthalmoscopy', 'visual-fields']));
     expect(c.helpfulTests).toEqual(expect.arrayContaining(['pupils', 'color-vision']));

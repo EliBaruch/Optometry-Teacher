@@ -43,9 +43,11 @@ const ntgCase: ClinicalCase = {
       },
     },
     fields: { OS: 'superior-arcuate' },
+    // The arcuate defect reaches within 10° of fixation (superonasal): the "smudge above the words".
+    amsler: { OS: { result: 'paracentral-scotoma', center: { x: 3, y: 4 }, radius: 2 } },
   }),
   essentialTests: ['ophthalmoscopy', 'tonometry', 'visual-fields'],
-  helpfulTests: ['pupils', 'visual-acuity', 'color-vision', 'slit-lamp'],
+  helpfulTests: ['pupils', 'visual-acuity', 'color-vision', 'slit-lamp', 'amsler'],
   diagnosis: 'normal-tension-glaucoma',
   differentials: ['poag', 'ocular-hypertension', 'pituitary-adenoma', 'giant-cell-arteritis'],
   urgency: 'routine',
