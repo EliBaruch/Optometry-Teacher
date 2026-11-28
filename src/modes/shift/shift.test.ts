@@ -97,6 +97,31 @@ describe('shift mode', () => {
     expect(shift.pickNext(s, snap(['w3-0', 'w3-1']))!.difficulty).toBeGreaterThanOrEqual(3);
   });
 
+  it('a due diagnosis with two patients brings back the one not met yet, else the one met longest ago', () => {
+    const wide = [1, 2, 3, 4, 5].flatMap((d) => Array.from({ length: 8 }, (_, i) => mk(`w${d}-${i}`, d as ClinicalCase['difficulty'])));
+    const pair = [mk('twin-a', 4, 'twin-dx'), mk('twin-b', 4, 'twin-dx')];
+    const s = svc([...wide, ...pair], 36);
+    s.learning = { ...s.learning, due: () => ['twin-dx'] };
+    const atReview = (seed: string) => shift.pickNext(s, snap(['w3-0', 'w3-1'], [], seed))!.id;
+    // Neither met: either may come (both do, over many shifts).
+    expect(new Set(Array.from({ length: 40 }, (_, i) => atReview(`n${i}`)))).toEqual(new Set(['twin-a', 'twin-b']));
+    // One met (in any mode): the other one comes back, every time.
+    s.bus.emit('case:completed', { caseId: 'twin-a', modeId: 'rush', score: score({ correctDiagnosisId: 'twin-dx' }) });
+    for (let i = 0; i < 20; i++) expect(atReview(`a${i}`)).toBe('twin-b');
+    // Both met: the one met longest ago.
+    s.bus.emit('case:completed', { caseId: 'twin-b', modeId: 'shift', score: score({ correctDiagnosisId: 'twin-dx' }) });
+    for (let i = 0; i < 20; i++) expect(atReview(`b${i}`)).toBe('twin-a');
+    s.bus.emit('case:failed', { caseId: 'twin-a', modeId: 'code-red', reason: 'timeout' }); // a timeout is a meeting too
+    for (let i = 0; i < 20; i++) expect(atReview(`c${i}`)).toBe('twin-b');
+    s.bus.emit('case:failed', { caseId: 'twin-b', modeId: 'shift', reason: 'abandoned' }); // walking out is not
+    expect(atReview('d')).toBe('twin-b');
+    // And one diagnosis never appears twice in a shift, even with two patients.
+    for (let i = 0; i < 60; i++) {
+      const run = playRun(s, `t${i}`);
+      expect(run.filter((c) => c.diagnosis === 'twin-dx').length).toBe(1);
+    }
+  });
+
   it('the warm-up favours an easy diagnosis that is due', () => {
     const s = svc(ladder(), 14);
     s.learning = { ...s.learning, due: () => ['d2-2'] };
@@ -263,12 +288,27 @@ describe.skipIf(REAL.length < 20)('clinic shift on the real case registry', () =
 
   it('an easy diagnosis that is due comes back to an experienced player the same shift', () => {
     const s = svc(REAL, REAL.length);
-    const dueCase = easy[0]!;
-    s.learning = { ...s.learning, due: () => [dueCase.diagnosis] };
-    for (let i = 0; i < 25; i++) {
-      const run = playRun(s, `shift:${1_800_000_000_000 + i * 31}`);
-      expect(run.map((c) => c.id)).toContain(dueCase.id);
+    for (const dueCase of easy.slice(0, 6)) {
+      s.learning = { ...s.learning, due: () => [dueCase.diagnosis] };
+      for (let i = 0; i < 25; i++) {
+        const run = playRun(s, `shift:${1_800_000_000_000 + i * 31}`);
+        // A diagnosis may have more than one patient: any of them is the review.
+        expect(run.filter((c) => c.diagnosis === dueCase.diagnosis)).toHaveLength(1);
+      }
     }
+  });
+
+  it('every diagnosis appears at most once per shift, also when it has two patients', () => {
+    const twoPatients = [...new Set(REAL.map((c) => c.diagnosis))].filter((dx) => REAL.filter((c) => c.diagnosis === dx).length > 1);
+    for (const known of [0, 20, REAL.length]) {
+      const s = svc(REAL, known);
+      for (let i = 0; i < 200; i++) {
+        const run = playRun(s, `shift:${i * 977}`);
+        expect(new Set(run.map((c) => c.diagnosis)).size).toBe(run.length);
+      }
+    }
+    // (Nothing to check until the content has such diagnoses; the unit test above covers the rule itself.)
+    expect(twoPatients.length).toBeGreaterThanOrEqual(0);
   });
 
   it('a brand-new player starts on the gentle cases only', () => {

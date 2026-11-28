@@ -58,6 +58,34 @@ export function repeatFactor(prior: number): number {
   return Math.pow(0.5, n);
 }
 
+/* ── Which patient of a diagnosis to bring back ──────────────────────────── */
+
+/** How many case ids a "met" log keeps. */
+export const MET_LOG_MAX = 300;
+
+/**
+ * A "met" log: case ids in the order they were last met, most recent last (a module keeps its own
+ * copy in its own save slice). Meeting a case again moves it to the end.
+ */
+export function noteMet(log: readonly string[] | undefined, caseId: string, max = MET_LOG_MAX): string[] {
+  const rest = (Array.isArray(log) ? log : []).filter((id) => typeof id === 'string' && id !== caseId);
+  return [...rest, caseId].slice(-max);
+}
+
+/**
+ * When a diagnosis has more than one patient, the ones to bring back first: those never met,
+ * else the single patient met longest ago. With one candidate (or none) the list is returned as is.
+ */
+export function leastRecentlyMet<T extends { id: string }>(cases: readonly T[], log: readonly string[] | undefined): T[] {
+  if (cases.length <= 1) return [...cases];
+  const order = Array.isArray(log) ? log : [];
+  const never = cases.filter((c) => !order.includes(c.id));
+  if (never.length) return never;
+  let oldest = cases[0]!;
+  for (const c of cases) if (order.lastIndexOf(c.id) < order.lastIndexOf(oldest.id)) oldest = c;
+  return [oldest];
+}
+
 /* ── Mastery stars ───────────────────────────────────────────────────────── */
 
 /** Spaced mastery (0..1) needed for the second star. */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildFindings, createServices, nullLearning, type ClinicalCase, type GameServices, type LearningPort, type RunSnapshot } from '@core';
-import review from './index';
+import review, { REVIEW_SAVE_SLOT } from './index';
 
 const BANNED = /\b(sins?|deadly|vices?|pride|greed|envy|gluttony|lust|wrath|sloth|confess\w*|holy)\b/i;
 const findings = buildFindings(40);
@@ -80,5 +80,27 @@ describe('review mode', () => {
   it('skips a due diagnosis with no unused case left', () => {
     const s = svc(pool, fakeLearning({ due: ['anterior-uveitis', 'poag'] }));
     expect(review.pickNext(s, snap(['uv-1']))?.diagnosis).toBe('poag');
+  });
+
+  it('a due diagnosis with two patients brings back the one not met yet, else the one met longest ago', () => {
+    const s = svc(pool, fakeLearning({ due: ['poag'], mastery: { poag: 0.1 } }));
+    const off = review.install!(s);
+    const done = (caseId: string) => s.bus.emit('case:completed', { caseId, modeId: 'shift', score: {} as never });
+    const next = (seed: string) => review.pickNext(s, snap([], [], seed))!.id;
+    // Neither patient met: either may come.
+    expect(new Set(Array.from({ length: 40 }, (_, i) => next(`n${i}`)))).toEqual(new Set(['poag-1', 'poag-2']));
+    done('poag-1'); // met in another mode
+    for (let i = 0; i < 20; i++) expect(next(`a${i}`)).toBe('poag-2');
+    done('poag-2');
+    for (let i = 0; i < 20; i++) expect(next(`b${i}`)).toBe('poag-1'); // both met: the one met longest ago
+    s.bus.emit('case:failed', { caseId: 'poag-1', modeId: 'code-red', reason: 'timeout' });
+    expect(next('c')).toBe('poag-2');
+    s.bus.emit('case:failed', { caseId: 'poag-2', modeId: 'shift', reason: 'abandoned' }); // walking out is not a meeting
+    expect(next('d')).toBe('poag-2');
+    // The same preference applies to the least-mastered fallback (nothing due).
+    s.learning = fakeLearning({ mastery: { poag: 0.1, myopia: 0.9 } });
+    expect(next('e')).toBe('poag-2');
+    expect(s.save.slot(REVIEW_SAVE_SLOT, { met: [] as string[] }).get().met).toEqual(['poag-2', 'poag-1']);
+    off();
   });
 });

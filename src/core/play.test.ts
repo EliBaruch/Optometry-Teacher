@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   PLAY_SLOT, abandonRun, advanceRun, attemptKey, beginRun, buildFindings, createRouter, createEventBus, createSaveService, createServices,
-  memoryStorage, mergeDefaults, playSingleCase, restorePlay, trackPlay,
+  leastRecentlyMet, memoryStorage, mergeDefaults, noteMet, playSingleCase, restorePlay, trackPlay,
   type ClinicalCase, type GameEvents, type GameServices, type MiniGameResult, type ModeModule, type RewardGrant, type SavedPlay, type SceneModule,
   type StorageAdapter, type TestId,
 } from './index';
@@ -570,5 +570,26 @@ describe('router: system Back', () => {
     expect(router.current.get().id).toBe('hub');
     expect(router.systemBack()).toBe(false);
     err.mockRestore();
+  });
+});
+
+describe('which patient of a diagnosis to bring back', () => {
+  const a = { id: 'a' };
+  const b = { id: 'b' };
+  const c = { id: 'c' };
+  it('keeps a log of cases in the order they were last met', () => {
+    expect(noteMet(undefined, 'a')).toEqual(['a']);
+    expect(noteMet(['a', 'b'], 'a')).toEqual(['b', 'a']); // met again: moved to the end
+    expect(noteMet(['a', 'b', 'c'], 'd', 3)).toEqual(['b', 'c', 'd']); // capped
+    expect(noteMet('nonsense' as never, 'a')).toEqual(['a']);
+  });
+  it('prefers patients never met, else the one met longest ago', () => {
+    expect(leastRecentlyMet([a, b, c], [])).toEqual([a, b, c]);
+    expect(leastRecentlyMet([a, b, c], ['b'])).toEqual([a, c]);
+    expect(leastRecentlyMet([a, b, c], ['c', 'a', 'b'])).toEqual([c]);
+    expect(leastRecentlyMet([a, b], noteMet(['a', 'b'], 'a'))).toEqual([b]);
+    expect(leastRecentlyMet([a], ['a'])).toEqual([a]);
+    expect(leastRecentlyMet([], ['a'])).toEqual([]);
+    expect(leastRecentlyMet([a, b], undefined)).toEqual([a, b]);
   });
 });

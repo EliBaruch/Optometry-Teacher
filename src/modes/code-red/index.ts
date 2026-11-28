@@ -58,7 +58,8 @@ const WINDOWS: readonly (readonly [number, number])[] = [[1, 3], [2, 4], [3, 5]]
  *  - the patients before it ramp up (1–3, 2–4, 3–5; nearest if none fit) and never outrank the finale;
  *  - they are true emergencies, except that some runs take one same-day 'urgent' case as a warm-up
  *    (see urgentSlot), and urgent cases fill in, earliest patients first, when emergencies are short;
- *  - at least three of the four are true emergencies whenever three exist.
+ *  - at least three of the four are true emergencies whenever three exist;
+ *  - no diagnosis appears twice in a run while another patient is available.
  * No repeats: when the board is clear the run ends (null).
  */
 function pickNext(services: GameServices, run: RunSnapshot): ClinicalCase | null {
@@ -71,9 +72,14 @@ function pickNext(services: GameServices, run: RunSnapshot): ClinicalCase | null
   const emergencies = fresh.filter(isTrueEmergency);
   const urgents = fresh.filter((c) => !isTrueEmergency(c));
   const slotsLeft = Math.max(1, CODE_RED_LENGTH - index);
-  // Chosen from the whole board so it is the same case all run; if it has somehow been seen, from what is left.
+  // A diagnosis can have more than one patient: a run never shows the same diagnosis twice while
+  // anyone else is available.
+  const seenDx = new Set([...used].map((id) => services.registries.cases.get(id)?.diagnosis));
+  // Chosen from the whole board so it is the same case all run; if it has been seen already (a tiny
+  // board, see below), from what is left, a new diagnosis first.
   const reserved = finaleCase(board.filter(isTrueEmergency), run.seed);
-  const finale = reserved && !used.has(reserved.id) ? reserved : finaleCase(emergencies, run.seed);
+  const unseenDx = emergencies.filter((c) => !seenDx.has(c.diagnosis));
+  const finale = reserved && !used.has(reserved.id) ? reserved : finaleCase(unseenDx.length ? unseenDx : emergencies, run.seed);
 
   if (slotsLeft === 1 && finale) return finale;
 
@@ -95,6 +101,10 @@ function pickNext(services: GameServices, run: RunSnapshot): ClinicalCase | null
     const upTo = finale ? others.filter((c) => c.difficulty <= finale.difficulty) : others;
     tier = upTo.length ? upTo : finale ? [finale] : others;
   } else tier = urgents.length ? urgents : emergencies; // nothing else left
+
+  // The same goes for the patients before the finale (whose own diagnosis is kept for it).
+  const distinct = tier.filter((c) => c === finale || (!seenDx.has(c.diagnosis) && c.diagnosis !== finale?.diagnosis));
+  if (distinct.length) tier = distinct;
 
   const [lo, hi] = WINDOWS[Math.min(index, WINDOWS.length - 1)]!;
   const best = Math.min(...tier.map((c) => gap(c, lo, hi)));

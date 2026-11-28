@@ -122,6 +122,27 @@ describe('code-red mode', () => {
     }
   });
 
+  it('never shows the same diagnosis twice in a run while another patient is available', () => {
+    const twin = (id: string, dx: string, urgency: Urgency, difficulty: ClinicalCase['difficulty'], timer?: number): ClinicalCase => ({ ...mk(id, urgency, difficulty, timer), diagnosis: dx });
+    const twins = [
+      twin('aac-1', 'aac', 'emergency', 4, 120), twin('aac-2', 'aac', 'emergency', 4, 120),
+      twin('rd-1', 'rd', 'emergency', 3, 120), twin('rd-2', 'rd', 'emergency', 4, 120),
+      twin('crao', 'crao', 'emergency', 3, 120), twin('gca', 'gca', 'emergency', 4, 120),
+      twin('uv-1', 'uveitis', 'urgent', 3), twin('uv-2', 'uveitis', 'urgent', 2),
+    ];
+    const seen = new Set<string>();
+    for (let i = 0; i < 120; i++) {
+      const picked = play(twins, `twins-${i}`);
+      expect(picked).toHaveLength(4);
+      expect(new Set(picked.map((c) => c.diagnosis)).size).toBe(4);
+      picked.forEach((c) => seen.add(c.id));
+    }
+    expect(seen.size).toBe(twins.length); // both patients of every diagnosis still get their turn
+    // With nobody else left, a second patient of a diagnosis is better than an empty chair.
+    const only = [twin('aac-1', 'aac', 'emergency', 4, 120), twin('aac-2', 'aac', 'emergency', 4, 120)];
+    expect(play(only, 'x').map((c) => c.id).sort()).toEqual(['aac-1', 'aac-2']);
+  });
+
   it('picks a stable finale even when several share the top difficulty', () => {
     const tied = [mk('a', 'emergency', 4, 120), mk('b', 'emergency', 4, 120), mk('c', 'emergency', 4, 120)];
     const f = finaleCase(tied, 'seed')!;
@@ -183,6 +204,7 @@ describe.skipIf(REAL.filter(isCodeRed).length < 8)('code-red line-ups on the rea
       expect(picked).toHaveLength(4);
       expect(picked.every(isCodeRed)).toBe(true);
       expect(new Set(picked.map((c) => c.id)).size).toBe(4);
+      expect(new Set(picked.map((c) => c.diagnosis)).size).toBe(4); // a diagnosis with two patients still appears once per run
       expect(picked.filter(isTrueEmergency).length).toBeGreaterThanOrEqual(3);
       const finale = picked[3]!;
       expect(isTrueEmergency(finale)).toBe(true);

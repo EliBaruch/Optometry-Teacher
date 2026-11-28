@@ -1,4 +1,4 @@
-import type { EventBus, GameServices } from '@core';
+import { noteMet, type EventBus, type GameServices } from '@core';
 
 /** Persisted in save slot 'mode:shift'. */
 export interface ShiftSave {
@@ -10,10 +10,12 @@ export interface ShiftSave {
   thisShift: string[];
   /** Case ids served in the shift before that: avoided while alternatives exist, so two shifts in a row feel different. */
   lastShift: string[];
+  /** Case ids in the order they were last finished, any mode, most recent last (which patient of a diagnosis to bring back). */
+  met: string[];
 }
 
 export const SHIFT_SLOT = 'mode:shift';
-const EMPTY: ShiftSave = { casesCompleted: 0, correct: [], thisShift: [], lastShift: [] };
+const EMPTY: ShiftSave = { casesCompleted: 0, correct: [], thisShift: [], lastShift: [], met: [] };
 const tracked = new WeakSet<EventBus>();
 
 function slot(services: GameServices) {
@@ -31,14 +33,19 @@ export function ensureTracking(services: GameServices): void {
   if (tracked.has(services.bus)) return;
   tracked.add(services.bus);
   const s = slot(services);
-  services.bus.on('case:completed', ({ score }) =>
+  services.bus.on('case:completed', ({ caseId, score }) =>
     s.update((v) => {
       const correct = list(v.correct);
       // A correct diagnosis with no essential test behind it is a guess, not something the player has shown they know.
       const earned = !!score?.diagnosisCorrect && !score.guessed && !!score.correctDiagnosisId && !correct.includes(score.correctDiagnosisId);
-      return { ...v, casesCompleted: (v.casesCompleted || 0) + 1, correct: earned ? [...correct, score.correctDiagnosisId] : correct };
+      return {
+        ...v, casesCompleted: (v.casesCompleted || 0) + 1, correct: earned ? [...correct, score.correctDiagnosisId] : correct, met: noteMet(v.met, caseId),
+      };
     }),
   );
+  services.bus.on('case:failed', ({ caseId, reason }) => {
+    if (reason === 'timeout') s.update((v) => ({ ...v, met: noteMet(v.met, caseId) }));
+  });
   // A new shift begins: what was "this shift" becomes "the last shift". (A shift restored after a
   // reload is the same shift: core announces it as 'mode:resumed', never 'mode:started'.)
   services.bus.on('mode:started', ({ modeId }) => {
@@ -53,6 +60,12 @@ export function ensureTracking(services: GameServices): void {
 export function lastShiftCases(services: GameServices): string[] {
   ensureTracking(services);
   return list(slot(services).get().lastShift);
+}
+
+/** Case ids in the order they were last finished (any mode), most recent last. */
+export function metCases(services: GameServices): string[] {
+  ensureTracking(services);
+  return list(slot(services).get().met);
 }
 
 /**

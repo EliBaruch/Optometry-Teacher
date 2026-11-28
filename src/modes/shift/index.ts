@@ -1,5 +1,5 @@
-import { createRng, pickCase, type ClinicalCase, type GameServices, type ModeModule, type RunSnapshot } from '@core';
-import { ensureTracking, experience, lastShiftCases } from './experience';
+import { createRng, leastRecentlyMet, pickCase, type ClinicalCase, type GameServices, type ModeModule, type RunSnapshot } from '@core';
+import { ensureTracking, experience, lastShiftCases, metCases } from './experience';
 
 export const SHIFT_LENGTH = 5;
 /** The patient of a shift (0-based) whose slot goes to a diagnosis that is due for review, whatever its difficulty. */
@@ -55,11 +55,12 @@ function pickNext(services: GameServices, run: RunSnapshot): ClinicalCase | null
 
   // Spaced retrieval: mid-shift, a diagnosis that is due for review takes the slot whatever its
   // difficulty (most overdue first), so nothing the player needs to see again is ever out of reach.
+  // A diagnosis with two patients brings back the one the player has not met, or met longest ago.
   const due = services.learning.due();
   if (index === REVIEW_SLOT && due.length) {
     for (const dx of due) {
       const mine = open.filter((c) => c.diagnosis === dx);
-      if (mine.length) return rng.pick(mine);
+      if (mine.length) return rng.pick(leastRecentlyMet(mine, metCases(services)));
     }
   }
 
@@ -71,9 +72,14 @@ function pickNext(services: GameServices, run: RunSnapshot): ClinicalCase | null
     const all = nearestDifficulty(open, min, max);
     if (off(all[0]!) < off(candidates[0]!)) candidates = all;
   }
-  // The warm-up also favours a due diagnosis when one fits its window.
-  const prefer = index === 0 ? due : undefined;
-  return pickCase(candidates, rng, { minDifficulty: min, maxDifficulty: max, prefer });
+  // The warm-up also favours a due diagnosis when one fits its window (the most overdue first).
+  if (index === 0) {
+    for (const dx of due) {
+      const mine = candidates.filter((c) => c.diagnosis === dx && c.difficulty >= min && c.difficulty <= max);
+      if (mine.length) return rng.pick(leastRecentlyMet(mine, metCases(services)));
+    }
+  }
+  return pickCase(candidates, rng, { minDifficulty: min, maxDifficulty: max });
 }
 
 /**
