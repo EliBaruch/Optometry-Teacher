@@ -53,13 +53,13 @@ const keratoconusCase: ClinicalCase = {
   differentials: ['astigmatism', 'myopia', 'amblyopia', 'dry-eye'],
   urgency: 'soon',
   management:
-    'Stop the eye rubbing and treat the allergy (antihistamine/mast-cell stabiliser drops). Refer promptly to a cornea service for tomography and corneal cross-linking — documented progression at 19 should not wait months. Meanwhile, rigid gas-permeable or scleral lenses will give far better vision than glasses; warn him that sudden pain with a white, foggy cornea (acute hydrops) needs same-day care.',
+    'Stop the eye rubbing and treat the allergy (antihistamine/mast-cell stabiliser drops). Fast-track referral to a cornea service, to be seen within days to 2 weeks, for tomography and corneal cross-linking — documented progression at 19 should not wait in a routine queue. Meanwhile, rigid gas-permeable or scleral lenses will give far better vision than glasses; warn him that sudden pain with a white, foggy cornea (acute hydrops) needs same-day care.',
   teachingPoints: [
     'Scissors reflex on retinoscopy, irregular or distorted keratometry mires and oblique astigmatism that keeps changing are the refraction-room clues.',
     'Spectacles cannot correct irregular astigmatism: best-corrected acuity stays reduced, while a pinhole or a rigid lens does better.',
     'Vogt striae are fine vertical stress lines that vanish with gentle pressure on the globe; the Fleischer iron ring is best seen under cobalt blue.',
     'Eye rubbing and atopy drive progression — the most useful thing he can do today is stop rubbing.',
-    'Stable keratoconus is a routine referral, but documented progression in a young patient is seen within weeks: cross-linking halts it but does not reverse it, so every month of delay is lost cornea.',
+    'Stable keratoconus is a routine referral, but documented progression in a young patient is fast-tracked, to be seen within days to 2 weeks: cross-linking halts it but does not reverse it, so every month of delay is lost cornea.',
   ],
   redFlags: [
     'Sudden pain and a white, oedematous cornea (acute hydrops) — same day.',

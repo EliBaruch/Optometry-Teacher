@@ -71,7 +71,7 @@ const dryAmdKnitter: ClinicalCase = {
     },
   }),
   essentialTests: ['ophthalmoscopy', 'amsler'],
-  helpfulTests: ['visual-acuity', 'pinhole', 'phoropter', 'slit-lamp'],
+  helpfulTests: ['visual-acuity', 'pinhole', 'phoropter', 'slit-lamp', 'pupils'],
   diagnosis: 'dry-amd',
   differentials: ['wet-amd', 'cataract', 'diabetic-macular-edema', 'central-serous'],
   urgency: 'routine',

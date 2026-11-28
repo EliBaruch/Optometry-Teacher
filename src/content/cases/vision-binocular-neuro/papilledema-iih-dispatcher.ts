@@ -61,7 +61,7 @@ const papilledemaIih: ClinicalCase = {
   differentials: ['optic-neuritis', 'hypertensive-retinopathy', 'crvo', 'pituitary-adenoma'],
   urgency: 'urgent',
   management:
-    'Same-day referral to the emergency department or on-call neurology/ophthalmology for urgent MRI brain with MR venography (to exclude a mass and venous sinus thrombosis), then lumbar puncture with opening pressure. If idiopathic intracranial hypertension is confirmed: stop minocycline, weight-management support, and acetazolamide; monitor with serial visual fields, OCT and disc photos. Declining vision needs surgical options.',
+    'Urgent: phone the on-call ophthalmology or neurology team today so she is assessed within 24 hours, with MRI brain and MR venography (to exclude a mass and venous sinus thrombosis), then lumbar puncture with opening pressure. She is well, with normal acuity and blood pressure and no neurological signs, so this is same-day rather than an ambulance; falling acuity, new neurological signs, fever or a sudden severe headache would make it an emergency. If idiopathic intracranial hypertension is confirmed: stop minocycline, weight-management support, and acetazolamide; monitor with serial visual fields, OCT and disc photos. Declining vision needs surgical options.',
   teachingPoints: [
     'Bilateral disc swelling is raised intracranial pressure until proven otherwise; "papilloedema" means swelling caused by raised ICP.',
     'Acuity is usually normal early: the enlarged blind spot and transient visual obscurations are the warning signs, so never be reassured by 20/20.',

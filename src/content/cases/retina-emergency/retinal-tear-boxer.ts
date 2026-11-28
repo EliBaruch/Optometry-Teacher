@@ -51,7 +51,7 @@ const retinalTearBoxer: ClinicalCase = {
     },
   }),
   essentialTests: ['ophthalmoscopy'],
-  helpfulTests: ['slit-lamp', 'visual-acuity', 'visual-fields', 'tonometry', 'pupils'],
+  helpfulTests: ['slit-lamp', 'visual-acuity', 'pinhole', 'visual-fields', 'tonometry', 'pupils'],
   diagnosis: 'retinal-tear',
   differentials: ['pvd', 'retinal-detachment', 'myopia', 'healthy-eyes'],
   urgency: 'urgent',

@@ -174,3 +174,43 @@ describe.runIf(RUN_HERE)('retina & emergency case group', () => {
     }
   });
 });
+
+/**
+ * Fair grading: a test a careful clinician would do for the presentation must count as relevant
+ * (essential or helpful), otherwise scoring marks it "unnecessary" (−25, no perfect).
+ */
+describe.runIf(RUN_HERE)('retina & emergency case group: fair work-up, triage and findings', () => {
+  const relevant = (c: ClinicalCase) => [...c.essentialTests, ...c.helpfulTests];
+  const EYES2: Eye[] = ['OD', 'OS'];
+
+  it.each(cases.map((c) => [c.id, c] as const))('%s: pinhole counts wherever it unmasks refractive blur', (_id, c) => {
+    if (!relevant(c).includes('visual-acuity')) return;
+    const unmasks = EYES2.some((e) => c.findings.va[e].uncorrected - (c.findings.va[e].pinhole ?? c.findings.va[e].uncorrected) >= 0.3 - 1e-9);
+    if (unmasks) expect(relevant(c)).toContain('pinhole');
+  });
+
+  it.each(cases.map((c) => [c.id, c] as const))('%s: pupils count wherever best-corrected acuity is reduced', (_id, c) => {
+    if (!relevant(c).includes('visual-acuity')) return;
+    if (EYES2.some((e) => c.findings.va[e].bestCorrected >= 0.2 - 1e-9)) expect(relevant(c)).toContain('pupils');
+  });
+
+  it('DME does not offer NPDR as a wrong answer when its own management names background NPDR', () => {
+    const c = byDx('diabetic-macular-edema');
+    expect(c.management).toMatch(/NPDR/);
+    expect(c.differentials).not.toContain('npdr');
+  });
+
+  it('a central grey patch in the story is a central scotoma on the field of that eye', () => {
+    expect(byDx('wet-amd').findings.fields.OS).toBe('central-scotoma');
+    expect(byDx('wet-amd').findings.fields.OD).toBe('full');
+    expect(byDx('central-serous').findings.fields.OS).toBe('central-scotoma');
+    expect(byDx('central-serous').findings.fields.OD).toBe('full');
+  });
+
+  it('PVD says the graded urgency is the same-day dilated exam, not the later recheck', () => {
+    const c = byDx('pvd');
+    expect(c.urgency).toBe('urgent');
+    expect(c.management).toMatch(/acute flashes and floaters need a same-day dilated examination/);
+    expect(c.management).not.toMatch(/which is what she got/);
+  });
+});

@@ -191,3 +191,46 @@ describe('anterior case group', () => {
     }
   });
 });
+
+/**
+ * Fair grading: a test a careful clinician would do for the presentation must count as relevant
+ * (essential or helpful), otherwise scoring marks it "unnecessary" (−25, no perfect).
+ */
+describe('anterior case group: fair work-up', () => {
+  const relevant = (c: ClinicalCase) => new Set([...c.essentialTests, ...c.helpfulTests]);
+  const irregularCornea = (c: ClinicalCase) => EYES.some((e) => c.findings.keratometry[e].mires !== 'regular');
+
+  it.each(cases.map((c) => [c.id, c] as const))('%s: pinhole counts wherever it unmasks refractive blur', (_id, c) => {
+    const r = relevant(c);
+    if (!r.has('visual-acuity')) return;
+    const unmasks = EYES.some((e) => c.findings.va[e].uncorrected - (c.findings.va[e].pinhole ?? c.findings.va[e].uncorrected) >= 0.3 - 1e-9);
+    if (unmasks) expect([...r], 'pinhole must be essential or helpful').toContain('pinhole');
+  });
+
+  it.each(cases.map((c) => [c.id, c] as const))('%s: pupils count wherever best-corrected acuity is reduced', (_id, c) => {
+    const r = relevant(c);
+    if (!r.has('visual-acuity') || irregularCornea(c)) return;
+    if (EYES.some((e) => c.findings.va[e].bestCorrected >= 0.2 - 1e-9)) expect([...r]).toContain('pupils');
+  });
+
+  it('cataract counts tonometry (phacomorphic angle-closure red flag); POAG counts the refraction for his near blur', () => {
+    expect(byDx('cataract').helpfulTests).toContain('tonometry');
+    expect(byDx('poag').helpfulTests).toContain('phoropter');
+  });
+
+  it('microbial keratitis is triaged as an emergency, matching its timer and wording', () => {
+    const c = byDx('microbial-keratitis');
+    expect(c.emergency).toBeDefined();
+    expect(c.urgency).toBe('emergency');
+    expect(c.management).toMatch(/^Emergency/);
+    expect(c.management).not.toMatch(/same-day referral/i);
+  });
+
+  it('progressing keratoconus is fast-tracked within days to 2 weeks, matching "soon"', () => {
+    const c = byDx('keratoconus');
+    expect(c.urgency).toBe('soon');
+    const text = [c.management, ...c.teachingPoints].join(' ');
+    expect(text).toMatch(/within days to 2 weeks/);
+    expect(text).not.toMatch(/seen within weeks/);
+  });
+});

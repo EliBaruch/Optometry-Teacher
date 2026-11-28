@@ -80,7 +80,7 @@ const cornea: Diagnosis[] = [
     aka: ['Corneal ulcer', 'Bacterial keratitis', 'Infectious keratitis'],
     category: 'cornea',
     summary:
-      'An infection of the corneal stroma, most often bacterial, that can melt through the cornea in days. Contact lens wear is the biggest risk factor, especially sleeping, showering or swimming in lenses, and Pseudomonas is the organism to fear. Pain, redness, discharge and a white spot on the cornea need same-day intensive antibiotics.',
+      'An infection of the corneal stroma, most often bacterial, that can melt through the cornea in days. Contact lens wear is the biggest risk factor, especially sleeping, showering or swimming in lenses, and Pseudomonas is the organism to fear. Pain, redness, discharge and a white spot on the cornea are an eye emergency: send the patient to eye casualty now for scraping and intensive antibiotics.',
     keyFindings: [
       'Focal white stromal infiltrate with an overlying epithelial defect',
       'Marked conjunctival injection, pain and photophobia',
@@ -88,7 +88,7 @@ const cornea: Diagnosis[] = [
       'Mucopurulent discharge; lid oedema',
       'Reduced VA if the ulcer is central',
     ],
-    typicalUrgency: 'urgent',
+    typicalUrgency: 'emergency',
     pearls: [
       '"1-2-3 rule" for culturing: ≥1+ AC cells, ≥2 mm infiltrate, or ≤3 mm from the corneal centre. Scrape before starting antibiotics.',
       'Start hourly broad-spectrum fluoroquinolone (or fortified antibiotics) and stop contact lens wear. No patching and no steroids at the start.',

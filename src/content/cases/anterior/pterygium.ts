@@ -39,7 +39,7 @@ const pterygiumCase: ClinicalCase = {
     external: { redEye: ['OD'] },
   }),
   essentialTests: ['slit-lamp'],
-  helpfulTests: ['keratometry', 'phoropter', 'visual-acuity'],
+  helpfulTests: ['keratometry', 'phoropter', 'visual-acuity', 'pinhole'],
   diagnosis: 'pterygium',
   differentials: ['pinguecula', 'episcleritis', 'subconjunctival-hemorrhage', 'astigmatism'],
   urgency: 'routine',

@@ -240,3 +240,63 @@ describe('vision-binocular-neuro cases: review regressions', () => {
     expect(byDx('horner-syndrome').sources?.length ?? 0).toBeGreaterThanOrEqual(2);
   });
 });
+
+/**
+ * Fair grading: a test a careful clinician would do for the presentation must count as relevant
+ * (essential or helpful), otherwise scoring marks it "unnecessary" (−25, no perfect).
+ */
+describe('vision-binocular-neuro cases: fair work-up and triage', () => {
+  const EYES2 = ['OD', 'OS'] as const;
+  const relevant = (c: ClinicalCase) => [...c.essentialTests, ...c.helpfulTests];
+
+  it.each(cases.map((c) => [c.id, c] as const))('%s: pinhole counts wherever it unmasks refractive blur', (_id, c) => {
+    if (!relevant(c).includes('visual-acuity')) return;
+    const unmasks = EYES2.some((e) => c.findings.va[e].uncorrected - (c.findings.va[e].pinhole ?? c.findings.va[e].uncorrected) >= 0.3 - 1e-9);
+    if (unmasks) expect(relevant(c)).toContain('pinhole');
+  });
+
+  it.each(cases.map((c) => [c.id, c] as const))('%s: pupils count wherever best-corrected acuity is reduced', (_id, c) => {
+    if (!relevant(c).includes('visual-acuity')) return;
+    if (EYES2.some((e) => c.findings.va[e].bestCorrected >= 0.2 - 1e-9)) expect(relevant(c)).toContain('pupils');
+  });
+
+  it('headache presentations count a disc check', () => {
+    for (const dx of ['hyperopia', 'convergence-insufficiency']) expect(relevant(byDx(dx)), dx).toContain('ophthalmoscopy');
+  });
+
+  it('presbyopia counts pupils (Adie differential) and retinoscopy (hyperopia differential)', () => {
+    expect(relevant(byDx('presbyopia'))).toEqual(expect.arrayContaining(['pupils', 'retinoscopy']));
+  });
+
+  it('amblyopia counts the subjective refraction and offers no distractor that is also true', () => {
+    const c = byDx('amblyopia');
+    expect(relevant(c)).toContain('phoropter');
+    const rx = c.findings.refraction;
+    const se = (e: 'OD' | 'OS') => rx[e].sphere + rx[e].cylinder / 2;
+    // ≥1.00 D SE difference = anisometropia; a +3.50 eye is hyperopic: neither may be a "wrong" answer.
+    expect(Math.abs(se('OD') - se('OS'))).toBeGreaterThanOrEqual(1);
+    expect(c.differentials).not.toContain('anisometropia');
+    expect(c.differentials).not.toContain('hyperopia');
+  });
+
+  it('papilloedema (well, normal acuity) is urgent and its management reads as same-day, not immediate', () => {
+    const c = byDx('papilledema');
+    expect(c.urgency).toBe('urgent');
+    expect(c.management).toMatch(/within 24 hours/);
+    expect(c.management).not.toMatch(/emergency department/i);
+  });
+
+  it('CN VI explains why this patient is same-day (over 50: ESR/CRP today for giant cell arteritis)', () => {
+    const c = byDx('cn6-palsy');
+    expect(c.urgency).toBe('urgent');
+    expect(c.patient.age).toBeGreaterThan(50);
+    expect(c.teachingPoints.join(' ')).toMatch(/same day[^.]*over 50[^.]*ESR and CRP must be done today[^.]*giant cell arteritis/);
+  });
+
+  it('colour deficiency family history is a clean X-linked pedigree (affected maternal grandfather only)', () => {
+    const fam = byDx('congenital-color-deficiency').history.find((h) => h.id === 'family')!;
+    expect(fam.a).toMatch(/My father!/);
+    expect(fam.a).not.toMatch(/brother too/i);
+    expect(fam.a).toMatch(/brother sees colours fine/);
+  });
+});

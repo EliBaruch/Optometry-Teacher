@@ -48,9 +48,9 @@ const pvdHeadteacher: ClinicalCase = {
   differentials: ['retinal-tear', 'retinal-detachment', 'healthy-eyes'],
   urgency: 'urgent',
   management:
-    'Acute symptomatic posterior vitreous detachment, right eye: Weiss ring, no pigment or blood in the vitreous, and no retinal break on dilated examination with scleral depression. New flashes and floaters always earn a same-day (or within 24 h) dilated exam — which is what she got. Reassure, give written warning signs (a shower of floaters, more flashes, a curtain or shadow = come back the same day), and recheck dilated in about 2–6 weeks.',
+    'Acute symptomatic posterior vitreous detachment, right eye: Weiss ring, no pigment or blood in the vitreous, and no retinal break on dilated examination with scleral depression. The triage is set by the symptoms, not by the reassuring result: acute flashes and floaters need a same-day dilated examination (urgent, within 24 h), which is the visit she is having now. After a normal exam, reassure, give written warning signs (a shower of floaters, more flashes, a curtain or shadow = come back the same day), and recheck dilated in about 2–6 weeks.',
   teachingPoints: [
-    'Every new onset of flashes and floaters needs a dilated peripheral retinal exam within 24 hours — you cannot diagnose "just a PVD" without looking for a tear.',
+    'Acute flashes and floaters are an urgent, same-day referral for a dilated peripheral retinal exam — you cannot diagnose "just a PVD" without looking for a tear. The 2–6 week recheck comes after that exam; it is not the triage.',
     'A Weiss ring floating in front of the disc is the hallmark of a complete PVD.',
     'Negative Shafer sign (no pigment) and no vitreous haemorrhage make a retinal break less likely, but not impossible — hence the safety-net advice and follow-up.',
     'No curtain, full fields and normal acuity separate PVD from a detachment.',

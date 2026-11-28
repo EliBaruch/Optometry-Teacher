@@ -55,7 +55,7 @@ const convergenceInsufficiency: ClinicalCase = {
     accommodation: { amplitudeD: { OD: 13.5, OS: 13.5 }, facilityCpm: 5 },
   }),
   essentialTests: ['cover-test', 'convergence'],
-  helpfulTests: ['visual-acuity', 'retinoscopy', 'motility', 'phoropter'],
+  helpfulTests: ['visual-acuity', 'retinoscopy', 'motility', 'phoropter', 'ophthalmoscopy'],
   diagnosis: 'convergence-insufficiency',
   differentials: ['hyperopia', 'intermittent-exotropia', 'dry-eye', 'astigmatism'],
   urgency: 'routine',

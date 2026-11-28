@@ -43,7 +43,7 @@ const abrasionCase: ClinicalCase = {
     external: { redEye: ['OD'], tearing: ['OD'], photophobia: true, squinting: true },
   }),
   essentialTests: ['fluorescein', 'slit-lamp', 'visual-acuity'],
-  helpfulTests: ['pupils'],
+  helpfulTests: ['pupils', 'pinhole'],
   diagnosis: 'corneal-abrasion',
   differentials: ['corneal-foreign-body', 'microbial-keratitis', 'hsv-keratitis', 'anterior-uveitis'],
   urgency: 'urgent',

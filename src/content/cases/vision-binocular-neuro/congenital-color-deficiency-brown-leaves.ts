@@ -27,7 +27,7 @@ const colourDeficiencyBrownLeaves: ClinicalCase = {
     "Mum: \"His teacher says he colours tree leaves brown and mixes up the red and green pens on the whiteboard.\" Kwame: \"The leaves ARE kind of brown. And the red pen and the green pen are basically the same pen.\"",
   triageNote: 'School concern about colour naming. Distance VA screening passed both eyes.',
   history: [
-    { id: 'family', category: 'family', q: 'Is anyone in the family colour-blind, especially on mum\'s side?', a: 'Mum: "My father! He was colour-blind — my mother had to choose all his ties. And my brother too."', relevance: 'key' },
+    { id: 'family', category: 'family', q: 'Is anyone in the family colour-blind, especially on mum\'s side?', a: 'Mum: "My father! He was colour-blind — my mother had to choose all his ties. My brother sees colours fine, though, and so does my husband."', relevance: 'key' },
     { id: 'both-eyes', category: 'symptoms', q: 'Is it the same with each eye on its own?', a: 'Kwame: "I tried it with one eye shut. And then the other one. Exactly the same. Exactly the same brown."', relevance: 'key' },
     { id: 'change', category: 'onset', q: 'Has his colour naming always been like this, or is it new or getting worse?', a: 'Mum: "Thinking about it, always. At nursery he called the red bus green. We thought it was a joke."', relevance: 'key' },
     { id: 'vision-drop', category: 'symptoms', q: 'Any blurry vision, pain, or trouble seeing the board?', a: 'Kwame: "No, I can see everything. I can see the board from the back. I just can\'t see the green bits on it."', relevance: 'helpful' },

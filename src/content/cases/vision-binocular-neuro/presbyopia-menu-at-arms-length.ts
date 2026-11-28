@@ -50,7 +50,7 @@ const presbyopiaMenu: ClinicalCase = {
     iop: { OD: 16, OS: 17 },
   }),
   essentialTests: ['visual-acuity', 'phoropter'],
-  helpfulTests: ['convergence', 'slit-lamp', 'ophthalmoscopy', 'tonometry'],
+  helpfulTests: ['convergence', 'slit-lamp', 'ophthalmoscopy', 'tonometry', 'pupils', 'retinoscopy'],
   diagnosis: 'presbyopia',
   differentials: ['hyperopia', 'cataract', 'dry-eye', 'adie-pupil'],
   urgency: 'routine',

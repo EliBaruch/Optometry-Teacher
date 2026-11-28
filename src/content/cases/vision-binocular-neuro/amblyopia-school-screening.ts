@@ -55,9 +55,9 @@ const amblyopiaSchoolScreening: ClinicalCase = {
     accommodation: { amplitudeD: { OD: 17, OS: 13 } },
   }),
   essentialTests: ['visual-acuity', 'retinoscopy', 'cover-test'],
-  helpfulTests: ['pinhole', 'ophthalmoscopy', 'pupils', 'keratometry'],
+  helpfulTests: ['pinhole', 'ophthalmoscopy', 'pupils', 'keratometry', 'phoropter'],
   diagnosis: 'amblyopia',
-  differentials: ['anisometropia', 'accommodative-esotropia', 'cataract', 'hyperopia'],
+  differentials: ['intermittent-exotropia', 'accommodative-esotropia', 'cataract', 'myopia'],
   urgency: 'routine',
   management:
     'Prescribe the full cycloplegic correction (OD +0.50 DS, OS +3.50 −1.00 × 180) for full-time wear and let glasses alone work first: many children gain two or more lines over about 15 weeks. Recheck every 6–8 weeks; if acuity plateaus, add part-time patching of the right eye (2 hours a day for moderate amblyopia) or atropine penalisation. Treatment works best the younger she is, so start now.',

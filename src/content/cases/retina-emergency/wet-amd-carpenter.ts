@@ -46,6 +46,8 @@ const wetAmdCarpenter: ClinicalCase = {
       OD: { result: 'normal' },
       OS: { result: 'metamorphopsia', center: { x: 0, y: 0 }, radius: 4 },
     },
+    // The grey "thumbprint" he reports is a central scotoma over the submacular blood.
+    fields: { OS: 'central-scotoma' },
     posterior: {
       OD: {
         lesions: [

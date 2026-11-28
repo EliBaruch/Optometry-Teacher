@@ -112,3 +112,54 @@ describe('diagnosis codex', () => {
     }
   });
 });
+
+describe('codex urgency agrees with the cases', () => {
+  it('microbial keratitis is an emergency (College of Optometrists: same-day emergency)', () => {
+    expect(cornea.find((d) => d.id === 'microbial-keratitis')!.typicalUrgency).toBe('emergency');
+  });
+});
+
+/** Hebrew terminology gate for every Hebrew content overlay (diagnoses and cases). */
+describe('Hebrew content terminology', () => {
+  const he = import.meta.glob<{ default: unknown }>(['../he/**/*.ts'], { eager: true });
+  const files = Object.entries(he).map(([file, m]) => ({ file, text: JSON.stringify(m.default) }));
+  const all = (re: RegExp) => files.filter((f) => re.test(f.text)).map((f) => f.file);
+
+  it('loads the overlays', () => {
+    expect(files.length).toBeGreaterThan(40);
+  });
+
+  it('chalazion is כלזיון, never חלזון (snail)', () => {
+    expect(all(/חלזון/)).toEqual([]);
+  });
+
+  it('giant cell arteritis has one name: דלקת עורקים של תאי ענק', () => {
+    const neuroHe = files.find((f) => f.file.endsWith('he/diagnoses/neuro.ts'))!;
+    expect(neuroHe.text).toContain('"name":"דלקת עורקים של תאי ענק"');
+    expect(all(/גיגנטוצלולרית|עורקים ענקית/)).toEqual([]);
+  });
+
+  it('the optic cup is קעירה, never כוס/כוסית', () => {
+    expect(all(/כוסי(ת|ות)/)).toEqual([]);
+    // In the codex a bare "כוס" can only mean the cup (no wine or tea there).
+    expect(files.filter((f) => f.file.includes('/he/diagnoses/') && /(^|[^א-ת])ל?כוס([^א-ת]|$)/.test(f.text)).map((f) => f.file)).toEqual([]);
+  });
+
+  it('Adie is spelled אדי', () => {
+    expect(all(/של עדי|הולמס-עדי/)).toEqual([]);
+  });
+
+  it('redness is אדמומיות', () => {
+    expect(all(/אדמומית([^ו]|$)/)).toEqual([]);
+  });
+
+  it('patients do not address the player in the singular or by title', () => {
+    expect(all(/ידידי|יקירי|שתגיד([^ו]|$)|לוקחת לך |עונה לך |הביא לך /)).toEqual([]);
+    expect(all(/דוקטור|ד״ר|ד"ר/)).toEqual([]);
+  });
+
+  it('no unrecognisable words or misleading decades', () => {
+    expect(all(/לברדן/)).toEqual([]);
+    expect(all(/סבתא שלי, בשנות השמונים/)).toEqual([]);
+  });
+});

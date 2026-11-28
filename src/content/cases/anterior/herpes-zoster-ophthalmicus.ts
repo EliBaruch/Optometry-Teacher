@@ -50,7 +50,7 @@ const hzoCase: ClinicalCase = {
     external: { rash: 'forehead-dermatomal', redEye: ['OD'], tearing: ['OD'], photophobia: true },
   }),
   essentialTests: ['slit-lamp', 'fluorescein'],
-  helpfulTests: ['visual-acuity', 'tonometry', 'pupils', 'motility', 'ophthalmoscopy'],
+  helpfulTests: ['visual-acuity', 'pinhole', 'tonometry', 'pupils', 'motility', 'ophthalmoscopy'],
   diagnosis: 'herpes-zoster-ophthalmicus',
   differentials: ['hsv-keratitis', 'anterior-uveitis', 'bacterial-conjunctivitis', 'viral-conjunctivitis'],
   urgency: 'urgent',

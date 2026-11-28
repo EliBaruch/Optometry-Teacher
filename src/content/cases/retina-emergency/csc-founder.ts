@@ -39,6 +39,8 @@ const cscFounder: ClinicalCase = {
       OS: { sphere: 0.75, cylinder: 0, axis: 180 },
     },
     amsler: { OS: { result: 'metamorphopsia', center: { x: 0, y: 0 }, radius: 3 } },
+    // The "grey smudge in the centre" is a relative central scotoma over the serous blister.
+    fields: { OS: 'central-scotoma' },
     colorVision: { OS: { type: 'normal', severity: 'none', redDesaturation: false } },
     posterior: {
       OS: {

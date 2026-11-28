@@ -48,7 +48,7 @@ const hyperopiaLatentTranslator: ClinicalCase = {
     accommodation: { amplitudeD: { OD: 7.5, OS: 7.5 }, facilityCpm: 7 },
   }),
   essentialTests: ['visual-acuity', 'retinoscopy'],
-  helpfulTests: ['phoropter', 'cover-test', 'convergence', 'slit-lamp'],
+  helpfulTests: ['phoropter', 'cover-test', 'convergence', 'slit-lamp', 'ophthalmoscopy'],
   diagnosis: 'hyperopia',
   differentials: ['presbyopia', 'convergence-insufficiency', 'dry-eye', 'astigmatism'],
   urgency: 'routine',

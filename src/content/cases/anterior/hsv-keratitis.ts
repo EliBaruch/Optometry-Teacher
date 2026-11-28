@@ -48,7 +48,7 @@ const hsvCase: ClinicalCase = {
     external: { redEye: ['OD'], tearing: ['OD'], photophobia: true },
   }),
   essentialTests: ['fluorescein', 'slit-lamp'],
-  helpfulTests: ['visual-acuity', 'tonometry'],
+  helpfulTests: ['visual-acuity', 'tonometry', 'pinhole', 'pupils'],
   diagnosis: 'hsv-keratitis',
   differentials: ['viral-conjunctivitis', 'corneal-abrasion', 'herpes-zoster-ophthalmicus', 'microbial-keratitis', 'anterior-uveitis'],
   urgency: 'urgent',

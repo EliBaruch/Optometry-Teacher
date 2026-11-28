@@ -64,7 +64,7 @@ const rdMaculaOn: ClinicalCase = {
     },
   }),
   essentialTests: ['ophthalmoscopy', 'visual-acuity'],
-  helpfulTests: ['visual-fields', 'slit-lamp', 'tonometry', 'pupils'],
+  helpfulTests: ['visual-fields', 'slit-lamp', 'tonometry', 'pupils', 'pinhole'],
   diagnosis: 'retinal-detachment',
   differentials: ['pvd', 'retinal-tear', 'crao', 'central-serous'],
   urgency: 'emergency',

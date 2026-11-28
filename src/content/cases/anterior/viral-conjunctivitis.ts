@@ -50,7 +50,7 @@ const viralConjCase: ClinicalCase = {
     external: { redEye: ['OD', 'OS'], tearing: ['OD', 'OS'] },
   }),
   essentialTests: ['slit-lamp', 'fluorescein'],
-  helpfulTests: ['visual-acuity'],
+  helpfulTests: ['visual-acuity', 'pinhole'],
   diagnosis: 'viral-conjunctivitis',
   differentials: ['bacterial-conjunctivitis', 'allergic-conjunctivitis', 'hsv-keratitis', 'anterior-uveitis'],
   urgency: 'routine',

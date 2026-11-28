@@ -55,7 +55,7 @@ const brvoElectrician: ClinicalCase = {
     },
   }),
   essentialTests: ['ophthalmoscopy'],
-  helpfulTests: ['visual-acuity', 'visual-fields', 'amsler', 'tonometry', 'pinhole'],
+  helpfulTests: ['visual-acuity', 'visual-fields', 'amsler', 'tonometry', 'pinhole', 'pupils'],
   diagnosis: 'brvo',
   differentials: ['crvo', 'hypertensive-retinopathy', 'npdr', 'diabetic-macular-edema'],
   urgency: 'soon',

@@ -52,7 +52,7 @@ const cataractCase: ClinicalCase = {
     accommodation: { amplitudeD: { OD: 0.5, OS: 0.5 } },
   }),
   essentialTests: ['slit-lamp', 'visual-acuity', 'pinhole'],
-  helpfulTests: ['phoropter', 'ophthalmoscopy', 'amsler', 'retinoscopy', 'pupils'],
+  helpfulTests: ['phoropter', 'ophthalmoscopy', 'amsler', 'retinoscopy', 'pupils', 'tonometry'],
   diagnosis: 'cataract',
   differentials: ['dry-amd', 'myopia', 'presbyopia', 'diabetic-macular-edema'],
   urgency: 'routine',

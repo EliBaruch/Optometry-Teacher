@@ -76,7 +76,7 @@ const cn6PalsyTrucker: ClinicalCase = {
     'The esotropia is incomitant: larger in left gaze and at distance, smaller at near. He turns his face left to keep the eye out of the weak field.',
     'Always look at the discs: bilateral papilloedema makes a sixth-nerve palsy a false-localising sign of raised intracranial pressure.',
     'Normal pupils and lids, and full adduction/elevation/depression, keep this an isolated CN VI rather than CN III or multiple nerves.',
-    'Over 50 with new diplopia: ask the GCA questions and check ESR/CRP every time.',
+    'Why same day, when an isolated microvascular sixth-nerve palsy is often seen within days: he is over 50, so ESR and CRP must be done today to exclude giant cell arteritis, which can take the sight of an eye without warning. His ache around the eye does not reassure; ask the GCA questions every time.',
   ],
   redFlags: [
     'Papilloedema, other cranial nerve or brainstem signs, age under 50 without vascular risk, severe headache, or failure to recover within 3 months.',

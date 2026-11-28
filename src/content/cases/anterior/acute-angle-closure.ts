@@ -62,7 +62,7 @@ const angleClosureCase: ClinicalCase = {
     external: { redEye: ['OD'], tearing: ['OD'], photophobia: true },
   }),
   essentialTests: ['tonometry', 'slit-lamp', 'pupils'],
-  helpfulTests: ['visual-acuity', 'ophthalmoscopy'],
+  helpfulTests: ['visual-acuity', 'pinhole', 'ophthalmoscopy'],
   diagnosis: 'acute-angle-closure',
   differentials: ['anterior-uveitis', 'giant-cell-arteritis', 'microbial-keratitis', 'bacterial-conjunctivitis'],
   urgency: 'emergency',

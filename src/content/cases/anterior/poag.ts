@@ -52,7 +52,7 @@ const poagCase: ClinicalCase = {
     fields: { OD: 'superior-arcuate', OS: 'full' },
   }),
   essentialTests: ['ophthalmoscopy', 'tonometry', 'visual-fields'],
-  helpfulTests: ['pupils', 'slit-lamp', 'visual-acuity'],
+  helpfulTests: ['pupils', 'slit-lamp', 'visual-acuity', 'phoropter'],
   diagnosis: 'poag',
   differentials: ['ocular-hypertension', 'normal-tension-glaucoma', 'pituitary-adenoma', 'acute-angle-closure', 'presbyopia'],
   urgency: 'routine',
