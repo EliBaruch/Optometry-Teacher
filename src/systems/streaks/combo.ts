@@ -104,13 +104,16 @@ export function comboBonusXp(count: number, s: Pick<ScoreBreakdown, 'total' | 'm
   return Math.round(COMBO_XP * ratio * (mult - 1));
 }
 
+/** The step for a single patient outside any run: no combo, no bonus, nothing to reset. */
+function soloStep(): ComboStep {
+  const steady = TIERS[0];
+  return { combo: freshCombo(SINGLE_MODE), outcome: 'solo', prevCount: 0, tier: steady, prevTier: steady, tierUp: false, bonusXp: 0 };
+}
+
 export function applyCase(prev: ComboState, modeId: string, s: CaseScore): ComboStep {
   // A case played on its own belongs to no run: no 'mode:started' ever resets a combo there, so
   // replaying one memorised patient would stack it for ever. It neither builds nor pays a combo.
-  if (modeId === SINGLE_MODE) {
-    const steady = TIERS[0];
-    return { combo: freshCombo(SINGLE_MODE), outcome: 'solo', prevCount: 0, tier: steady, prevTier: steady, tierUp: false, bonusXp: 0 };
-  }
+  if (modeId === SINGLE_MODE) return soloStep();
   const base = prev.modeId === modeId ? prev : freshCombo(modeId);
   const prevTier = tierFor(base.count);
   const cases = base.cases + 1;
@@ -151,6 +154,7 @@ export function applyCase(prev: ComboState, modeId: string, s: CaseScore): Combo
 
 /** A patient left without a diagnosis (timeout / abandoned): the combo ends, nothing else is lost. */
 export function applyFailure(prev: ComboState, modeId: string): ComboStep {
+  if (modeId === SINGLE_MODE) return soloStep();
   const base = prev.modeId === modeId ? prev : freshCombo(modeId);
   const prevTier = tierFor(base.count);
   return {

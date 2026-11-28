@@ -71,6 +71,7 @@ describe('streaks system', () => {
     finish(true);
     finish(true, 'single');
     finish(false, 'single');
+    services.bus.emit('case:failed', { caseId: 'solo-timeout', modeId: 'single', reason: 'timeout' });
     expect(ctlOf(services).combo.get()).toMatchObject({ modeId: 'shift', count: 2 });
     finish(true);
     expect(ctlOf(services).combo.get().count).toBe(3);

@@ -114,7 +114,7 @@ export function onCaseCompleted(ctl: StreaksController, ev: GameEvents['case:com
 
 export function onCaseFailed(ctl: StreaksController, ev: GameEvents['case:failed']): void {
   const step = applyFailure(ctl.combo.get(), ev.modeId);
-  ctl.combo.set(step.combo);
+  if (step.outcome !== 'solo') ctl.combo.set(step.combo);
   ctl.echo.set({
     caseId: ev.caseId, modeId: ev.modeId, step, caseScore: null, prevCaseBest: bestFor(ctl.state.get(), ev.modeId).caseScore,
     newCaseBest: false, day: 'same', usedFreezes: 0, freezeEarned: false, milestones: [], mended: false, lostStreak: 0,
