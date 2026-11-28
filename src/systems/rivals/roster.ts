@@ -77,7 +77,17 @@ export interface Rival {
   slipLabel: string;
   /** The teaching point behind their slip, shown on their profile. */
   slipLesson: string;
-  /** Weekly league points at scale 1. */
+  /**
+   * Weekly league points at scale 1. The league's scale follows the player (next week's scale is the
+   * player's points / 2300), so at a steady level a colleague ends the week at weeklyTarget / 2300 of
+   * the player's points. Each target is 2300 × (their board points per case ÷ a solid hands-on player's)
+   * × (their work rate: patients seen relative to a standard list). Per case over the registry
+   * (solid player 139.4): Cassius 139.2, Amara 123.8, Lucía 121.8, Kenji 110.7, Theo 86.3. Work rate
+   * from the bios: Kenji's fast hands see 15 % more patients; Cassius and Lucía run a standard list;
+   * Amara's textbook charts cost her a fifth of her list; Theo, a first-month resident, is booked
+   * lighter. The best colleague stays a hair under a steady solid player, so a diligent week tops the
+   * board and a casual one still has Theo to catch.
+   */
   weeklyTarget: number;
   /** Relative activity Monday..Sunday. */
   weekRhythm: [number, number, number, number, number, number, number];
@@ -114,7 +124,7 @@ export const ROSTER: readonly Rival[] = [
     skipPrefs: ['tonometry', 'visual-acuity', 'pinhole', 'amsler'],
     slipLabel: 'Skips the “boring” basics',
     slipLesson: 'Acuity and pressure take two minutes each and catch the diagnoses that brilliance walks straight past.',
-    weeklyTarget: 2600,
+    weeklyTarget: 2290,
     weekRhythm: [1.2, 1, 1.1, 1, 1.3, 0.6, 0.3],
     quips: {
       ahead: ['Close. Closer than most. Still mine.', 'I had it at “hello”. You had it at the chart. Both valid.', 'Elegant work-up. Mine was faster.'],
@@ -151,7 +161,7 @@ export const ROSTER: readonly Rival[] = [
     skipPrefs: [],
     slipLabel: 'Orders one test too many',
     slipLesson: 'A focused work-up is a skill: every test should answer a question you are actually asking.',
-    weeklyTarget: 2250,
+    weeklyTarget: 1630,
     weekRhythm: [1, 1.1, 1, 1.1, 1, 0.5, 0.1],
     quips: {
       ahead: ['Slow is smooth, smooth is right.', 'Every box ticked. The patient deserved it.', 'Lovely effort. Check the fundus every time and you will catch me.'],
@@ -188,7 +198,7 @@ export const ROSTER: readonly Rival[] = [
     skipPrefs: ['ophthalmoscopy', 'visual-fields', 'pupils'],
     slipLabel: 'Rushes the slow, careful exams',
     slipLesson: 'A quick refraction never explains acuity that lenses and pinhole cannot fix — check the pupils, the fields and the fundus.',
-    weeklyTarget: 1950,
+    weeklyTarget: 2100,
     weekRhythm: [1.3, 1.2, 1.2, 1.2, 1.1, 0.9, 0.8],
     quips: {
       ahead: ['Done before the kettle boiled.', 'Speed is a skill too. Catch me if you can.', 'Next! …Oh, you are still charting.'],
@@ -225,7 +235,7 @@ export const ROSTER: readonly Rival[] = [
     skipPrefs: [],
     slipLabel: 'Triages a notch too gently',
     slipLesson: 'Reassurance is kindness only when the timing is right: urgency is part of the diagnosis.',
-    weeklyTarget: 1600,
+    weeklyTarget: 2010,
     weekRhythm: [1, 1, 0.9, 1, 1, 0.8, 0.6],
     quips: {
       ahead: ['Pearl: ask about contact lenses in every red eye.', 'You are close — keep asking one more history question.', 'Good instincts. Trust your slit lamp a little more.'],
@@ -262,7 +272,7 @@ export const ROSTER: readonly Rival[] = [
     skipPrefs: [],
     slipLabel: 'Anchors on the first impression',
     slipLesson: 'Form a differential early, but let the findings overrule it — anchoring is the commonest diagnostic error.',
-    weeklyTarget: 950,
+    weeklyTarget: 1070,
     weekRhythm: [1, 1, 1, 1, 1, 0.7, 0.7],
     quips: {
       ahead: ['I got one! I actually got one!', 'Mnemonics for the win.', 'Phew. I checked my notes twice.'],

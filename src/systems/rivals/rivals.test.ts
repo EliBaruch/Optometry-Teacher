@@ -88,6 +88,27 @@ describe('week maths', () => {
   });
 });
 
+describe('weekly board balance', () => {
+  const T = (id: string) => RIVAL_BY_ID[id as keyof typeof RIVAL_BY_ID]!.weeklyTarget;
+  // nextScale(): a steady player's points are 2300 × scale, so 2300 is "a solid player's week" at scale 1.
+  const STEADY = 2300;
+  it('no colleague out-earns a steady solid player who matches them case for case', () => {
+    for (const r of ROSTER) expect(r.weeklyTarget).toBeLessThanOrEqual(STEADY);
+  });
+  it('orders the board by per-case quality and work rate', () => {
+    // Kenji's volume keeps him just above Lucía, who out-scores him case for case on a standard list;
+    // Lucía sees more patients than meticulous Amara at the same quality; Theo trails.
+    expect(ROSTER.map((r) => r.id).sort((a, b) => T(b) - T(a))).toEqual(['vex', 'mori', 'reyes', 'okafor', 'lindqvist']);
+    expect(T('mori') / T('reyes')).toBeLessThan(1.1);
+    expect(T('lindqvist')).toBeLessThan(STEADY / 2); // a casual half-week still overtakes someone
+  });
+  it('a solid 40-patient week tops the board at the strongest division', () => {
+    const solidWeek = 40 * 139.4;
+    const scale = 2.2; // nextScale's cap, where such a player settles
+    for (const r of ROSTER) expect(r.weeklyTarget * scale).toBeLessThan(solidWeek);
+  });
+});
+
 describe('points', () => {
   it('scale with learning quality, not time', () => {
     const great = score(true, 1250);

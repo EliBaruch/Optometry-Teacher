@@ -47,7 +47,7 @@ abbreviation, use it (OD/OS, RAPD, IOP, C/D, VA, NPC) — inside Hebrew text.
 | keratometry | קרטומטריה |
 | pupils, RAPD | אישונים, RAPD (פגם אישוני אפרנטי יחסי) |
 | cover test, phoria, tropia | מבחן כיסוי, פוריה, טרופיה |
-| strabismus, eso/exo | פזילה, אזו/אקזו (פזילה פנימה/החוצה) |
+| strabismus, eso/exo | פזילה, אזו/אקסו (פזילה פנימה/החוצה; אזוטרופיה, אקסוטרופיה, אקסופוריה) |
 | motility | תנועות עיניים |
 | near point of convergence | נקודת התכנסות קרובה (NPC) |
 | accommodation amplitude | משרעת אקומודציה |

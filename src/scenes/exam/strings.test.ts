@@ -30,7 +30,10 @@ describe('Hebrew chart wording', () => {
   });
   it('re-expresses labels and common values', () => {
     expect(localizeFinding({ label: 'Ret reflex', value: 'Normal — crisp, even reflex' }, 'he')).toEqual({ label: 'רפלקס ברטינוסקופיה', value: 'תקין: רפלקס חד ואחיד' });
-    expect(chartValueHe('30Δ constant L exotropia with 8Δ R hyper')).toBe('30Δ אקזוטרופיה קבועה בעין שמאל עם 8Δ היפר ימין');
+    expect(chartValueHe('30Δ constant L exotropia with 8Δ R hyper')).toBe('30Δ אקסוטרופיה קבועה בעין שמאל עם 8Δ היפר ימין');
+    expect(chartValueHe('6Δ exophoria')).toBe('6Δ אקסופוריה');
+    expect(chartValueHe('intermittent exotropia')).toBe('אקסוטרופיה לסירוגין');
+    expect(chartValueHe('4Δ esophoria')).toBe('4Δ אזופוריה');
     expect(chartValueHe('3.0 mm, greater in the light (larger pupil OD)')).toBe('3.0 מ״מ, גדולה יותר באור (האישון הגדול: OD)');
     expect(chartValueHe('+2.75 −0.50 × 090')).toBe('+2.75 −0.50 × 090');
   });
@@ -55,5 +58,30 @@ describe('Hebrew chart wording, editor round 3', () => {
   it('uses singular count forms', () => {
     expect(S.he.trayCount(1, 5)).toBe('בוצעה בדיקה אחת מתוך 5');
     expect(S.he.historyCount(1, 9)).toBe('נשאלה שאלה אחת מתוך 9');
+  });
+});
+
+describe('Hebrew chart wording, fix round W10', () => {
+  const he = (label: string, value: string) => localizeFinding({ label, value }, 'he');
+  it('does not repeat "at the disc" after the disc-haemorrhage label', () => {
+    expect(he('Disc haemorrhage', 'at the disc')).toEqual({ label: 'דימום בדיסקה', value: 'קיים' });
+    expect(he('Disc haemorrhage', 'several, at the disc').value).toBe('כמה');
+    expect(he('Flame haemorrhages', 'at the disc').value).toBe('בדיסקה');
+  });
+  it('spells exo-deviations with ס, like the diagnosis cards', () => {
+    for (const v of ['20Δ constant R exotropia', '8Δ exophoria', 'intermittent exotropia']) expect(chartValueHe(v)).not.toContain('אקזו');
+  });
+  it('words a macula-off detachment and the curtain over it', () => {
+    expect(chartValueHe('Detached (macula-off)')).toBe('רשתית מנותקת (המקולה מעורבת)');
+    expect(chartValueHe('Rhegmatogenous, superotemporal + inferotemporal, macula-off')).toBe('רגמטוגנית, טמפורלי עליון + טמפורלי תחתון, המקולה מעורבת');
+    expect(chartValueHe('Rhegmatogenous, superotemporal + superonasal, macula-on')).toBe('רגמטוגנית, טמפורלי עליון + נזאלי עליון, המקולה צמודה');
+    expect(chartValueHe('Nasal peripheral loss — fixation spared')).toBe('אובדן היקפי נזאלי: הקיבוע נשמר');
+    expect(chartValueHe('Inferior peripheral loss — fixation spared')).toBe('אובדן היקפי תחתון: הקיבוע נשמר');
+    expect(chartValueHe('Nasal field loss — fixation involved (macula off)')).toBe('אובדן שדה נזאלי: הקיבוע מעורב (המקולה מנותקת)');
+    expect(chartValueHe('Superior nasal step')).toBe('מדרגה נזאלית עליונה');
+    expect(chartValueHe('0.8, superior rim thinning')).toBe('0.8, דילול בקצה העליון של הטבעת');
+  });
+  it('words the Horner dilation lag', () => {
+    expect(chartValueHe('Slow to dilate in the dark (anisocoria greater at 5 s than at 15 s)')).toBe('מתרחב לאט בחושך (האניסוקוריה גדולה יותר אחרי 5 שנ׳ מאשר אחרי 15 שנ׳)');
   });
 });

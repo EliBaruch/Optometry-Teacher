@@ -122,6 +122,14 @@ describe('abnormal pupils', () => {
     expect(lagEye(buildFindings(40))).toBeNull();
     expect(lagEye(buildFindings(40, { pupils: { sizeLightMm: { OD: 3.8, OS: 3 }, sizeDarkMm: { OD: 6.8, OS: 6 } } }))).toBeNull();
   });
+  it('lagEye is null for a miotic inflamed eye without ptosis, however anisocoric in the dark', () => {
+    // keratitis / iritis: the painful eye is small in light and dark (ciliary spasm), no sympathetic lesion
+    const keratitis = buildFindings(22, { pupils: { sizeLightMm: { OD: 2.5 }, sizeDarkMm: { OD: 4 } }, anterior: { OD: { lids: ['lid-edema'] } } });
+    expect(lagEye(keratitis)).toBeNull();
+    expect(profiles(keratitis).OD.lag).toBe(false);
+    // the same pupils with a ptosis on the small side are a Horner picture
+    expect(lagEye(buildFindings(22, { pupils: { sizeLightMm: { OD: 2.5 }, sizeDarkMm: { OD: 4 } }, external: { ptosis: ['OD'] } }))).toBe('OD');
+  });
   const adie = buildFindings(45, { pupils: { sizeLightMm: { OD: 6 }, sizeDarkMm: { OD: 6.4 }, reactivity: { OD: 'tonic' }, nearResponse: 'light-near-dissociation' } });
   it('Adie: weak light reaction, and a slow redilation after near (tonic)', () => {
     const sim = new PupilSim(profiles(adie));

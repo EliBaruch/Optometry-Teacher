@@ -88,7 +88,7 @@ const LABELS: Record<string, string> = {
 
 type Rule = [RegExp, string | ((...m: string[]) => string)];
 
-const TROPIA: Record<string, string> = { eso: 'אזו', exo: 'אקזו', hyper: 'היפר', hypo: 'היפו' };
+const TROPIA: Record<string, string> = { eso: 'אזו', exo: 'אקסו', hyper: 'היפר', hypo: 'היפו' };
 const SIDE: Record<string, string> = { R: 'בעין ימין', L: 'בעין שמאל', alternating: 'מתחלפת' };
 /** Cover-test distance/near patterns (src/minigames/cover-test/strings.ts). */
 const PATTERN: Record<string, string> = {
@@ -109,6 +109,10 @@ const AMSLER_KIND: Record<string, string> = {
 const amslerSize = (size: string) => (size === 'fills the grid' ? 'ממלאת את כל הרשת' : `ברוחב ${size.replace(/ across$/, '')}`);
 /** Van Herick descriptions (src/minigames/slit-lamp/strings.ts `vhDesc`). */
 const VH: Record<string, string> = { 'wide open': 'פתוחה לרווחה', open: 'פתוחה', narrow: 'צרה', 'closure possible': 'סגירה אפשרית' };
+/** Retinal detachment kinds (src/minigames/ophthalmoscopy/strings.ts `detKind`). */
+const DET_KIND: Record<string, string> = { Rhegmatogenous: 'רגמטוגנית', Serous: 'סרוזית', Tractional: 'טרקציונית' };
+/** Field sides as the visual-fields chart names them (src/minigames/visual-fields/strings.ts he `anat`). */
+const VF_SIDE: Record<string, string> = { Superior: 'עליון', Inferior: 'תחתון', Nasal: 'נזאלי', Temporal: 'טמפורלי' };
 
 const RULES: Rule[] = [
   // ---- cover test
@@ -168,6 +172,8 @@ const RULES: Rule[] = [
   [/Dull \/ reduced/g, 'עמום או מופחת'],
   [/ISNT rim intact/g, 'טבעת העצב שומרת על כלל ISNT'],
   [/inferior rim thinning/g, 'דילול בקצה התחתון של הטבעת'],
+  [/superior rim thinning/g, 'דילול בקצה העליון של הטבעת'],
+  [/diffuse rim thinning/g, 'דילול מפושט של הטבעת'],
   [/\(asymmetric vs fellow eye\)/g, '(לא סימטרי מול העין השנייה)'],
   [/Cup filled in by swelling/g, 'הקעירה התמלאה מהנפיחות'],
   [/Healthy pink rim, sharp margins/g, 'טבעת ורודה ובריאה, גבולות חדים'],
@@ -183,6 +189,7 @@ const RULES: Rule[] = [
   [/copper wiring/g, 'חוטי נחושת'],
   [/Flat, foveal reflex present/g, 'שטוחה, רפלקס הפובאה קיים'],
   [/Pigment clumping, detached \(macula-off\)/g, 'גושי פיגמנט, רשתית מנותקת (המקולה מעורבת)'],
+  [/\b[Dd]etached \(macula-off\)/g, 'רשתית מנותקת (המקולה מעורבת)'],
   [/Macular oedema/gi, 'בצקת מקולרית'],
   [/Cherry-red spot/g, 'כתם דובדבן אדום'],
   [/Geographic atrophy/g, 'ניוון גאוגרפי'],
@@ -193,7 +200,7 @@ const RULES: Rule[] = [
   [/drusen/gi, 'דרוזן'],
   [/Attached, no tears or lattice/g, 'צמודה, בלי קרעים או ניוון סורגי'],
   [/Serous, macular, macula-off/g, 'סרוזית, באזור המקולה, המקולה מעורבת'],
-  [/Rhegmatogenous, ([a-z +]+), macula-on/g, (_m, q) => `רגמטוגנית, ${q}, המקולה צמודה`],
+  [/(Rhegmatogenous|Serous|Tractional), ([a-z +]+), macula-(on|off)/g, (_m, k, q, m) => `${DET_KIND[k]}, ${q}, ${m === 'on' ? 'המקולה צמודה' : 'המקולה מעורבת'}`],
   [/Haemorrhage — fundus detail obscured/g, 'דימום: פרטי קרקעית העין מוסתרים'],
   [/Weiss ring \(posterior vitreous detachment\)/g, 'טבעת וייס (היפרדות זגוגית אחורית)'],
   [/Pigment dust \(Shafer's sign — look for a retinal break\)/g, 'אבק פיגמנט (סימן שייפר: חפשו קרע ברשתית)'],
@@ -223,7 +230,7 @@ const RULES: Rule[] = [
   [/greater in the dark/g, 'גדולה יותר בחושך'],
   [/\(larger pupil (OD|OS)\)/g, '(האישון הגדול: $1)'],
   [/\(smaller pupil (OD|OS)\)/g, '(האישון הקטן: $1)'],
-  [/Slow to dilate in the dark \((\d+) s > (\d+) s\)/g, 'מתרחב לאט בחושך ($1 שנ׳ לעומת $2 שנ׳)'],
+  [/Slow to dilate in the dark \(anisocoria greater at (\d+) s than at (\d+) s\)/g, 'מתרחב לאט בחושך (האניסוקוריה גדולה יותר אחרי $1 שנ׳ מאשר אחרי $2 שנ׳)'],
   [/\bPtosis\b/g, 'צניחת עפעף'],
   [/(\d+(?:\.\d+)?) mm\b/g, '$1 מ״מ'],
   // ---- retinoscopy
@@ -319,7 +326,9 @@ const RULES: Rule[] = [
   [/(Superior|Inferior) arcuate — respects the horizontal meridian/g, (_m, s) => `פגם קשתי ${s === 'Superior' ? 'עליון' : 'תחתון'}: נעצר בקו האמצע האופקי`],
   [/Near-total loss — small temporal island only/g, 'אובדן כמעט מלא: נשאר רק אי קטן בצד הרקה'],
   [/Enlarged blind spot/g, 'נקודה עיוורת מוגדלת'],
-  [/Inferior peripheral loss — fixation spared/g, 'אובדן היקפי תחתון: הקיבוע נשמר'],
+  [/(Superior|Inferior|Nasal|Temporal) peripheral loss — fixation spared/g, (_m, s) => `אובדן היקפי ${VF_SIDE[s]}: הקיבוע נשמר`],
+  [/(Superior|Inferior|Nasal|Temporal) field loss — fixation involved \(macula off\)/g, (_m, s) => `אובדן שדה ${VF_SIDE[s]}: הקיבוע מעורב (המקולה מנותקת)`],
+  [/Superior nasal step/g, 'מדרגה נזאלית עליונה'],
   [/Inferior altitudinal — respects the horizontal meridian/g, 'פגם אלטיטודינלי תחתון: נעצר בקו האמצע האופקי'],
   [/(Left|Right) \((nasal|temporal)\) hemianopia — respects the vertical meridian/g, (_m, s, t) =>
     `המיאנופסיה ${s === 'Left' ? 'שמאלית' : 'ימנית'} (${t === 'nasal' ? 'נזאלית' : 'טמפורלית'}): נעצרת בקו האמצע האנכי`],
@@ -366,8 +375,18 @@ export function isolateLtr(text: string): string {
     : text;
 }
 
+/**
+ * A disc haemorrhage sits at the disc by definition, and its Hebrew label already says so ("דימום בדיסקה"):
+ * the value keeps only the amount, or reads "present", instead of repeating "בדיסקה".
+ */
+function withoutRepeatedPlace(label: string, value: string): string {
+  if (label !== 'Disc haemorrhage') return value;
+  const rest = value.replace(/(?:^|,\s*)at the disc$/, '').replace(/,\s*$/, '').trim();
+  return rest || 'Present';
+}
+
 /** Row text in the player's language. English passes through untouched. */
 export function localizeFinding(f: Pick<RevealedFinding, 'label' | 'value'>, locale: Locale): { label: string; value: string } {
   if (locale !== 'he') return { label: f.label, value: f.value };
-  return { label: chartLabelHe(f.label), value: isolateLtr(chartValueHe(f.value)) };
+  return { label: chartLabelHe(f.label), value: isolateLtr(chartValueHe(withoutRepeatedPlace(f.label, f.value))) };
 }

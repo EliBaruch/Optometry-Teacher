@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { buildFindings, type FieldDefect } from '@core';
+import { buildFindings, type ClinicalCase, type FieldDefect } from '@core';
 import { defectOf, describeEye, FAMILIES, FAMILY_SIDES, localise, patternOf, samePattern } from './interpret';
-import { report } from './report';
+import { report, reportFor } from './report';
 
 const P = { name: 'T', age: 60, sex: 'F' as const, avatar: { skin: 2 as const, hair: 'short' as const, hairColor: '#000', irisColor: '#333', outfit: '#444' } };
 const loc = (od: FieldDefect, os: FieldDefect) => localise(patternOf(od, 'OD'), patternOf(os, 'OS'));
@@ -86,8 +86,45 @@ describe('report', () => {
     const r = report(buildFindings(58, { fields: { OS: 'curtain-inferior' } }), P);
     expect(r[1]).toMatchObject({ flag: 'critical', value: 'Inferior peripheral loss — fixation spared' });
   });
+  it('a curtain over a macula-off detachment involves fixation', () => {
+    const f = buildFindings(66, { fields: { OD: 'curtain-nasal' }, posterior: { OD: { detachment: { zones: ['superotemporal'], maculaOff: true } } } });
+    expect(report(f, P)[0]).toMatchObject({ flag: 'critical', value: 'Nasal field loss — fixation involved (macula off)' });
+    expect(reportFor(f, 'he')[0]!.value).toContain('הקיבוע מעורב');
+    expect(reportFor(f, 'he')[0]!.value).not.toContain('נשמר');
+  });
   it('never uses words players must not see', () => {
     const all: FieldDefect[] = ['full', 'constricted', 'central-scotoma', 'temporal-island', 'nasal-step'];
     for (const d of all) expect(describeEye(d, 'OD')).not.toMatch(/sin|deadly|vice/i);
+  });
+});
+
+const caseMods = import.meta.glob<{ default: ClinicalCase | ClinicalCase[] }>(['../../content/cases/**/*.ts', '!**/*.test.ts'], { eager: true });
+const CASES = Object.entries(caseMods).filter(([f]) => !f.includes('.test.')).flatMap(([, m]) => (Array.isArray(m.default) ? m.default : [m.default]));
+const byId = (id: string) => CASES.find((c) => c.id === id);
+
+describe.skipIf(!byId('rd-macula-on') || !byId('rd-macula-off-pseudophakic'))('retinal detachment cases', () => {
+  it('macula-on: the curtain spares fixation (EN and HE)', () => {
+    const k = byId('rd-macula-on')!;
+    const row = report(k.findings, k.patient).find((r) => r.eye === 'OS')!;
+    expect(row.value).toBe('Inferior peripheral loss — fixation spared');
+    expect(reportFor(k.findings, 'he').find((r) => r.eye === 'OS')!.value).toContain('הקיבוע נשמר');
+  });
+  it('macula-off: the curtain involves fixation (EN and HE)', () => {
+    const k = byId('rd-macula-off-pseudophakic')!;
+    const row = report(k.findings, k.patient).find((r) => r.eye === 'OD')!;
+    expect(row.value).toBe('Nasal field loss — fixation involved (macula off)');
+    expect(row.value).not.toContain('spared');
+    const he = reportFor(k.findings, 'he').find((r) => r.eye === 'OD')!.value;
+    expect(he).toContain('הקיבוע מעורב');
+    expect(he).not.toContain('נשמר');
+  });
+  it('no case charts "fixation spared" for an eye whose macula is off', () => {
+    for (const k of CASES) {
+      for (const r of report(k.findings, k.patient)) {
+        if (r.eye === 'OD' || r.eye === 'OS') {
+          if (k.findings.posterior[r.eye].detachment?.maculaOff) expect(`${k.id} ${r.eye} ${r.value}`).not.toContain('fixation spared');
+        }
+      }
+    }
   });
 });
