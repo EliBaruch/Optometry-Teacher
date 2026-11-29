@@ -1,5 +1,5 @@
 import {
-  EMERGENCY_COUNTDOWN_SEC, createRng, pickStrings, pickCase, type ClinicalCase, type GameServices, type ModeModule, type RunSnapshot,
+  EMERGENCY_COUNTDOWN_HARD_SEC, EMERGENCY_COUNTDOWN_SEC, createRng, pickStrings, pickCase, type ClinicalCase, type GameServices, type ModeModule, type RunSnapshot,
 } from '@core';
 import { casesCompleted, ensureTracking } from './experience';
 import { S } from './strings';
@@ -130,6 +130,7 @@ const codeRed: ModeModule = {
     // A FALLBACK for urgent cases without their own emergency timer: core's advanceRun()
     // starts each case with `kase.emergency?.timeLimitSec ?? rules.timeLimitSec`.
     timeLimitSec: CODE_RED_FALLBACK_SEC,
+    timeLimitMaxSec: EMERGENCY_COUNTDOWN_HARD_SEC,
     scoreMultiplier: 1.5,
     hints: false,
     autoRun: true,

@@ -8,6 +8,8 @@ export interface ModeRules {
   lives?: number;
   /** Fallback timer (seconds) for cases that have no emergency timer of their own */
   timeLimitSec?: number;
+  /** Longest timer a case of this mode can carry, when some cases get more than `timeLimitSec` (for the mode card only) */
+  timeLimitMaxSec?: number;
   /** Multiplier applied to case scores for this mode */
   scoreMultiplier?: number;
   /** Whether the player may use hints */

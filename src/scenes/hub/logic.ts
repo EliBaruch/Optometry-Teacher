@@ -11,7 +11,8 @@ export function ruleChips(rules: ModeRules, locale: Locale = 'en'): RuleChip[] {
   if (rules.length === 'endless') out.push({ text: t.endless, tone: 'teal' });
   else out.push({ text: t.patients(rules.length), tone: 'blue' });
   if (rules.lives != null) out.push({ text: t.lives(rules.lives), tone: 'red' });
-  if (rules.timeLimitSec) out.push({ text: rules.timeLimitSec >= 120 && rules.timeLimitSec % 60 === 0 ? t.minEach(rules.timeLimitSec / 60) : t.secEach(rules.timeLimitSec), tone: 'orange' });
+  if (rules.timeLimitSec && (rules.timeLimitMaxSec ?? 0) > rules.timeLimitSec) out.push({ text: t.secAtLeast(rules.timeLimitSec), tone: 'orange' });
+  else if (rules.timeLimitSec) out.push({ text: rules.timeLimitSec >= 120 && rules.timeLimitSec % 60 === 0 ? t.minEach(rules.timeLimitSec / 60) : t.secEach(rules.timeLimitSec), tone: 'orange' });
   if (rules.scoreMultiplier && rules.scoreMultiplier !== 1) out.push({ text: t.scoreMult(+rules.scoreMultiplier.toFixed(2)), tone: 'yellow' });
   if (rules.hints === false) out.push({ text: t.noHints, tone: 'purple' });
   return out;

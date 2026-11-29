@@ -7,6 +7,8 @@ describe('hub logic', () => {
     expect(rulesSummary({ length: 1 })).toEqual(['1 patient']);
     expect(rulesSummary({ length: 'endless', lives: 3, timeLimitSec: 90, scoreMultiplier: 1.5, hints: false }))
       .toEqual(['Endless', '3 lives', '90 s each', '×1.5 score', 'No hints']);
+    expect(rulesSummary({ length: 4, timeLimitSec: 150, timeLimitMaxSec: 180 })).toEqual(['4 patients', 'At least 150 s each']);
+    expect(rulesSummary({ length: 4, timeLimitSec: 150, timeLimitMaxSec: 180 }, 'he')).toEqual(['4 מטופלים', 'לפחות 150 שניות לכל מטופל']);
   });
   it('sorts by order then id', () => {
     expect(byOrder([{ id: 'b', order: 1 }, { id: 'a', order: 1 }, { id: 'c', order: 0 }]).map((x) => x.id)).toEqual(['c', 'a', 'b']);
