@@ -42,6 +42,7 @@
 .sl-sec { padding: 7px 10px 8px; border-radius: 15px; position: relative; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08); }
 .sl-sec--row { display: flex; gap: 12px; align-items: flex-start; }
 .sl-sec--row > div:first-child { flex: 1; }
+.sl-sec--lids { display: flex; flex-direction: column; gap: 7px; }
 .sl-sec__t { margin: 0 0 5px; font: 700 0.66rem/1 var(--lm-font-ui); letter-spacing: 0.14em; text-transform: uppercase; color: var(--lm-ink-3); }
 .sl-presets { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; }
 .sl-preset { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 5px 2px 5px; border-radius: 11px; cursor: pointer; font-size: 0.66rem; font-weight: 640; letter-spacing: 0.02em; color: var(--lm-ink-3) !important; transition: transform var(--lm-dur-fast) var(--lm-ease-out), background var(--lm-dur-ui), border-color var(--lm-dur-ui), color var(--lm-dur-ui); }

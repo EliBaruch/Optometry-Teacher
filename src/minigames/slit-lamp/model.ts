@@ -37,6 +37,11 @@ export interface LampSetting {
   lightsOff: boolean;
   /** The examiner draws the lower lid down, exposing the inferior fornix and palpebral conjunctiva. */
   lidDown?: boolean;
+  /**
+   * The examiner everts the upper lid (the patient looks down), exposing the superior tarsal conjunctiva:
+   * the only place giant papillae are seen. Not combined with `lidDown`.
+   */
+  lidEverted?: boolean;
 }
 
 export const TECHNIQUES: Technique[] = ['diffuse', 'broad', 'section', 'conical', 'retro'];
@@ -108,8 +113,14 @@ export function clarity(sign: string, s: LampSetting, grade = 0): number {
     case 'lids/anterior-blepharitis': case 'lids/trichiasis':
       return white * by({ diffuse: hi ? 1 : 0.4, broad: hi ? 0.95 : 0.4, section: 0.2, conical: 0.2, retro: 0.2 });
     // papillae and follicles live on the palpebral conjunctiva: the lid has to be drawn down to see them
-    case 'conj/papillae': case 'conj/giant-papillae': case 'conj/follicles':
+    // (fine papillae also show on the upper tarsal plate when the upper lid is everted)
+    case 'conj/papillae':
+      return white * (s.lidDown || s.lidEverted ? 1 : 0.3) * by({ diffuse: hi ? 1 : 0.4, broad: hi ? 0.95 : 0.4, section: 0.2, conical: 0.2, retro: 0.2 });
+    case 'conj/follicles':
       return white * (s.lidDown ? 1 : 0.3) * by({ diffuse: hi ? 1 : 0.4, broad: hi ? 0.95 : 0.4, section: 0.2, conical: 0.2, retro: 0.2 });
+    // giant papillae are an upper tarsal sign: 1 mm cobblestones, plain at any power, but only on the everted upper lid
+    case 'conj/giant-papillae':
+      return white * (s.lidEverted ? 1 : 0.3) * by({ diffuse: 1, broad: 0.95, section: 0.2, conical: 0.2, retro: 0.2 });
     // — cornea
     case 'cornea/stroma/ulcer': case 'cornea/stroma/infiltrate': case 'cornea/deposits/foreign-body':
     case 'cornea/deposits/rust-ring': case 'cornea/stroma/pannus':
@@ -179,7 +190,8 @@ export function techniqueHint(sign: string, locale: Locale = 'en'): string {
   if (sign === 'iris/transillumination') return he ? HINT_HE.transillum : 'Retro-illumination: bounce light off the fundus and look for light through the iris.';
   if (sign.startsWith('iris/')) return he ? HINT_HE.iris : 'Broad beam or diffuse light, 16×, across the iris surface.';
   if (sign.startsWith('lens/')) return he ? HINT_HE.lens : 'Optic section through the pupil, or retro-illumination against the red reflex, 16×+.';
-  if (sign === 'conj/papillae' || sign === 'conj/giant-papillae' || sign === 'conj/follicles') return he ? HINT_HE.palpebral : 'Draw the lower lid down (V) and look at the palpebral conjunctiva in diffuse light at 16× or more: papillae are red tiles with a central vessel, follicles are pale domes with vessels round the base.';
+  if (sign === 'conj/giant-papillae') return he ? HINT_HE.upperTarsal : 'Evert the upper lid (U) and look at the tarsal conjunctiva in diffuse light: giant papillae are flat-topped cobblestones 1 mm or more across, with mucus between them.';
+  if (sign === 'conj/papillae' || sign === 'conj/follicles') return he ? HINT_HE.palpebral : 'Draw the lower lid down (V) and look at the palpebral conjunctiva in diffuse light at 16× or more: papillae are red tiles with a central vessel, follicles are pale domes with vessels round the base.';
   if (r === 'lids' || r === 'conj') return he ? HINT_HE.lidsConj : 'Diffuse light at low power for the lids and bulbar conjunctiva — then draw the lower lid down (V) at 16× for papillae or follicles.';
   return he ? HINT_HE.fallback : 'Change the beam, magnification or filter and look again.';
 }
@@ -198,10 +210,13 @@ export interface Site {
   x: number;
   y: number;
   radius: number;
-  /** Matches any click inside this anatomical zone. */
-  zone?: 'lids' | 'conj' | 'cornea';
+  /** Matches any click inside this anatomical zone (`tarsal`: only on the everted upper tarsal plate). */
+  zone?: Zone;
   weight: number;
 }
+
+/** Where a tap lands. `tarsal` is the conjunctiva of the everted upper lid. */
+export type Zone = 'lids' | 'conj' | 'cornea' | 'tarsal';
 
 type Pt = [number, number];
 const centroid = (pts: Pt[]): Pt => {
@@ -229,7 +244,7 @@ export function conePos(seed: number, eye: Eye): { x: number; y: number } {
 export function buildSites(f: PatientFindings, eye: Eye, seed: number): Site[] {
   const a = f.anterior[eye];
   const out: Site[] = [];
-  const add = (sign: string | undefined, region: RegionId, shape: { x?: number; y?: number; r?: number; zone?: Site['zone'] }, grade?: string, weight = 1) => {
+  const add = (sign: string | undefined, region: RegionId, shape: { x?: number; y?: number; r?: number; zone?: Zone }, grade?: string, weight = 1) => {
     if (!sign) return;
     out.push({
       id: `${eye}:${sign}`, eye, region, sign, grade, x: shape.x ?? 0, y: shape.y ?? 0, radius: shape.r ?? 0, zone: shape.zone, weight,
@@ -240,6 +255,8 @@ export function buildSites(f: PatientFindings, eye: Eye, seed: number): Site[] {
   for (const c of a.conjunctiva) {
     if (c === 'normal' || c === 'preauricular-node') continue;
     if (c === 'pterygium') add(conjPath(c), 'conj', { x: nas * 7.2, y: 0.4, r: 3.4 });
+    // giant papillae sit on the upper tarsal plate and nowhere else
+    else if (c === 'giant-papillae') add(conjPath(c), 'conj', { zone: 'tarsal' });
     else add(conjPath(c), 'conj', { zone: 'conj' });
   }
   const dendr = centroid(stainGeometry('dendritic', seed).lines.flatMap((l) => l.pts));
@@ -285,14 +302,18 @@ export function buildSites(f: PatientFindings, eye: Eye, seed: number): Site[] {
 
 /** Which anatomical zone a point falls in, given the fissure outline (mm). */
 export function zoneOf(fissure: Pt[], x: number, y: number): 'lids' | 'conj' | 'cornea' {
+  if (!insidePoly(fissure, x, y)) return 'lids';
+  return Math.hypot(x, y) <= 5.9 ? 'cornea' : 'conj';
+}
+
+function insidePoly(poly: Pt[], x: number, y: number): boolean {
   let inside = false;
-  for (let i = 0, j = fissure.length - 1; i < fissure.length; j = i++) {
-    const [xi, yi] = fissure[i]!;
-    const [xj, yj] = fissure[j]!;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i]!;
+    const [xj, yj] = poly[j]!;
     if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
   }
-  if (!inside) return 'lids';
-  return Math.hypot(x, y) <= 5.9 ? 'cornea' : 'conj';
+  return inside;
 }
 
 /** Fissure polygon in mm (+x examiner's right) for the current eye state. */
@@ -302,8 +323,30 @@ export function fissureMm(s: EyeState): Pt[] {
   return pts.map(([x, y]) => [(x - g.ix) / g.pxmm, (y - g.iy) / g.pxmm] as Pt);
 }
 
-export function siteHit(site: Site, x: number, y: number, zone: 'lids' | 'conj' | 'cornea'): boolean {
-  if (site.zone) return site.zone === zone || (site.zone === 'conj' && zone === 'cornea' && Math.hypot(x, y) > 5.2);
+/** Outline of the everted upper tarsal plate in mm (+x examiner's right) about the resting corneal centre. */
+export function tarsusMm(s: EyeState): Pt[] {
+  const g = eyeGeometry(1000, 600, { ...s, gaze: { x: 0, y: 0 }, lowerLidDown: 0, upperLidEverted: 1 });
+  const t = g.tarsus!;
+  return [...t.margin, ...[...t.fold].reverse()].map(([x, y]) => [(x - g.cx) / g.pxmm, (y - g.cy) / g.pxmm] as Pt);
+}
+
+/** The lid outlines of one eye for each lid position (mm). */
+export interface LidView { fissure: Pt[]; fissureLidDown: Pt[]; tarsus: Pt[] }
+export const lidView = (s: EyeState): LidView => ({ fissure: fissureMm(s), fissureLidDown: fissureMm({ ...s, lowerLidDown: 1 }), tarsus: tarsusMm(s) });
+
+/**
+ * The zone under a tap for the current lid position. With the upper lid everted the patient looks down
+ * and the tarsal plate is what is being examined: a tap anywhere else is not a tag (null).
+ */
+export function zoneInView(v: LidView, s: LampSetting, x: number, y: number): Zone | null {
+  if (s.lidEverted) return insidePoly(v.tarsus, x, y) ? 'tarsal' : null;
+  return zoneOf(s.lidDown ? v.fissureLidDown : v.fissure, x, y);
+}
+
+export function siteHit(site: Site, x: number, y: number, zone: Zone): boolean {
+  if (site.zone === 'tarsal') return zone === 'tarsal';
+  // the tarsal plate is conjunctiva: conjunctival signs may be named on it
+  if (site.zone) return site.zone === zone || (site.zone === 'conj' && (zone === 'tarsal' || (zone === 'cornea' && Math.hypot(x, y) > 5.2)));
   return Math.hypot(x - site.x, y - site.y) <= site.radius;
 }
 
@@ -344,7 +387,7 @@ export interface TagInput {
   eye: Eye;
   x: number;
   y: number;
-  zone: 'lids' | 'conj' | 'cornea';
+  zone: Zone;
   leaf: string;
 }
 
@@ -382,6 +425,8 @@ export const COVER_SECONDS: Record<RegionId, number> = { lids: 1.0, conj: 1.0, c
 export function regionActive(region: RegionId, s: LampSetting, px: number, py: number): boolean {
   const half = windowMm(s.mag) / 2;
   const tech = technique(s);
+  // with the upper lid everted the patient looks down: the globe is not where the examination expects it
+  if (s.lidEverted && region !== 'lids' && region !== 'conj') return false;
   switch (region) {
     case 'lids':
       return clarity('lids/ptosis', s) >= RESOLVABLE && (py - half <= -5 || py + half >= 5);

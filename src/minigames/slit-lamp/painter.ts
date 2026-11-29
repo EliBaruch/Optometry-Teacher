@@ -4,7 +4,7 @@
  * magnified into a round ocular, then dressed with filters, retro-illumination,
  * the corneal overlays the eye renderer does not draw, pins and the mini-map.
  */
-import { drawEye, drawSlitSection, eyeGeometry, eyeState, type EyeState } from '@render';
+import { drawEye, drawSlitSection, EVERT_DOWNGAZE, eyeGeometry, eyeState, type EyeState } from '@render';
 import { gateState, type PresentSigns } from './gate';
 import { beamWidth, clarity, conePos, RESOLVABLE, technique, windowMm, ZOOM, type LampSetting } from './model';
 import { clampPan, cropBlits, mmToScreen, skinAreaOf, type Pan } from './geo';
@@ -49,6 +49,8 @@ export function createPainter(canvas: HTMLCanvasElement): LampPainter {
   const pxmm = geo.pxmm;
   const ix = geo.ix;
   const iy = geo.iy;
+  // with the upper lid everted the patient looks down: how far the corneal centre has moved (mm)
+  const evertDropMm = (eyeGeometry(WS, WS, eyeState({ gaze: { x: 0, y: EVERT_DOWNGAZE } })).iy - iy) / pxmm;
   // The dark optical-section world fills the whole bitmap; the white-light eye leaves bands unpainted.
   const skinArea = skinAreaOf(geo.cy, pxmm, WS);
   const fullArea = { x: 0, y: 0, w: WS, h: WS };
@@ -66,7 +68,7 @@ export function createPainter(canvas: HTMLCanvasElement): LampPainter {
     const tech = technique(s);
     const f = [p.eye, tech, s.filter, s.lightsOff ? 1 : 0, st.acCells, st.acFlare, st.keraticPrecipitates ? 1 : 0, st.punctateKeratitis ? 1 : 0,
       st.dendrite ? 1 : 0, st.abrasion ? 1 : 0, st.ulcer, st.cornealHaze, st.lensOpacity, st.lensType, st.hypopyon, st.hyphema,
-      st.papillae ? 1 : 0, st.follicles ? 1 : 0, st.lowerLidDown ?? 0, st.irisNeovascularization ? 1 : 0, st.pupilShape, st.foreignBody ? 1 : 0, st.pupilMm.toFixed(1),
+      st.papillae ? 1 : 0, st.giantPapillae ? 1 : 0, st.follicles ? 1 : 0, st.lowerLidDown ?? 0, st.upperLidEverted ?? 0, st.irisNeovascularization ? 1 : 0, st.pupilShape, st.foreignBody ? 1 : 0, st.pupilMm.toFixed(1),
       st.rustRing ? 1 : 0, st.pseudodendrite ? 1 : 0, st.pannus ? 1 : 0, st.irisNevus ? 1 : 0].join('|');
     if (tech === 'section' || tech === 'conical') return `${f}|${s.widthMm.toFixed(2)}|${s.angle}|${p.pan.x.toFixed(2)}|${p.pan.y.toFixed(2)}|${p.t.toFixed(1)}`;
     return f;
@@ -181,10 +183,12 @@ export function createPainter(canvas: HTMLCanvasElement): LampPainter {
     }
 
     // ── cornea overlays the eye renderer does not draw
-    drawConeOverlays(c, p, toS, sc);
+    // (they are fixed to the globe, which has rotated down when the upper lid is everted)
+    const toG = s.lidEverted ? (x: number, y: number) => toS(x, y + evertDropMm) : toS;
+    drawConeOverlays(c, p, toG, sc);
 
     // ── retro-illumination: red reflex with silhouettes of lens opacities
-    if (tech === 'retro') drawRetro(c, p, st, toS, sc);
+    if (tech === 'retro') drawRetro(c, p, st, toG, sc);
 
     // ── filters
     if (s.filter === 'redfree') {

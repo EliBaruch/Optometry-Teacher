@@ -15,6 +15,7 @@ export const PEARL: Record<string, string> = {
   'conj/discharge/discharge-mucopurulent': 'Thick, sticky yellow-green discharge — bacterial conjunctivitis; lids glued shut on waking.',
   'conj/discharge/discharge-watery': 'Watery discharge — viral or allergic. Look for follicles and a tender pre-auricular node.',
   'conj/papillae': 'Papillae have a central vascular tuft — allergic or bacterial conjunctivitis, contact-lens wear.',
+  'conj/giant-papillae': 'Giant papillae: flat-topped cobblestones of 1 mm or more on the upper tarsal plate. Vernal or atopic keratoconjunctivitis, or contact-lens giant papillary conjunctivitis. Check the cornea for a shield ulcer.',
   'conj/follicles': 'Follicles are pale, avascular lymphoid bumps with vessels at the margin — viral, chlamydial or drug-induced.',
   'conj/subconjunctival-hemorrhage': 'A flat, sharply bordered blood patch — benign; check blood pressure and clotting if recurrent.',
   'conj/pinguecula': 'A yellow-white nasal or temporal conjunctival deposit that spares the cornea.',

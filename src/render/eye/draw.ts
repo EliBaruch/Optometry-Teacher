@@ -275,7 +275,8 @@ function drawScene(ctx: CanvasRenderingContext2D, g: EyeGeometry, s: EyeState, t
   drawIrisLayer(ctx, g, s);
   if (s.pterygium) drawPterygium(ctx, g, s.irisSeed);
   drawPalpebralConj(ctx, g, s);
-  if (s.discharge === 'stringy') drawStringyMucus(ctx, g);
+  // (in the down-gaze of an everted lid the strands would lie across the cornea: left out)
+  if (s.discharge === 'stringy' && !g.tarsus) drawStringyMucus(ctx, g);
   drawLidShadows(ctx, g, s, t);
   ctx.restore();
   drawLidMargins(ctx, g, s);

@@ -8,9 +8,9 @@ import { presentOf } from './gate';
 import { clampPan, mmToScreen, screenToMm, viewScale, type Pan } from './geo';
 import { Joystick, type StickValue } from './Joystick';
 import {
-  buildSites, coveredCount, COVER_SECONDS, defaultSetting, emptyCoverage, fissureMm, judgeTag, MAGS, presetSetting, regionActive,
-  scoreSession, technique, techniqueHint, techniqueLabel, temporalSide, TECHNIQUES, windowMm, zoneOf, type Coverage, type FilterId,
-  type LampSetting, type Mag, type Tag, type Technique,
+  buildSites, coveredCount, COVER_SECONDS, defaultSetting, emptyCoverage, judgeTag, lidView, MAGS, presetSetting, regionActive,
+  scoreSession, technique, techniqueHint, techniqueLabel, temporalSide, TECHNIQUES, windowMm, zoneInView, type Coverage, type FilterId,
+  type LampSetting, type Mag, type Tag, type Technique, type Zone,
 } from './model';
 import { createPainter, type LampPainter, type Pin } from './painter';
 import { Challenge, Debrief, Tutorial, type DebriefItem, type TutStep } from './Overlays';
@@ -28,9 +28,10 @@ const markSeen = () => { try { localStorage.setItem(TUT_KEY, '1'); } catch { /* 
 const TUT_KEYS = [['1', '2', '3', '4', '5'], ['←', '↑', '↓', '→'], ['T', 'E']];
 
 const SPEED = 0.55; // window-widths per second at full stick
-interface PinRec { x: number; y: number; eye: Eye; color: string; mark: Pin['mark']; born: number; ttl?: number }
+/** `everted`: pinned on the everted upper tarsal plate (shown only while the lid is everted, and vice versa). */
+interface PinRec { x: number; y: number; eye: Eye; color: string; mark: Pin['mark']; born: number; ttl?: number; everted: boolean }
 interface Toast { text: string; tone: 'good' | 'warn' | 'bad' | 'info'; key: number }
-interface MenuState { x: number; y: number; mm: { x: number; y: number }; zone: 'lids' | 'conj' | 'cornea' }
+interface MenuState { x: number; y: number; mm: { x: number; y: number }; zone: Zone }
 
 const fmtWidth = (w: number, diffuser: string) => (w >= 8 ? diffuser : w < 1 ? `${w.toFixed(2)} mm` : `${w.toFixed(1)} mm`);
 const snapWidth = (v: number) => (v >= 8 ? 12 : v < 0.3 ? Math.round(v * 20) / 20 || 0.05 : v < 1.5 ? Math.round(v * 10) / 10 : Math.round(v * 2) / 2);
@@ -51,7 +52,7 @@ export function SlitLamp({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDo
       const on = eyeStateFromFindings(f, eye, { ...common, lighting: 'room' });
       const off = eyeStateFromFindings(f, eye, { ...common, lighting: 'dim' });
       const sites = buildSites(f, eye, seed);
-      return { seed, on, off, sites, present: presentOf(sites), fissure: fissureMm(on), fissureLidDown: fissureMm({ ...on, lowerLidDown: 1 }) };
+      return { seed, on, off, sites, present: presentOf(sites), lids: lidView(on) };
     };
     return { OD: mk('OD'), OS: mk('OS') };
   }, []);
@@ -131,9 +132,17 @@ export function SlitLamp({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDo
   const toggleLid = () => {
     if (busyRef.current) return;
     const down = !S.current.setting.lidDown;
-    setLamp({ lidDown: down });
+    // one lid at a time: drawing the lower lid down lets an everted upper lid back
+    setLamp(down ? { lidDown: true, lidEverted: false } : { lidDown: false });
     sfx('click', down ? 0.85 : 1.1, 0.4);
     if (down) say(t.lidDownNote, 'info');
+  };
+  const toggleEvert = () => {
+    if (busyRef.current) return;
+    const everted = !S.current.setting.lidEverted;
+    setLamp(everted ? { lidEverted: true, lidDown: false } : { lidEverted: false });
+    sfx('click', everted ? 0.8 : 1.15, 0.4);
+    if (everted) say(t.lidEvertedNote, 'info');
   };
   const toggleLights = () => { setLamp({ lightsOff: !S.current.setting.lightsOff }); sfx('flashlight', S.current.setting.lightsOff ? 0.7 : 1.2, 0.4); };
   const switchEye = (e: Eye) => {
@@ -212,7 +221,7 @@ export function SlitLamp({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDo
       // pins
       const live = s.pins.filter((p) => !p.ttl || now - p.born < p.ttl);
       if (live.length !== s.pins.length) s.pins = live;
-      const pins: Pin[] = live.filter((p) => p.eye === s.eye).map((p) => ({ x: p.x, y: p.y, color: p.color, mark: p.mark, age: (now - p.born) / 1000 }));
+      const pins: Pin[] = live.filter((p) => p.eye === s.eye && p.everted === !!s.setting.lidEverted).map((p) => ({ x: p.x, y: p.y, color: p.color, mark: p.mark, age: (now - p.born) / 1000 }));
       const w = world[s.eye];
       painter.paint({
         base: s.setting.lightsOff || s.setting.filter === 'cobalt' ? w.off : w.on,
@@ -240,6 +249,7 @@ export function SlitLamp({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDo
       else if (k === 'f') pickFilter((['white', 'cobalt', 'redfree'] as FilterId[])[(['white', 'cobalt', 'redfree'].indexOf(S.current.setting.filter) + 1) % 3]!);
       else if (k === 'l') toggleLights();
       else if (k === 'v') toggleLid();
+      else if (k === 'u') toggleEvert();
       else if (k === 'e') switchEye(S.current.eye === 'OD' ? 'OS' : 'OD');
       else if (k === 't' || k === 'Enter') openMenuAt(S.current.d / 2, S.current.d / 2);
     };
@@ -260,7 +270,8 @@ export function SlitLamp({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDo
     const s = S.current;
     const mm = screenToMm(sx, sy, s.pan, s.d, s.setting.mag);
     const w = world[s.eye];
-    const zone = zoneOf(s.setting.lidDown ? w.fissureLidDown : w.fissure, mm.x, mm.y);
+    const zone = zoneInView(w.lids, s.setting, mm.x, mm.y);
+    if (!zone) { sfx('click', 0.7, 0.3); say(t.evertedOnly, 'info'); return; }
     const ocular = canvasRef.current!.getBoundingClientRect();
     const stage = stageRef.current!.getBoundingClientRect();
     s.pending = mm;
@@ -282,23 +293,24 @@ export function SlitLamp({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDo
     s.tags = [...s.tags, tag];
     setTags(s.tags);
     const now = performance.now();
+    const everted = !!s.setting.lidEverted;
     const cr = canvasRef.current!.getBoundingClientRect();
     const scr = mmToScreen(m.mm.x, m.mm.y, s.pan, s.d, s.setting.mag);
     const px = cr.left + scr.x;
     const py = cr.top + scr.y;
     const label = describeSign(res.sign, res.grade, locale);
     if (res.result === 'correct') {
-      s.pins.push({ x: m.mm.x, y: m.mm.y, eye: s.eye, color: '#5eead4', mark: 'check', born: now });
+      s.pins.push({ x: m.mm.x, y: m.mm.y, eye: s.eye, color: '#5eead4', mark: 'check', born: now, everted });
       sfx('reveal', 1, 0.6);
       ctx.fx.burst(px, py, { kind: 'sparks', count: 16, color: '#5eead4' });
       say(t.confirmed(label, pearl(res.sign, locale) ?? ''), 'good');
     } else if (res.result === 'partial') {
-      s.pins.push({ x: m.mm.x, y: m.mm.y, eye: s.eye, color: '#fbbf24', mark: 'dot', born: now });
+      s.pins.push({ x: m.mm.x, y: m.mm.y, eye: s.eye, color: '#fbbf24', mark: 'dot', born: now, everted });
       sfx('select', 1.2, 0.6);
       ctx.fx.burst(px, py, { kind: 'sparks', count: 8, color: '#fbbf24' });
       say(t.gradeOff(signLabel(res.sign, locale), pearl(res.sign, locale) ?? ''), 'warn');
     } else {
-      s.pins.push({ x: m.mm.x, y: m.mm.y, eye: s.eye, color: '#f43f5e', mark: 'cross', born: now, ttl: 1500 });
+      s.pins.push({ x: m.mm.x, y: m.mm.y, eye: s.eye, color: '#f43f5e', mark: 'cross', born: now, ttl: 1500, everted });
       sfx('error', 1, 0.55);
       ctx.fx.shake(0.35, 180);
       say(res.result === 'unseen' ? t.unseen : t.notConfirmed, 'bad');
@@ -511,11 +523,20 @@ export function SlitLamp({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDo
             </div>
           </section>
 
-          <section class="sl-sec">
-            <h4 class="sl-sec__t">{t.lowerLid}</h4>
-            <div class="sl-seg sl-seg--sm sl-seg--wide" role="radiogroup" aria-label={t.lowerLid}>
-              <button type="button" role="radio" aria-checked={!setting.lidDown} class={`sl-seg__b${!setting.lidDown ? ' is-on' : ''}`} disabled={busy} onClick={() => setting.lidDown && toggleLid()}>{t.lidInPlace}</button>
-              <button type="button" role="radio" aria-checked={!!setting.lidDown} class={`sl-seg__b${setting.lidDown ? ' is-on' : ''}`} disabled={busy} onClick={() => !setting.lidDown && toggleLid()} title={`${t.lidDrawnDown} (V)`}>{t.lidDrawnDown}</button>
+          <section class="sl-sec sl-sec--lids">
+            <div>
+              <h4 class="sl-sec__t">{t.upperLid}</h4>
+              <div class="sl-seg sl-seg--sm sl-seg--wide" role="radiogroup" aria-label={t.upperLid}>
+                <button type="button" role="radio" aria-checked={!setting.lidEverted} class={`sl-seg__b${!setting.lidEverted ? ' is-on' : ''}`} disabled={busy} onClick={() => setting.lidEverted && toggleEvert()}>{t.lidInPlace}</button>
+                <button type="button" role="radio" aria-checked={!!setting.lidEverted} class={`sl-seg__b${setting.lidEverted ? ' is-on' : ''}`} disabled={busy} onClick={() => !setting.lidEverted && toggleEvert()} title={`${t.lidEverted} (U)`}>{t.lidEverted}</button>
+              </div>
+            </div>
+            <div>
+              <h4 class="sl-sec__t">{t.lowerLid}</h4>
+              <div class="sl-seg sl-seg--sm sl-seg--wide" role="radiogroup" aria-label={t.lowerLid}>
+                <button type="button" role="radio" aria-checked={!setting.lidDown} class={`sl-seg__b${!setting.lidDown ? ' is-on' : ''}`} disabled={busy} onClick={() => setting.lidDown && toggleLid()}>{t.lidInPlace}</button>
+                <button type="button" role="radio" aria-checked={!!setting.lidDown} class={`sl-seg__b${setting.lidDown ? ' is-on' : ''}`} disabled={busy} onClick={() => !setting.lidDown && toggleLid()} title={`${t.lidDrawnDown} (V)`}>{t.lidDrawnDown}</button>
+              </div>
             </div>
           </section>
 

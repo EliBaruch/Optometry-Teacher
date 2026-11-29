@@ -82,8 +82,12 @@ function gen(kind: Kind, rng: Rng, d: number): Gen {
       for (const e of eyes) anterior[e] = { conjunctiva: ['diffuse-injection', 'follicles', 'discharge-watery', 'preauricular-node'], cornea: d > 0.5 ? ['punctate-keratitis'] : ['clear'] };
       return { kind, age: rng.int(20, 50), patch: { anterior, external: { redEye: eyes, tearing: eyes } } };
     }
-    case 'allergic':
-      return { kind, age: rng.int(8, 35), patch: { anterior: both({ conjunctiva: ['papillae', 'chemosis', 'discharge-stringy'] }), external: { redEye: ['OD', 'OS'] } } };
+    case 'allergic': {
+      const age = rng.int(8, 35);
+      // the vernal / giant-papillary form: cobblestones on the upper tarsal plate, found only by everting the lid
+      const giant = rng.chance(0.4);
+      return { kind, age, patch: { anterior: both({ conjunctiva: [giant ? 'giant-papillae' : 'papillae', 'chemosis', 'discharge-stringy'] }), external: { redEye: ['OD', 'OS'] } } };
+    }
     case 'blepharitis':
       return { kind, age: rng.int(30, 75), patch: { anterior: both({ lids: rng.chance(0.5) ? ['anterior-blepharitis'] : ['meibomian-dysfunction'], conjunctiva: ['diffuse-injection'], tbutSec: 5 }) } };
     case 'lid-lump': {
