@@ -60,6 +60,29 @@ export interface EconomyState {
   drops: DropRecord[];
   flags: string[];
   maxRank: number;
+  /**
+   * What the run in progress has built up, mirrored here as it changes so a reload mid-shift pays
+   * exactly what the shift would have paid (re-armed on 'mode:resumed' and on 'case:started' with
+   * `resumed`). Optional: saves written before it existed still load.
+   */
+  live?: LiveRun;
+}
+
+/** In-run state of the economy that must survive a reload. */
+export interface LiveRun {
+  /** Fee momentum: correct, worked-up diagnoses in a row in the current run. */
+  streak: number;
+  /** The case on the chair and how many of its hints a consult note has covered. */
+  hints: { caseId: string; covered: number };
+}
+
+const count = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
+
+/** The saved in-run state, whatever shape the save holds (a damaged value reads as "nothing built up"). */
+export function readLive(raw: unknown): LiveRun {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as { streak?: unknown; hints?: unknown };
+  const h = (r.hints && typeof r.hints === 'object' ? r.hints : {}) as { caseId?: unknown; covered?: unknown };
+  return { streak: count(r.streak), hints: { caseId: typeof h.caseId === 'string' ? h.caseId : '', covered: count(h.covered) } };
 }
 
 export const initialState = (): EconomyState => ({
@@ -131,15 +154,24 @@ export class Economy {
     const { bus } = this.services;
     this.offs = [
       bus.on('case:started', (e) => {
-        this.hints = { caseId: e.caseId, covered: 0 };
+        // The same patient after a reload: the hints a consult note already covered still count.
+        const saved = e.resumed ? readLive(this.state.get().live).hints : null;
+        this.hints = saved && saved.caseId === e.caseId ? saved : { caseId: e.caseId, covered: 0 };
+        this.remember();
       }),
       bus.on('hint:used', (e) => this.onHint(e.caseId)),
       bus.on('case:completed', (e) => this.onCaseCompleted(e.caseId, e.score, e.modeId)),
       bus.on('case:failed', () => {
         this.streak = 0;
+        this.remember();
       }),
       bus.on('mode:started', () => {
         this.streak = 0;
+        this.remember();
+      }),
+      // The same run after a reload: its fee momentum carries on (nothing is paid or counted here).
+      bus.on('mode:resumed', () => {
+        this.streak = readLive(this.state.get().live).streak;
       }),
       bus.on('practice:completed', (e) => this.onPractice(e.result.accuracy)),
       bus.on('currency:grant', (e) => {
@@ -187,6 +219,15 @@ export class Economy {
     this.state.update((s) => ({ ...s, balance: s.balance - amount, lifetimeSpent: s.lifetimeSpent + amount }));
     this.services.bus.emit('currency:changed', { balance: this.balance, delta: -amount });
     return true;
+  }
+
+  /** Mirror the in-run state into the save (only when it changed). */
+  private remember(): void {
+    const s = this.state.get();
+    const saved = readLive(s.live);
+    const { streak, hints } = this;
+    if (s.live && saved.streak === streak && saved.hints.caseId === hints.caseId && saved.hints.covered === hints.covered) return;
+    this.state.set({ ...s, live: { streak, hints: { ...hints } } });
   }
 
   private rollDay(): EconomyState['day'] {
@@ -295,6 +336,7 @@ export class Economy {
     if (this.hints.caseId !== caseId) this.hints = { caseId, covered: 0 };
     this.hints.covered++;
     this.state.set({ ...s, hintTokens: s.hintTokens - 1 });
+    this.remember();
     this.services.bus.emit('toast', { message: this.t.consultNoteToast, icon: 'book', tone: 'info' });
   }
 
@@ -348,6 +390,7 @@ export class Economy {
       });
     }
     if (crates.length) bus.emit('toast', { message: this.t.crateToast(crateText(crates[0]!.kind, this.services.locale).name, crates[0]!.reason), icon: 'crate', tone: 'epic' });
+    this.remember();
     this.lastCase.set({ caseId, fee, grade: score.grade, coveredHints: covered, crates, streak: this.streak });
   }
 

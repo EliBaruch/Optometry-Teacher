@@ -83,8 +83,9 @@ async function boot() {
 /**
  * A shift in progress survives a reload: the run and the patient on the chair are kept in the save
  * as they change and put back here, and the player lands where they were (exam room with the clock
- * held, the results they were reading, or the hub between patients). Only the tab that owns the
- * shift restores it: a second tab opened meanwhile starts clean and takes over once the first is gone.
+ * held, the results they were reading, the report of the run that had just ended, or the hub between
+ * patients). Only the tab that owns the shift restores it: a second tab opened meanwhile starts clean
+ * and takes over once the first is gone.
  */
 async function resumeShift(services: GameServices) {
   const owner = await claimPlay(() => trackPlay(services));
@@ -101,6 +102,8 @@ async function resumeShift(services: GameServices) {
   if (restored.kind === 'exam' && scenes.has('exam')) services.router.replace('exam', { caseId: restored.caseId, modeId: restored.modeId });
   else if (restored.kind === 'results' && scenes.has('results')) {
     services.router.replace('results', { caseId: restored.caseId, modeId: restored.modeId, ...(restored.timeout ? { timeout: true } : {}) });
+  } else if (restored.kind === 'summary' && scenes.has('run-summary')) {
+    services.router.replace('run-summary', { modeId: restored.modeId, snapshot: restored.snapshot });
   } else if (scenes.has('hub')) services.router.replace('hub');
 }
 

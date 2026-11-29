@@ -3,7 +3,7 @@
  * pays rewards through events (never by calling other systems) and adds juice.
  */
 import { dayKey, modeText, signal, type GameEvents, type GameServices, type ScoreBreakdown, type Signal } from '@core';
-import { applyCase, applyFailure, formatMult, freshCombo, tierIndex, EMPTY_COMBO, type ComboState, type ComboStep } from './combo';
+import { applyCase, applyFailure, formatMult, freshCombo, resumeCombo, tierIndex, EMPTY_COMBO, type ComboState, type ComboStep } from './combo';
 import { earnFreeze, isSolid, progressMend, touchDay, viewDaily, MEND_NEED, type DailyView, type DayOutcome, type Milestone } from './daily';
 import { achievementText, iso, milestoneTitle, text } from './strings';
 import { ACCENT, INITIAL, SLOT, SLOT_VERSION, SYSTEM_ID, bestFor, sanitize, withBest, type StreaksState } from './state';
@@ -258,6 +258,19 @@ function safe(fn: () => void) {
 export function attach(ctl: StreaksController): () => void {
   const { bus } = ctl.services;
   const offs = [
+    // The live combo is mirrored into the save as it changes (absent between runs)...
+    ctl.combo.subscribe((c) => {
+      const { combo: saved, ...rest } = ctl.state.get();
+      if (!c.modeId) {
+        if (saved) ctl.state.set(rest);
+      } else if (!saved || saved.modeId !== c.modeId || saved.count !== c.count || saved.best !== c.best || saved.graceUsed !== c.graceUsed || saved.cases !== c.cases) {
+        ctl.state.set({ ...rest, combo: c });
+      }
+    }),
+    // ...and put back when a reload restores the run it belongs to. Nothing is counted or paid here.
+    bus.on('mode:resumed', ({ modeId, seen }) => {
+      ctl.combo.set(resumeCombo(ctl.state.get().combo, modeId, seen));
+    }),
     bus.on('mode:started', ({ modeId }) => {
       ctl.combo.set(freshCombo(modeId));
       ctl.runEcho.set(null);

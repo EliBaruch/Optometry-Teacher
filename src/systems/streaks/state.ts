@@ -1,4 +1,5 @@
 /** Persisted slice `sys:streaks` and personal bests per mode ("you versus past you"). */
+import type { ComboState } from './combo';
 import { INITIAL_DAILY, sanitizeDaily, type DailyState } from './daily';
 
 export const SYSTEM_ID = 'streaks';
@@ -24,6 +25,11 @@ export interface StreaksState {
   bests: Record<string, ModeBest>;
   /** Longest combo ever, any mode. */
   bestCombo: number;
+  /**
+   * The combo of the run in progress, mirrored here as it changes so a reload mid-shift does not put
+   * the combo out (re-armed on 'mode:resumed', see combo.resumeCombo). Absent between runs.
+   */
+  combo?: ComboState;
 }
 
 export const INITIAL: StreaksState = { daily: INITIAL_DAILY, bests: {}, bestCombo: 0 };
@@ -55,5 +61,9 @@ export function sanitize(raw: unknown): StreaksState {
       bests[k] = { run: num(b.run), runCases: num(b.runCases), caseScore: num(b.caseScore), combo: num(b.combo) };
     }
   }
-  return { daily: sanitizeDaily(r.daily), bests, bestCombo: num(r.bestCombo) };
+  const c = (r.combo && typeof r.combo === 'object' ? r.combo : null) as Partial<ComboState> | null;
+  const combo: ComboState | null = c && typeof c.modeId === 'string' && c.modeId
+    ? { modeId: c.modeId, count: num(c.count), best: Math.max(num(c.best), num(c.count)), graceUsed: c.graceUsed === true, cases: num(c.cases) }
+    : null;
+  return { daily: sanitizeDaily(r.daily), bests, bestCombo: num(r.bestCombo), ...(combo ? { combo } : {}) };
 }

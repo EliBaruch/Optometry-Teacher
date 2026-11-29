@@ -10,7 +10,8 @@ import type { Signal } from './signal';
  * chart, hints, suspects, clocks, the rewards already shown) are written to their own save slot as
  * they change and put back at boot, so a reload, or a phone that drops a backgrounded tab, never
  * costs the player a shift. Nothing is granted by a restore: rewards are paid when a case is signed
- * off, and a restored case is never signed off again.
+ * off, and a restored case is never signed off again. A run that has just ended is kept while its
+ * report is on screen, so a reload there shows the report again.
  */
 
 export const PLAY_SLOT = 'core:play';
@@ -28,6 +29,11 @@ export interface SavedPlay {
    * with the same outcome instead of counting them twice.
    */
   undo?: { key: string; before: RunSnapshot };
+  /**
+   * The run that has just ended, kept only while its end-of-run report is on screen (no run, no case),
+   * so a reload there shows the report again instead of dropping the player on the title screen.
+   */
+  summary?: RunSnapshot;
 }
 
 /** Where the player should land after a restore. */
@@ -37,7 +43,12 @@ export type RestoredPlay =
   /** The case was already signed off or timed out: back to its results. */
   | { kind: 'results'; caseId: string; modeId: string; timeout: boolean }
   /** Between patients: the run is open, the next patient has not been called yet. */
-  | { kind: 'run'; modeId: string };
+  | { kind: 'run'; modeId: string }
+  /** The run had just ended and its report was on screen: back to the report (nothing is granted again). */
+  | { kind: 'summary'; modeId: string; snapshot: RunSnapshot };
+
+/** The end-of-run report scene (see flow.advanceRun). */
+const SUMMARY_SCENE = 'run-summary';
 
 /** Identity of one attempt at a case (the same string the results screen uses to report once). */
 export const attemptKey = (s: Pick<CaseSession, 'caseId' | 'startedAt'>): string => `${s.caseId}@${s.startedAt}`;
@@ -60,7 +71,12 @@ export function trackPlay(services: GameServices): () => void {
     const session = services.session.state.get();
     if (!run && !session) {
       undo = undefined;
-      if (slot.get() !== null) slot.set(null);
+      // Nothing in progress. If the end-of-run report is on screen, remember the run it reports.
+      const route = services.router.current.get();
+      const summary = route.id === SUMMARY_SCENE ? sanitizeRun(route.params.snapshot) : null;
+      if (summary) {
+        if (slot.get()?.summary?.seed !== summary.seed) slot.set({ at: services.clock.now(), run: null, session: null, summary });
+      } else if (slot.get() !== null) slot.set(null);
       return;
     }
     if (undo && (!run || !session || attemptKey(session) !== undo.key)) undo = undefined;
@@ -76,6 +92,7 @@ export function trackPlay(services: GameServices): () => void {
       write();
     }),
     services.session.state.subscribe(write),
+    services.router.current.subscribe(write),
     // A case that has just been signed off (or lost) is written straight away, together with every
     // reward its systems granted in the same breath, so a crash cannot leave "paid but still open".
     services.bus.on('case:completed', flushSoon),
@@ -106,6 +123,11 @@ export function restorePlay(services: GameServices): RestoredPlay | null {
   if (done && !hasResults) session = null;
   if (session?.failed === 'abandoned') session = null;
   if (!run && !session) {
+    // Nothing in progress, but the report of the run that had just ended was on screen: show it again.
+    const summary = !saved.run && !saved.session ? saved.summary : undefined;
+    if (summary && services.registries.modes.has(summary.modeId) && services.registries.scenes.has(SUMMARY_SCENE)) {
+      return { kind: 'summary', modeId: summary.modeId, snapshot: summary };
+    }
     slot.set(null);
     return null;
   }
@@ -160,7 +182,8 @@ function sanitize(v: unknown): SavedPlay | null {
   const session = v.session == null ? null : sanitizeSession(v.session);
   // A damaged half spoils the whole record: a case without its run (or the reverse) is not the shift the player left.
   if ((v.run != null && !run) || (v.session != null && !session)) return null;
-  if (!run && !session) return null;
+  const summary = !run && !session ? sanitizeRun(v.summary) : null;
+  if (!run && !session && !summary) return null;
   const before = isObj(v.undo) && typeof v.undo.key === 'string' ? sanitizeRun(v.undo.before) : null;
   return {
     // No timestamp = no evidence the clock ever ran: the whole case is treated as held (see session.restore).
@@ -168,5 +191,6 @@ function sanitize(v: unknown): SavedPlay | null {
     run,
     session,
     ...(before ? { undo: { key: (v.undo as { key: string }).key, before } } : {}),
+    ...(summary ? { summary } : {}),
   };
 }

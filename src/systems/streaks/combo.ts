@@ -66,6 +66,18 @@ export function freshCombo(modeId: string | null): ComboState {
   return { ...EMPTY_COMBO, modeId };
 }
 
+/**
+ * The combo to carry on with when a run is put back after a reload ('mode:resumed'). `saved` is the
+ * combo last written to the save and `seen` the patients the restored run has counted. The saved
+ * combo belongs to that run when the mode matches and it has counted the same patients, or one
+ * more (the page closed on a patient's results: the run is rewound by one and reports them again,
+ * but their case is never completed twice, so the combo keeps what it already counted).
+ */
+export function resumeCombo(saved: ComboState | undefined, modeId: string, seen: number): ComboState {
+  if (saved && saved.modeId === modeId && (saved.cases === seen || saved.cases === seen + 1)) return saved;
+  return { ...freshCombo(modeId), cases: Math.max(0, seen) };
+}
+
 /** 'solo' = a single patient outside any run (Codex practice): combos only exist inside a run. */
 export type ComboOutcome = 'built' | 'saved' | 'reset' | 'solo';
 
