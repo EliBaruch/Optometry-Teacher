@@ -39,12 +39,18 @@ export interface EyeState {
    * fornix and palpebral conjunctiva — where papillae and follicles are drawn.
    */
   lowerLidDown?: number;
+  /**
+   * The examiner everts the upper lid (0..1) while the patient looks down: the lid is flipped, so the
+   * superior tarsal conjunctiva faces the examiner as a pink plate above the globe, lash line at its top
+   * edge. This is where giant papillae are seen (fine papillae show here too). Leave unset for a lid in place.
+   */
+  upperLidEverted?: number;
   /** Papillary reaction on the palpebral conjunctiva (red velvety tiles, each with a central vessel). */
   papillae?: boolean;
   /**
    * Giant (≥ 1 mm) cobblestone papillae (GPC / VKC). They sit on the UPPER tarsal plate, seen only on
-   * eversion, so they are never painted on the lower palpebral conjunctiva: the pulled-down lower lid
-   * shows the fine papillary reaction only.
+   * eversion (`upperLidEverted`), so they are never painted on the lower palpebral conjunctiva: the
+   * pulled-down lower lid shows the fine papillary reaction only.
    */
   giantPapillae?: boolean;
   /** Follicular reaction: pale translucent domes, vessels round the base, mostly in the fornix. */

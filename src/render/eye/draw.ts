@@ -18,6 +18,7 @@ import { drawLidLesionsOver, drawLidLesionsUnder } from './lid-lesions';
 import { drawLidMargins, drawLidShadows, drawSkin, drawStringyMucus, fillAll, fissurePath, lidCurves } from './lids';
 import { drawPalpebralConj } from './palpebral';
 import { drawSlitBeam, type SlitBeam } from './slit';
+import { drawEvertedTarsus } from './tarsal';
 import type { EyeState } from './types';
 
 const TAU = Math.PI * 2;
@@ -263,7 +264,8 @@ function ctxScale(ctx: CanvasRenderingContext2D): number {
 
 function drawScene(ctx: CanvasRenderingContext2D, g: EyeGeometry, s: EyeState, t: number, w: number, h: number): void {
   drawSkin(ctx, g, s, w, h);
-  drawLidLesionsUnder(ctx, g, s);
+  // lid lumps and vesicles sit on the skin of a lid in place; the everted lid shows its conjunctival face
+  if (!g.tarsus) drawLidLesionsUnder(ctx, g, s);
   ctx.save();
   ctx.beginPath();
   fissurePath(ctx, g);
@@ -277,7 +279,8 @@ function drawScene(ctx: CanvasRenderingContext2D, g: EyeGeometry, s: EyeState, t
   drawLidShadows(ctx, g, s, t);
   ctx.restore();
   drawLidMargins(ctx, g, s);
-  drawLidLesionsOver(ctx, g, s);
+  if (g.tarsus) drawEvertedTarsus(ctx, g, s);
+  else drawLidLesionsOver(ctx, g, s);
 }
 
 /**

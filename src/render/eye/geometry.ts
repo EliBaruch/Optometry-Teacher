@@ -31,6 +31,13 @@ export interface EyeGeometry {
    * where the bulbar conjunctiva turns into the palpebral conjunctiva. Null otherwise.
    */
   fornix: [number, number][] | null;
+  /**
+   * With the upper lid everted: the exposed superior tarsal conjunctiva (px), both edges running
+   * lateral→medial like `upper`. `margin` is the lid margin and lash line, now the TOP edge; `fold`
+   * is the lower edge, where the flipped lid turns back over the globe (it is also `upper`, so the
+   * fissure is what still shows of the globe under the everted lid). Null otherwise.
+   */
+  tarsus: { margin: [number, number][]; fold: [number, number][] } | null;
   medialCanthus: [number, number];
   lateralCanthus: [number, number];
 }
@@ -57,6 +64,12 @@ export function autoReflexMm(eye: Eye, gaze: { x: number; y: number }): { x: num
   return { x: (ANATOMY.reflexArm - ANATOMY.pupilArm) * sx + k, y: (ANATOMY.reflexArm - ANATOMY.pupilArm) * sy };
 }
 
+/** Down-gaze (gaze units, 1 ≈ 40°) the patient holds while the upper lid is everted. */
+export const EVERT_DOWNGAZE = 0.6;
+/** Everted upper lid, mm from the eye centre: where the fold hangs and where the flipped lid margin lies. */
+const EVERT_FOLD_Y = -1.2;
+const EVERT_MARGIN_Y = -9.0;
+
 /** Prism dioptres represented by a reflex decentration (Hirschberg ≈ 22Δ/mm). */
 export const HIRSCHBERG_PD_PER_MM = 22;
 
@@ -71,7 +84,10 @@ export function eyeGeometry(w: number, h: number, s: EyeState): EyeGeometry {
   const cx = w / 2;
   const cy = h / 2 + pxmm * 0.2;
   const nasal = nasalSign(s.eye);
-  const { sx, sy } = gazeSines(s.gaze);
+  // an everted upper lid is examined in down-gaze (the lid cannot be flipped otherwise)
+  const ev = Math.max(0, Math.min(1, s.upperLidEverted ?? 0));
+  const gaze = ev > 0 ? { x: s.gaze.x, y: Math.max(s.gaze.y, EVERT_DOWNGAZE * ev) } : s.gaze;
+  const { sx, sy } = gazeSines(gaze);
   const ix = cx + ANATOMY.pupilArm * sx * pxmm;
   const iy = cy + ANATOMY.pupilArm * sy * pxmm;
   const irisR = (ANATOMY.corneaDiameter / 2) * pxmm;
@@ -80,7 +96,7 @@ export function eyeGeometry(w: number, h: number, s: EyeState): EyeGeometry {
   const pupilR = (Math.max(1, Math.min(9.5, s.pupilMm)) / 2) * pxmm;
   let reflex: EyeGeometry['reflex'] = null;
   if (s.reflex !== null) {
-    const r = s.reflex ?? autoReflexMm(s.eye, s.gaze);
+    const r = s.reflex ?? autoReflexMm(s.eye, gaze);
     reflex = { x: ix + r.x * pxmm, y: iy + r.y * pxmm };
   }
 
@@ -89,8 +105,10 @@ export function eyeGeometry(w: number, h: number, s: EyeState): EyeGeometry {
   const swell = s.lidSwelling ?? 0;
   const medial: [number, number] = [nasal * 14.2, 0.9];
   const lateral: [number, number] = [-nasal * 15.2, -0.6];
-  const lowerPeakY = 5.5 - swell * 0.6;
-  const upperPeakY = lowerPeakY - 0.8 - (lowerPeakY - 0.8 - (-4.55 + swell * 0.8)) * a;
+  const lowerRestY = 5.5 - swell * 0.6;
+  const upperPeakY = lowerRestY - 0.8 - (lowerRestY - 0.8 - (-4.55 + swell * 0.8)) * a;
+  // in down-gaze the lower lid follows the globe a little
+  const lowerPeakY = ev > 0 ? lowerRestY + ev * 1.2 : lowerRestY;
   // the examiner's thumb draws the lower lid margin ~4.5 mm down and slightly everts it
   const down = Math.max(0, Math.min(1, s.lowerLidDown ?? 0));
   const pulledPeakY = lowerPeakY + down * 4.6;
@@ -111,8 +129,9 @@ export function eyeGeometry(w: number, h: number, s: EyeState): EyeGeometry {
     return pts;
   };
   const toPx = (p: [number, number]): [number, number] => [cx + p[0] * pxmm, cy + p[1] * pxmm];
-  let upperMm = curve(upperPeakX, upperPeakY, 0.62);
-  if (s.hordeolum) {
+  // everted: the visible upper border of the fissure is the fold of the flipped lid
+  let upperMm = curve(upperPeakX, ev > 0 ? upperPeakY + (EVERT_FOLD_Y - upperPeakY) * ev : upperPeakY, 0.62);
+  if (s.hordeolum && !(ev > 0)) {
     // the swollen gland pushes the margin down locally
     const spot = lidLumpSpot(s.irisSeed, 'hordeolum');
     const hx = spot.nasalX * nasal;
@@ -121,10 +140,12 @@ export function eyeGeometry(w: number, h: number, s: EyeState): EyeGeometry {
   const upper = upperMm.map(toPx);
   const lower = curve(lowerPeakX, down > 0 ? pulledPeakY : lowerPeakY, down > 0 ? 0.8 + down * 0.35 : 0.8).map(toPx).reverse();
   const fornix = down > 0 ? curve(lowerPeakX, lowerPeakY + down * 1.7, 0.85).map(toPx).reverse() : null;
+  // the flipped lid margin arches from canthus to canthus above the fold; the tarsal plate lies between
+  const tarsus = ev > 0 ? { margin: curve(upperPeakX * 0.5, upperPeakY + (EVERT_MARGIN_Y - upperPeakY) * ev, 0.5).map(toPx), fold: upper } : null;
   return {
     pxmm, cx, cy, ix, iy, irisR, foreX, foreY, pupilR, reflex,
     globeDx: ix - cx, globeDy: iy - cy, nasal,
-    upper, lower, fornix, medialCanthus: toPx(medial), lateralCanthus: toPx(lateral),
+    upper, lower, fornix, tarsus, medialCanthus: toPx(medial), lateralCanthus: toPx(lateral),
   };
 }
 

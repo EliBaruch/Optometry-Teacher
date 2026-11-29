@@ -224,7 +224,7 @@ export function drawSkin(ctx: CanvasRenderingContext2D, g: EyeGeometry, s: EyeSt
   const tone: RGB = hexToRgb(s.skinTone ?? '#d3a183');
   const swell = Math.round(Math.max(0, Math.min(1, s.lidSwelling ?? 0)) * 20) / 20;
   // the skin is painted for the open eye: the crease and folds stay put while the lid margin blinks over them
-  const open = s.lidAperture === 1 && !(s.lowerLidDown ?? 0) ? g : eyeGeometry(w, h, { ...s, lidAperture: 1, lowerLidDown: 0 });
+  const open = s.lidAperture === 1 && !(s.lowerLidDown ?? 0) && !g.tarsus ? g : eyeGeometry(w, h, { ...s, lidAperture: 1, lowerLidDown: 0, upperLidEverted: 0 });
   // same area as fillAll (consumers rely on it), cut to the canvas
   const x0 = Math.max(0, g.cx - u * 24);
   const y0 = Math.max(0, g.cy - u * 16);
@@ -294,7 +294,7 @@ export function drawLidShadows(ctx: CanvasRenderingContext2D, g: EyeGeometry, s:
     }
   }, 1, 'source-over', 'low');
   // fine shadows of the lashes on the upper globe
-  if (s.lidAperture > 0.2) {
+  if (s.lidAperture > 0.2 && !g.tarsus) {
     const set = lashSet(s.irisSeed);
     ctx.fillStyle = 'rgba(40,20,20,0.1)';
     ctx.beginPath();
@@ -341,12 +341,12 @@ export function drawLidShadows(ctx: CanvasRenderingContext2D, g: EyeGeometry, s:
 }
 
 // ── lashes ─────────────────────────────────────────────────────────────────────
-interface Lash { u: number; row: number; len: number; w: number; fan: number; dip: number; tone: 0 | 1 | 2 }
+export interface Lash { u: number; row: number; len: number; w: number; fan: number; dip: number; tone: 0 | 1 | 2 }
 interface LashSet { upper: Lash[]; lower: Lash[] }
 const lashSets = new Map<number, LashSet>();
 
 /** The lash set for a seed (lengths in mm, positions as a fraction of the lid): built once, reused every frame. */
-function lashSet(seed: number): LashSet {
+export function lashSet(seed: number): LashSet {
   const hit = lashSets.get(seed);
   if (hit) return hit;
   const rng = createRng(((seed * 31) ^ 0x1a5) >>> 0);
@@ -379,14 +379,14 @@ function lashSet(seed: number): LashSet {
 }
 
 /** Sideways sweep of a lash at screen x: fanned out from the centre of the lid, more so laterally. */
-function lashFan(g: EyeGeometry, x: number, l: Lash): number {
+export function lashFan(g: EyeGeometry, x: number, l: Lash): number {
   const hx = (x - g.cx) / (g.pxmm * 15);
   const lat = -g.nasal;
   return hx * 0.95 + lat * Math.max(0, hx * lat) * 0.6 + l.fan;
 }
 
 /** Append one tapered, curved lash (root → tip, quadratic through `ctrl`) to the current path. */
-function lashPoly(ctx: CanvasRenderingContext2D, root: Pt, ctrl: Pt, tip: Pt, w: number): void {
+export function lashPoly(ctx: CanvasRenderingContext2D, root: Pt, ctrl: Pt, tip: Pt, w: number): void {
   const tx = ctrl[0] - root[0];
   const ty = ctrl[1] - root[1];
   const L = Math.hypot(tx, ty) || 1;
@@ -403,7 +403,7 @@ function lashPoly(ctx: CanvasRenderingContext2D, root: Pt, ctrl: Pt, tip: Pt, w:
   ctx.closePath();
 }
 
-const LASH_TONES = ['rgba(26,18,14,0.96)', 'rgba(40,28,21,0.92)', 'rgba(58,42,32,0.85)'] as const;
+export const LASH_TONES = ['rgba(26,18,14,0.96)', 'rgba(40,28,21,0.92)', 'rgba(58,42,32,0.85)'] as const;
 
 function drawLashes(ctx: CanvasRenderingContext2D, g: EyeGeometry, s: EyeState, lowerOuter: Pt[]): void {
   const u = g.pxmm;
@@ -412,7 +412,8 @@ function drawLashes(ctx: CanvasRenderingContext2D, g: EyeGeometry, s: EyeState, 
   const o01 = Math.max(0, Math.min(1, (s.lidAperture - 0.05) / 0.4));
   const open = o01 * o01 * (3 - 2 * o01);
   const lift = -0.3 + 1.08 * open;
-  for (let tone = 0; tone < 3; tone++) {
+  // an everted upper lid carries its lashes up with it (the tarsal painter draws them)
+  for (let tone = 0; tone < 3 && !g.tarsus; tone++) {
     ctx.fillStyle = LASH_TONES[tone]!;
     ctx.beginPath();
     for (const l of set.upper) {
@@ -494,15 +495,18 @@ export function drawLidMargins(ctx: CanvasRenderingContext2D, g: EyeGeometry, s:
   }
   ctx.fill();
 
-  // upper lid margin: thin, mostly hidden behind the lashes
-  if (red) softStroke(ctx, offset(upper, -u * 0.5), u * 1.3, [196, 96, 92], 0.34, 3);
-  ctx.strokeStyle = red ? 'rgba(128,52,48,0.7)' : 'rgba(90,58,50,0.62)';
-  ctx.lineWidth = u * 0.34;
-  ctx.beginPath();
-  // the lash-bearing part only: the margin fades out before the medial canthus
-  smoothOpenPath(ctx, offset(upper.slice(0, -7), -u * 0.12));
-  ctx.stroke();
-  softStroke(ctx, offset(upper.slice(-9, -2), -u * 0.1), u * 0.3, red ? [128, 52, 48] : [110, 72, 62], 0.3, 2);
+  // upper lid margin: thin, mostly hidden behind the lashes (everted: the margin is at the top of the tarsal plate)
+  const inPlace = !g.tarsus;
+  if (inPlace) {
+    if (red) softStroke(ctx, offset(upper, -u * 0.5), u * 1.3, [196, 96, 92], 0.34, 3);
+    ctx.strokeStyle = red ? 'rgba(128,52,48,0.7)' : 'rgba(90,58,50,0.62)';
+    ctx.lineWidth = u * 0.34;
+    ctx.beginPath();
+    // the lash-bearing part only: the margin fades out before the medial canthus
+    smoothOpenPath(ctx, offset(upper.slice(0, -7), -u * 0.12));
+    ctx.stroke();
+    softStroke(ctx, offset(upper.slice(-9, -2), -u * 0.1), u * 0.3, red ? [128, 52, 48] : [110, 72, 62], 0.3, 2);
+  }
   if (red) {
     // blepharitis: fine telangiectatic vessels crossing the margins
     ctx.strokeStyle = 'rgba(176,36,44,0.55)';
@@ -514,7 +518,7 @@ export function drawLidMargins(ctx: CanvasRenderingContext2D, g: EyeGeometry, s:
       ctx.moveTo(x, y + u * 0.1);
       ctx.quadraticCurveTo(x + lean, y + u * 0.5, x + lean * rng.float(0.6, 1.6), y + u * rng.float(0.8, 1.3));
     }
-    for (let i = 0; i < 16; i++) {
+    for (let i = 0; i < 16 && inPlace; i++) {
       const [x, y] = lerpPt(upLine, rng.float(0.1, 0.9));
       const lean = rng.float(-0.25, 0.25) * u;
       ctx.moveTo(x, y - u * 0.4);
@@ -536,7 +540,7 @@ export function drawLidMargins(ctx: CanvasRenderingContext2D, g: EyeGeometry, s:
       ctx.moveTo(x + rx, y);
       ctx.ellipse(x, y, rx, ry, rng.float(-0.6, 0.6), 0, TAU);
     };
-    for (let i = 0; i < lset.upper.length; i += 2) {
+    for (let i = 0; i < lset.upper.length && inPlace; i += 2) {
       if (rng.chance(0.45)) continue;
       const [x, y] = lerpPt(upLine, lset.upper[i]!.u);
       flake(x + rng.float(-0.1, 0.1) * u, y - u * rng.float(0.15, 0.5));
@@ -608,7 +612,7 @@ export function drawLidMargins(ctx: CanvasRenderingContext2D, g: EyeGeometry, s:
       const [x, y] = lerpPt(lashLine, 0.3 + i * 0.2 + rng.float(-0.06, 0.06));
       crust(x, y - u * 0.25, u * rng.float(0.9, 1.6), u * rng.float(0.3, 0.5));
     }
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 3 && inPlace; i++) {
       const [x, y] = lerpPt(upLine, 0.35 + i * 0.17 + rng.float(-0.05, 0.05));
       crust(x, y - u * 0.5, u * rng.float(0.5, 0.9), u * rng.float(0.2, 0.32));
     }
