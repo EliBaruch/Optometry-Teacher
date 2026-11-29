@@ -145,9 +145,9 @@
 
 /* the one kind of scrolling region */
 .lm-gscroll { position: relative; display: grid; min-width: 0; min-height: 0; }
-.lm-gscroll__port { min-width: 0; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scroll-padding-block: 40px; }
+.lm-gscroll__port { min-width: 0; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scroll-padding-block: 32px; }
 .lm-gscroll::before, .lm-gscroll::after {
-  content: ''; position: absolute; inset-inline: 0; z-index: 1; height: 44px; pointer-events: none; opacity: 0;
+  content: ''; position: absolute; inset-inline: 0; z-index: 1; height: 36px; pointer-events: none; opacity: 0;
   transition: opacity var(--lm-dur-ui) var(--lm-ease-out);
 }
 .lm-gscroll::before { top: 0; background: linear-gradient(180deg, rgba(246, 248, 253, 0.96), rgba(246, 248, 253, 0)); }
@@ -155,13 +155,13 @@
 .lm-gscroll.has-above::before, .lm-gscroll.has-below::after { opacity: 1; }
 .lm-guide .lm-guide__main .lm-gscroll__cue {
   position: absolute; z-index: 2; left: 50%; transform: translateX(-50%);
-  display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 12px 0 9px; border: 0; border-radius: var(--lm-r-pill); cursor: pointer;
+  display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 12px 0 9px; border: 0; border-radius: var(--lm-r-pill); cursor: pointer;
   font: 700 var(--lm-fs-2xs, 11px)/1 var(--lm-font-ui); white-space: nowrap; color: var(--lm-brand-700); background: #fff;
   box-shadow: inset 0 0 0 1.5px var(--lm-brand-600), var(--lm-shadow-2);
   animation: lm-guide-pop var(--lm-dur-ui, 220ms) var(--lm-ease-out) both;
 }
-.lm-guide .lm-guide__main .lm-gscroll__cue--down { bottom: 7px; }
-.lm-guide .lm-guide__main .lm-gscroll__cue--up { top: 7px; }
+.lm-guide .lm-guide__main .lm-gscroll__cue--down { bottom: 4px; }
+.lm-guide .lm-guide__main .lm-gscroll__cue--up { top: 4px; }
 .lm-guide .lm-guide__main .lm-gscroll__cue:hover { background: var(--lm-brand-50); }
 .lm-guide .lm-guide__main .lm-gscroll__cue--down svg { animation: lm-guide-bob 1.4s var(--lm-ease-in-out) 3; }
 
@@ -180,7 +180,7 @@
 /* The status readout gives way to the reason of a blocked action: the bar never grows a second row for it. */
 .lm-guide__bar:has(.lm-guide__why) .lm-guide__status { display: none; }
 .lm-guide__actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; margin-inline-start: auto; }
-.lm-guide__bar .lm-btn { white-space: normal; height: auto; min-height: var(--btn-h); padding-block: 6px; line-height: 1.15; text-align: center; }
+.lm-guide__bar .lm-btn { white-space: normal; height: auto; min-height: var(--btn-h); min-width: min-content; padding-block: 6px; line-height: 1.15; text-align: center; }
 .lm-guide__action { min-width: 150px; }
 .lm-guide__action.is-blocked, .lm-guide__bar .lm-btn[aria-disabled='true'] {
   color: var(--lm-ink-3); background: rgba(255, 255, 255, 0.55); box-shadow: inset 0 0 0 1.5px var(--lm-border-strong); cursor: help;
@@ -194,6 +194,7 @@
 }
 .lm-guide__why svg { flex: none; width: 14px; height: 14px; margin-top: 1px; color: var(--lm-abnormal); }
 .lm-guide__why[data-nudged] { animation: lm-guide-shake 420ms ease both; }
+.lm-guide__why--inline { max-width: none; }
 .lm-guide__recordshort { display: none; }
 
 /* ── Record gate ────────────────────────────────────────────────────────── */
@@ -247,7 +248,7 @@
   .lm-guide__head { padding: 7px 8px 8px 12px; padding-inline: 12px 8px; }
   .lm-guide__body { padding-inline: 8px; }
   .lm-guide[data-guide-layout='split'] .lm-guide__body {
-    grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, var(--lm-guide-view-share, 42%)) minmax(0, 1fr); gap: 8px;
+    grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, var(--lm-guide-view-share, 40%)) minmax(0, 1fr); gap: 8px;
   }
   .lm-guide__title { font-size: 0.95rem; }
   .lm-guide__label { font-size: 0.9rem; }
@@ -260,10 +261,13 @@
   .lm-guide__controls { border-radius: 22px; }
   .lm-guide__status { display: none; }
   .lm-guide__bar { padding: 8px; min-height: 0; }
-  .lm-guide__actions { flex: 1; flex-wrap: wrap; margin-inline-start: 0; }
-  .lm-guide__why { flex: 1 1 100%; max-width: none; order: -1; }
-  .lm-guide__action { flex: 1 1 0; min-width: 0; }
-  .lm-guide__secondary { flex: 0 1 auto; }
+  .lm-guide__bar .lm-btn { --btn-px: 14px; --btn-fs: 0.875rem; }
+  /* two rows at most: the reason and the quiet action above, the step action and Record below */
+  .lm-guide__actions { flex: 1; flex-wrap: wrap; gap: 0 8px; margin-inline-start: 0; }
+  .lm-guide__actions::before { content: ''; order: -1; flex: 0 0 100%; height: 0; }
+  .lm-guide__why { order: -3; flex: 1 1 0; max-width: none; margin-bottom: 8px; }
+  .lm-guide__secondary { order: -2; flex: 0 0 auto; margin-bottom: 8px; margin-inline-start: auto; }
+  .lm-guide__action { flex: 1 1 0; min-width: min-content; }
   .lm-guide__recordfull { display: none; }
   .lm-guide__recordshort { display: inline; }
   .lm-guide__actions:not(:has(.lm-guide__action)) .lm-guide__recordwrap { flex: 1; }

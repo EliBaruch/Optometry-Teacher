@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { GameServices, MiniGameModule, MiniGameResult, PracticeScenario } from '@core';
+import { unitsOf } from '@core';
 import { Icon, useStrings } from '@ui-kit';
 import { S } from './strings';
 import type { Difficulty } from './logic';
@@ -49,6 +50,7 @@ export function Stage({ services, mg, diff, run, reducedMotion, onDone, onScenar
           fx: services.fx,
           reducedMotion,
           locale: services.locale,
+          units: unitsOf(services.settings.get()),
         },
         (result) => {
           if (finished || !alive) return;

@@ -5,30 +5,61 @@ import { cx } from '../lib/cx';
 import { prefersReducedMotion } from '../hooks/useReducedMotion';
 import { guideStrings } from './strings';
 
-/** Room kept clear at the edges of a scroll region, so a revealed control never sits under a "More below" cue. */
-const EDGE = 40;
+/** Room a "More above" / "More below" cue takes at an edge: a revealed control never sits under one. */
+const CUE = 32;
 
 /**
- * Scroll `el` just far enough inside its nearest guidance scroll region to be fully visible.
- * Never scrolls anything else (not the stage, not the page), and never moves a control that is
- * already in view. Returns true when it had to scroll.
+ * Scroll the control(s) of a step just far enough inside their guidance scroll region to be fully
+ * visible, clear of the "More below" / "More above" cues. Given several controls it shows all of
+ * them when they fit together, otherwise the first. It never scrolls anything else (not the stage,
+ * not the page) and never moves a control that is already in view. Returns true when it scrolled.
  */
-export function revealInScroll(el: HTMLElement, opts: { smooth?: boolean } = {}): boolean {
-  const port = el.closest<HTMLElement>('.lm-gscroll__port');
-  if (!port) return false;
+export function revealInScroll(target: HTMLElement | readonly HTMLElement[], opts: { smooth?: boolean } = {}): boolean {
+  const all = (Array.isArray(target) ? target : [target]) as readonly HTMLElement[];
+  const first = all[0];
+  const port = first?.closest<HTMLElement>('.lm-gscroll__port');
+  if (!first || !port) return false;
   const pr = port.getBoundingClientRect();
-  const er = el.getBoundingClientRect();
-  const top = pr.top + EDGE;
-  const bottom = pr.top + port.clientHeight - EDGE;
-  let delta = 0;
-  if (er.height > bottom - top || er.top < top) delta = er.top - top;
-  else if (er.bottom > bottom) delta = er.bottom - bottom;
-  if (Math.abs(delta) < 1) return false;
-  const target = port.scrollTop + delta;
+  const height = port.clientHeight;
+  const max = Math.max(0, port.scrollHeight - height);
+  const boxOf = (els: readonly HTMLElement[]) => {
+    const rs = els.map((e) => e.getBoundingClientRect());
+    // positions inside the scrolled content
+    return { top: Math.min(...rs.map((r) => r.top)) - pr.top + port.scrollTop, bottom: Math.max(...rs.map((r) => r.bottom)) - pr.top + port.scrollTop };
+  };
+  const mine = all.filter((e) => e.closest('.lm-gscroll__port') === port);
+  let box = boxOf(mine);
+  if (box.bottom - box.top > height - 2 * CUE) box = boxOf([first]);
+  // where the region would have to be scrolled for the box to clear a cue at either edge
+  const visibleAt = (at: number) => box.top >= at + (at > 4 ? CUE : 0) && box.bottom <= at + height - (at < max - 4 ? CUE : 0);
+  if (visibleAt(port.scrollTop)) return false;
+  const clampTo = (v: number) => Math.min(max, Math.max(0, v));
+  const tall = box.bottom - box.top > height - 2 * CUE;
+  // Above the visible band (or too tall to fit): bring its top in, from the very top when it fits there
+  // (then no "More above" cue is needed). Below the band: scroll down by the least that shows all of it.
+  const next = tall || box.top < port.scrollTop + CUE
+    ? (visibleAt(0) ? 0 : clampTo(box.top - CUE))
+    : clampTo(box.bottom - height + CUE);
+  if (Math.abs(next - port.scrollTop) < 1) return false;
   const smooth = !!opts.smooth && !prefersReducedMotion();
-  if (typeof port.scrollTo === 'function') port.scrollTo({ top: target, behavior: smooth ? 'smooth' : 'auto' });
-  else port.scrollTop = target;
+  if (typeof port.scrollTo === 'function') port.scrollTo({ top: next, behavior: smooth ? 'smooth' : 'auto' });
+  else port.scrollTop = next;
   return true;
+}
+
+/**
+ * Do the controls of a step fit their scroll region together (clear of both cues)? When they do not,
+ * the player cannot see everything the step needs at once: make the controls more compact.
+ * `null` when there is nothing to measure.
+ */
+export function fitsInScroll(targets: readonly HTMLElement[]): { fits: boolean; need: number; room: number } | null {
+  const port = targets[0]?.closest<HTMLElement>('.lm-gscroll__port');
+  if (!port || !port.clientHeight) return null;
+  const rs = targets.filter((e) => e.closest('.lm-gscroll__port') === port).map((e) => e.getBoundingClientRect());
+  const need = Math.round(Math.max(...rs.map((r) => r.bottom)) - Math.min(...rs.map((r) => r.top)));
+  const scrolls = port.scrollHeight > port.clientHeight + 4;
+  const room = port.clientHeight - (scrolls ? 2 * CUE : 0);
+  return { fits: need <= room, need, room };
 }
 
 export interface GuideScrollProps {

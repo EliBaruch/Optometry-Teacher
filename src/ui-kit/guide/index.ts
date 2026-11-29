@@ -6,5 +6,6 @@
 export { buildGuide, groupSteps, openSteps, eyeComplete, type Guide, type GuideEye, type GuideGroup, type GuideInput, type GuideStatus, type GuideStep, type GuideStepInput } from './model';
 export { GUIDE_STRINGS, guideStrings, type GuideStrings } from './strings';
 export { useHowTo, useRecordOnce, type HowTo, type RecordOnce, type RecordingContext } from './hooks';
-export { GuideScroll, revealInScroll, type GuideScrollProps } from './GuideScroll';
-export { GuideShell, ReviewDone, guideDir, guideTarget, nextLine, type GuideAction, type GuideShellProps } from './GuideShell';
+export { GuideScroll, fitsInScroll, revealInScroll, type GuideScrollProps } from './GuideScroll';
+export { GuideShell, GuideWhy, ReviewDone, guideDir, guideTarget, nextLine, type GuideAction, type GuideShellProps } from './GuideShell';
+export { probeGuide, type GuideProbe } from './probe';

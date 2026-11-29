@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ClinicalCase, GameServices, MiniGameModule, MiniGameResult } from '@core';
-import { pickStrings, TEST_CATALOG } from '@core';
+import { pickStrings, TEST_CATALOG, unitsOf } from '@core';
 import { Button, Icon, Modal, isIconName, type RecordingContext } from '@ui-kit';
 import { S } from './strings';
 import { testName } from './logic';
@@ -97,6 +97,7 @@ export function TestStage({ services, kase, mg, reduced, techOk, onResult, onTec
           fx: services.fx,
           reducedMotion: reduced,
           locale: services.locale,
+          units: unitsOf(services.settings.get()),
           onTutorial: (open) => {
             if (alive) latest.current.onTutorial?.(!!open);
           },

@@ -5,9 +5,10 @@ import { Button } from '../components/Button';
 import { Icon, type IconName } from '../icons/Icon';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 import { cx } from '../lib/cx';
-import { GuideScroll, revealInScroll } from './GuideScroll';
+import { GuideScroll, fitsInScroll, revealInScroll } from './GuideScroll';
 import type { HowTo } from './hooks';
 import { eyeComplete, groupSteps, openSteps, type Guide, type GuideEye, type GuideStep } from './model';
+import { installGuideProbe } from './probe';
 import { guideStrings, type GuideStrings } from './strings';
 import './guide.css';
 
@@ -111,6 +112,11 @@ export function GuideShell(p: GuideShellProps) {
     else if (r) (r as { current: HTMLDivElement | null }).current = el;
   };
 
+  // scripted play-tests measure the guidance through window.__lumenGuideProbe()
+  useEffect(installGuideProbe, []);
+  const sayTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(sayTimer.current), []);
+
   // ── the control of the next step: ringed, and brought into view when the step changes
   const curId = guide.current?.id ?? null;
   const revealed = useRef<string | null>(null);
@@ -128,7 +134,11 @@ export function GuideShell(p: GuideShellProps) {
     }
     if (revealed.current === curId) return;
     revealed.current = curId;
-    revealInScroll(want[0]!, { smooth: !ctx.reducedMotion });
+    revealInScroll(want, { smooth: !ctx.reducedMotion });
+    if (import.meta.env?.DEV) {
+      const fit = fitsInScroll(want);
+      if (fit && !fit.fits) console.warn(`[guide] the controls of step "${curId}" need ${fit.need}px but their scroll region shows ${fit.room}px: the player cannot see them together`);
+    }
   });
 
   // ── actions
@@ -153,7 +163,8 @@ export function GuideShell(p: GuideShellProps) {
     setNudge((n) => n + 1);
     setSaid('');
     // re-announce even when the same reason is pressed twice
-    setTimeout(() => setSaid(why.text), 30);
+    clearTimeout(sayTimer.current);
+    sayTimer.current = setTimeout(() => setSaid(why.text), 30);
     const target = why.first ? targetsOf(why.first.id)[0] : undefined;
     if (target) {
       revealInScroll(target, { smooth: !ctx.reducedMotion });
@@ -189,6 +200,15 @@ export function GuideShell(p: GuideShellProps) {
       e.preventDefault();
       setList(false);
       stepsBtn.current?.focus();
+      return;
+    }
+    // Escape closes the how-to, not the whole stage behind it
+    if (e.key === 'Escape' && howTo.open) {
+      e.stopPropagation();
+      e.preventDefault();
+      play('back');
+      howTo.close();
+      ownRoot.current?.focus({ preventScroll: true });
       return;
     }
     const tgt = e.target as HTMLElement | null;
@@ -416,6 +436,19 @@ function RecordGate({ guide, t, onKeep, onRecord }: { guide: Guide; t: GuideStri
         </div>
       </div>
     </div>
+  );
+}
+
+/**
+ * The reason a control INSIDE the panel cannot be used right now, in the same look and place as the
+ * shell's own: directly beside that control, always visible. Keep the control pressable
+ * (`aria-disabled="true"`, never `disabled`) and point at this note: `aria-describedby={id}`.
+ */
+export function GuideWhy({ id, children, class: klass }: { id: string; children: ComponentChildren; class?: string }) {
+  return (
+    <p id={id} class={cx('lm-guide__why', 'lm-guide__why--inline', klass)} data-testid="guide-why-inline">
+      <Icon name="info" /> <span>{children}</span>
+    </p>
   );
 }
 

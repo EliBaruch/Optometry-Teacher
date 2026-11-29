@@ -8,6 +8,8 @@
   --rt-gold: var(--lm-brand-700);
   --rt-ice: #7dd3fc;
   --rt-red: #ff5a2a;
+  /* phones: a third of the stage shows the reflex; the dial and the lens fit together under it */
+  --lm-guide-view-share: 36%;
 }
 .rt-num { font-family: var(--lm-font-num, sans-serif); font-variant-numeric: tabular-nums; }
 .rt-eyebrow { margin: 0; font: 700 var(--lm-fs-2xs, 11px)/1.2 var(--lm-font-ui); letter-spacing: 0.14em; text-transform: uppercase; color: var(--lm-brand-700); }
@@ -78,6 +80,7 @@
 .rt-dial__arrow { fill: var(--lm-brand-700); }
 .rt-dial__read { font: 700 10px var(--lm-font-num, sans-serif); fill: #fff; text-anchor: middle; pointer-events: none; }
 .rt-dialinfo { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.rt-dialinfo__v { display: flex; flex-direction: column; gap: 4px; margin: 0; }
 .rt-toggles { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
 .rt-toggle {
   display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 11px; border: 0; border-radius: 999px; cursor: pointer;
@@ -94,7 +97,8 @@
 
 /* lens drum */
 .rt-lens { display: flex; flex-direction: column; gap: 6px; }
-.rt-lens__meta { display: flex; align-items: baseline; justify-content: space-between; }
+.rt-lens__meta { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; }
+.rt-lens__lab { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
 .rt-lens__v { font-size: 1.5rem; }
 .rt-drum {
   position: relative; height: 50px; border-radius: 14px; overflow: hidden; cursor: ew-resize; touch-action: none; outline: none;
@@ -141,7 +145,7 @@
 .rt-jewel:active:not(:disabled) { transform: scale(0.92); }
 .rt-jewel:disabled { opacity: 0.4; cursor: default; }
 .rt-jewel:focus-visible { outline: 2px solid var(--lm-brand-600); outline-offset: 2px; }
-.rt-rack__spam { margin-inline-start: auto; font-size: 0.68rem; color: var(--lm-ink-3); letter-spacing: 0.04em; }
+.rt-rack__spam { font-size: 0.68rem; line-height: 1.1; color: var(--lm-ink-3); letter-spacing: 0.04em; }
 .rt-rack__spam b { color: var(--lm-brand-700); }
 
 /* chips */
@@ -179,6 +183,8 @@
 
 /* ── results so far (the shell's status slot) ──────────────────────────── */
 .rt-progress { display: flex; gap: 10px; min-width: 0; white-space: nowrap; }
+/* OD stays on the left in every edition; in Hebrew the pair still sits at the start (right) of the bar */
+.rt-root[dir='rtl'] .rt-progress { justify-content: flex-end; }
 .rt-progress__e {
   display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px 5px 6px; border-radius: 999px; font-size: 0.78rem; color: var(--lm-ink-3);
   background: rgba(255, 255, 255, 0.6); box-shadow: inset 0 0 0 1px var(--lm-border);
@@ -274,11 +280,27 @@
   .rt-bezel { width: min(100cqw - 14px, 100cqh - 14px); }
   .rt-scope__eye { font-size: 1.05rem; top: 9px; left: 11px; }
   .rt-scope__wd { bottom: 9px; left: 10px; }
-  .rt-scope__say { bottom: 38px; }
+  /* a phone view is short and wide: the note sits in the free corner beside the eye, never over the pupil */
+  .rt-scope__say { left: auto; right: 8px; bottom: 8px; max-width: 44%; justify-items: end; }
+  .rt-scope__say p { padding: 5px 9px; font-size: 0.7rem; }
   .rt-guide, .rt-scope__lock { top: 9px; right: 10px; }
-  .rt-dial { width: 96px; }
-  .rt-rack__spam { flex-basis: 100%; margin-inline-start: 0; }
+  /* the dial and the lens are used together on meridian 1: they must fit the panel together */
+  .rt-dial { width: 86px; }
+  .rt-row--dial { gap: 12px; }
+  .rt-dialinfo__v { flex-direction: row; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; }
+  .rt-toggles { flex-wrap: nowrap; gap: 5px; margin-top: 2px; }
+  .rt-toggle { padding: 0 9px; font-size: 0.7rem !important; white-space: nowrap; }
+  .rt-chips { gap: 5px; }
+  .rt-chip { min-height: 28px; padding: 0 9px; font-size: 0.72rem !important; }
+  .rt-reflex { gap: 5px; }
+  .rt-lens { gap: 5px; }
   .rt-card { padding: 18px 16px 14px; }
+}
+/* a short phone stage (a small phone, or a phone in the sandbox): the drum, a second way to set the
+   same lens, gives its room to the lens buttons, so the dial, the lens and the reflex stay on screen together */
+@container lm-guide (max-width: 720px) and (max-height: 660px) {
+  .rt-drum { display: none; }
+  .rt-dial { width: 76px; }
 }
 
 /* Hebrew edition: tracked capitals look wrong on Hebrew letters; Rx strings stay left-to-right */

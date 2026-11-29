@@ -279,9 +279,10 @@ export function Game({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDone }
     recordedMs.current = elapsed();
     const a = assess(f, wdTrue, { OD: entryOf('OD'), OS: entryOf('OS') }, recordedMs.current, assisted.current);
     setResult(a);
-    ctx.audio.play(a.perfect ? 'levelup' : 'success');
+    const anyDone = EYES.some((e) => eyes[e].step === 'done');
+    ctx.audio.play(a.perfect ? 'levelup' : anyDone ? 'success' : 'select');
     const r = ringRef.current?.getBoundingClientRect();
-    if (r && EYES.some((e) => eyes[e].step === 'done')) {
+    if (r && anyDone) {
       ctx.fx.burst(r.left + r.width / 2, r.top + r.height / 2, { kind: a.perfect ? 'stars' : 'sparks', count: a.perfect ? 40 : 18, color: '#2257f0' });
       if (a.perfect) ctx.fx.floatText(t.perfectFloat, r.left + r.width / 2, r.top - 12, { color: '#2257f0' });
     }
@@ -411,7 +412,7 @@ export function Game({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDone }
   );
 
   const status = (
-    <div class="rt-progress">
+    <div class="rt-progress" dir="ltr">
       {EYES.map((e) => {
         const s = eyes[e];
         return (
@@ -451,12 +452,11 @@ export function Game({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDone }
           </div>
         </div>
 
-        <div class="rt-row rt-row--dial">
+        <div class="rt-row rt-row--dial" {...guideTarget(`${eye}:m1`)}>
           <MeridianDial value={cur.phi} onChange={onRotate} disabled={busy || cur.step !== 'm1'} />
           <div class="rt-dialinfo">
             <p class="rt-k">{t.sweepMeridian}</p>
-            <p class="rt-big rt-num">{sweepMeridian}°</p>
-            <p class="rt-sub">{t.streakAxis(streakAxis)}</p>
+            <p class="rt-dialinfo__v"><span class="rt-big rt-num">{sweepMeridian}°</span> <span class="rt-sub">{t.streakAxis(streakAxis)}</span></p>
             <div class="rt-toggles">
               <button type="button" class={`rt-toggle${auto ? ' is-on' : ''}`} onClick={() => setAuto((v) => !v)} aria-pressed={auto} disabled={busy} title={t.autoSweepTitle}>
                 <Icon name={auto ? 'pause' : 'play'} /> {t.autoSweep}
@@ -471,7 +471,10 @@ export function Game({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDone }
 
         <div class="rt-lens" {...guideTarget(`${eye}:m1`, `${eye}:m2`)}>
           <div class="rt-lens__meta">
-            <span class="rt-k">{t.trialLens}</span>
+            <div class="rt-lens__lab">
+              <span class="rt-k">{t.trialLens}</span>
+              <span class="rt-rack__spam" dir="auto" aria-hidden="true">{t.spam.map((x) => <span key={x.b}><b>{x.b}</b>{x.t}{x.sep}</span>)}</span>
+            </div>
             <output class="rt-big rt-num rt-lens__v">{fmtGross(cur.lens)}</output>
           </div>
           <LensDrum value={cur.lens} min={LENS_MIN} max={LENS_MAX} onStep={onLens} disabled={busy || cur.step === 'done'} />
@@ -482,7 +485,6 @@ export function Game({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDone }
               </button>
             ))}
             <button type="button" class="rt-jewel rt-jewel--zero" onClick={() => onLens(-cur.lens / 0.25, false)} disabled={busy || cur.step === 'done' || cur.lens === 0} aria-label={t.resetLens}>0</button>
-            <span class="rt-rack__spam" dir="auto" aria-hidden="true">{t.spam.map((x) => <span key={x.b}><b>{x.b}</b>{x.t}{x.sep}</span>)}</span>
           </div>
         </div>
 
