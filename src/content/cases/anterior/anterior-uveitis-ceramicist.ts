@@ -54,8 +54,8 @@ const uveitisIbdCase: ClinicalCase = {
     iop: { OD: 14, OS: 10 },
     external: { redEye: ['OS'], tearing: ['OS'], photophobia: true, squinting: true },
   }),
-  essentialTests: ['slit-lamp', 'pupils'],
-  helpfulTests: ['fluorescein', 'tonometry', 'visual-acuity', 'pinhole', 'ophthalmoscopy'],
+  essentialTests: ['slit-lamp', 'pupils', 'fluorescein'],
+  helpfulTests: ['tonometry', 'visual-acuity', 'pinhole', 'ophthalmoscopy'],
   diagnosis: 'anterior-uveitis',
   differentials: ['microbial-keratitis', 'episcleritis', 'corneal-abrasion', 'acute-angle-closure'],
   urgency: 'urgent',
@@ -75,7 +75,6 @@ const uveitisIbdCase: ClinicalCase = {
     'Bilateral, recurrent or granulomatous inflammation: needs a full systemic work-up.',
   ],
   sources: [
-    'https://eyewiki.aao.org/Uveitis_Associated_with_Inflammatory_Bowel_Disease',
     'https://eyewiki.aao.org/Acute_Anterior_Uveitis',
   ],
 };

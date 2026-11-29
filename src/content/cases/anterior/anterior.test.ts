@@ -253,7 +253,7 @@ describe('anterior case group', () => {
   it('uveitis in a lens wearer with Crohn’s: keratitis and episcleritis are on the board and ruled out', () => {
     const c = cases.find((x) => x.id === 'ant-uveitis-ceramicist')!;
     expect(c.differentials).toEqual(expect.arrayContaining(['microbial-keratitis', 'episcleritis']));
-    expect(c.helpfulTests).toContain('fluorescein');
+    expect(c.essentialTests).toContain('fluorescein');
     expect(historyOf(c)).toMatch(/Crohn/);
     expect(historyOf(c)).toMatch(/lens/i);
     expect(c.management).toMatch(/No contact lenses/);

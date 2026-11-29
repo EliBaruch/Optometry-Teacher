@@ -64,9 +64,9 @@ const dryEyeIsotretinoinCase: ClinicalCase = {
     'Headache or greying-out of vision on isotretinoin: examine the optic discs for swelling.',
   ],
   sources: [
-    'https://eyewiki.aao.org/Ocular_Side_Effects_of_Isotretinoin',
-    'https://eyewiki.aao.org/Meibomian_Gland_Dysfunction',
-    'https://eyewiki.aao.org/Contact_Lens_Related_Dry_Eye',
+    'https://eyewiki.aao.org/Ocular_Manifestations_of_Isotretinoin',
+    'https://eyewiki.aao.org/Meibomian_Gland_Dysfunction_(MGD)',
+    'https://eyewiki.aao.org/Contact_Lens_Complications',
   ],
 };
 

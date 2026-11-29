@@ -58,12 +58,12 @@ const anisometropiaViewfinder: ClinicalCase = {
   differentials: ['amblyopia', 'keratoconus', 'cataract', 'astigmatism'],
   urgency: 'routine',
   management:
-    'Correct both eyes: OD −0.50 DS, OS −3.25 −0.25 × 180. Contact lenses are the first choice for a difference of nearly 3 D: they keep image sizes close and avoid the vertical prism of unequal spectacle lenses. If he prefers glasses, trial the full correction in a trial frame and let him walk around before ordering; most adults tolerate it, and a little less minus in the left eye is a fallback if he cannot. Check the left retina carefully (dilated) because it is the longer eye. Recheck in 12 months, sooner with any new flashes or floaters.',
+    'Correct both eyes: OD −0.50 DS, OS −3.25 −0.25 × 180. Contact lenses are the first choice for a difference of nearly 3 D: they avoid the vertical prism of unequal spectacle lenses and are usually the more comfortable option for image size too. If he prefers glasses, trial the full correction in a trial frame and let him walk around before ordering; most adults tolerate it, and a little less minus in the left eye is a fallback if he cannot. Check the left retina carefully (dilated) because it is the longer eye. Recheck in 12 months, sooner with any new flashes or floaters.',
   teachingPoints: [
     'Best-corrected acuity is 20/16 in each eye on the day: that is anisometropia WITHOUT amblyopia. In amblyopia the weaker eye stays below 20/20 even with the right lenses in place.',
     'A spherical-equivalent difference of about 2.9 D with identical K readings means axial anisometropia: the left eye is longer, not more curved.',
     'Myopic anisometropia is the least amblyogenic kind: the myopic eye still gets a sharp image up close. He also passed acuity screening at ten, so the difference developed after the sensitive period.',
-    'In spectacles, expect roughly 1–1.5% image-size difference per dioptre (aniseikonia) and, by Prentice\'s rule, about 3Δ of vertical imbalance when reading 1 cm below the optical centres (vertical meridians −0.50 vs −3.50 D). Contact lenses remove most of both.',
+    'In spectacles, Prentice\'s rule gives about 3Δ of vertical imbalance when reading 1 cm below the optical centres (vertical meridians −0.50 vs −3.50 D). Image size is less predictable: Knapp\'s law says spectacles should equalise it in purely axial anisometropia, but in practice the stretched retina of the longer eye means contact lenses usually suit better. Contact lenses remove the prism entirely.',
     'Pinhole improves the left eye a lot but not fully at high myopic blur; the phoropter, not the pinhole, is what proves the eye can reach 20/16.',
   ],
   redFlags: [

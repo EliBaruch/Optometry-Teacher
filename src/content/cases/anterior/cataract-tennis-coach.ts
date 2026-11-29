@@ -67,8 +67,8 @@ const cataractPscCase: ClinicalCase = {
     'Raised pressure on long-term steroids (steroid response).',
   ],
   sources: [
-    'https://eyewiki.aao.org/Steroid-Induced_Cataract',
-    'https://eyewiki.aao.org/Corticosteroid-Induced_Glaucoma',
+    'https://eyewiki.aao.org/Ocular_Manifestations_of_Corticosteroids',
+    'https://eyewiki.aao.org/Steroid-Induced_Glaucoma',
     'https://eyewiki.aao.org/Cataract',
   ],
 };

@@ -27,7 +27,7 @@ const ntgCase: ClinicalCase = {
     { id: 'bp', category: 'medications', q: 'Do you take blood pressure tablets — and when?', a: 'Amlodipine, at bedtime. My GP said night-time dosing is better for the heart.', relevance: 'key' },
     { id: 'steroids', category: 'medications', q: 'Any steroids — inhalers, creams, tablets or eye drops?', a: "None. I'd know — I dispense them.", relevance: 'helpful' },
     { id: 'gca', category: 'medical', q: 'Any scalp tenderness, jaw pain when chewing, or sudden loss of vision?', a: 'No. The headaches are my usual migraines, nothing new.', relevance: 'helpful' },
-    { id: 'sleep', category: 'medical', q: 'Do you snore or stop breathing in your sleep?', a: 'My husband says I purr, not snore.', relevance: 'neutral' },
+    { id: 'sleep', category: 'medical', q: 'Do you snore or stop breathing in your sleep?', a: 'My husband says I purr, not snore.', relevance: 'helpful' },
     { id: 'coffee', category: 'social', q: 'How much coffee do you drink?', a: 'Too much, on night shifts.', relevance: 'red-herring' },
   ],
   findings: buildFindings(59, {

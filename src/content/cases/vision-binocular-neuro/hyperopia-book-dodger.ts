@@ -38,8 +38,8 @@ const hyperopiaBookDodger: ClinicalCase = {
   ],
   findings: buildFindings(10, {
     va: {
-      OD: { uncorrected: 0.2, bestCorrected: 0.0, pinhole: 0.1, nearUncorrected: 0.4 },
-      OS: { uncorrected: 0.2, bestCorrected: 0.0, pinhole: 0.1, nearUncorrected: 0.4 },
+      OD: { uncorrected: 0.2, bestCorrected: 0.0, pinhole: 0.0, nearUncorrected: 0.4 },
+      OS: { uncorrected: 0.2, bestCorrected: 0.0, pinhole: 0.0, nearUncorrected: 0.4 },
     },
     refraction: {
       OD: { sphere: 4.0, cylinder: 0, axis: 180 },
@@ -61,7 +61,7 @@ const hyperopiaBookDodger: ClinicalCase = {
   management:
     'Confirm with cycloplegic retinoscopy (cyclopentolate 1%), then prescribe full-time glasses close to the full result (about +3.50 DS OD and +3.75 DS OS: the full plus less about 0.50 D so distance stays clear). Explain to mum and the school that this is a focusing problem, not an attention problem. Review in 6–8 weeks with a cover test in and out of the glasses and a fresh look at accommodation; if symptoms persist in glasses, reassess accommodation and vergence before considering vision therapy.',
   teachingPoints: [
-    'This hyperopia is manifest, not latent: a 10-year-old with +4 D has run out of spare focusing, so distance is slightly blurred (about 20/32), near is worse, and retinoscopy shows "with" motion that needs about +4 D to neutralise.',
+    'This hyperopia is manifest, not latent: at 10 he can still clear +4 D for distance, but holding that effort all day, plus another 2.50 D to read, is more than he can sustain, so distance softens as he tires (about 20/32 here), near is worse, and retinoscopy shows "with" motion that needs about +4 D to neutralise.',
     'Reading avoidance, homework headaches and "poor attention" in a child call for a refractive and binocular work-up first, before anyone mentions learning or attention problems.',
     'Unaided push-up amplitude is low for his age (10 D, below the 12.5 D minimum; about 15 D is average at 10) because about 4 D of it is already spent clearing the image. Correct the hyperopia and the reserve returns.',
     'A near esophoria with straight eyes on the cover test is the accommodative effort showing. A tropia would make it accommodative esotropia; an exophoria at near with a receded NPC would point to convergence insufficiency.',

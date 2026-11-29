@@ -68,7 +68,6 @@ const poagMidwifeCase: ClinicalCase = {
   ],
   sources: [
     'https://eyewiki.aao.org/Primary_Open-Angle_Glaucoma',
-    'https://eyewiki.aao.org/Glaucoma_Visual_Field_Defects',
     'https://www.aao.org/education/preferred-practice-pattern/primary-open-angle-glaucoma-ppp',
   ],
 };

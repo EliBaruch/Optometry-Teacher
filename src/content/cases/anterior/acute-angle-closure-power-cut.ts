@@ -69,7 +69,7 @@ const angleClosurePowerCutCase: ClinicalCase = {
   differentials: ['anterior-uveitis', 'giant-cell-arteritis', 'herpes-zoster-ophthalmicus', 'episcleritis'],
   urgency: 'emergency',
   management:
-    'Emergency: same-hour transfer to ophthalmology or eye casualty, and do not dilate. While transfer is arranged, lower the pressure if it is within your scope: topical timolol, an alpha-agonist and a carbonic anhydrase inhibitor, oral acetazolamide 500 mg if there is no contraindication, and pilocarpine 1–2% once the pressure starts to fall. Tell his GP to stop the amitriptyline. Definitive care is laser peripheral iridotomy in the left eye and a prophylactic one in the right, which is narrow too (van Herick grade 2); until then he avoids decongestants, antihistamines and other anticholinergic medicines.',
+    'Emergency: same-hour transfer to ophthalmology or eye casualty, and do not dilate. While transfer is arranged, lower the pressure if it is within your scope: topical timolol, an alpha-agonist and a carbonic anhydrase inhibitor, oral acetazolamide 500 mg if there is no contraindication, and pilocarpine 1–2% once the pressure starts to fall. Tell his GP to stop the amitriptyline. Definitive care is laser peripheral iridotomy in the left eye and a prophylactic one in the right, which is narrow too (van Herick grade 2); until then he avoids pupil-dilating medicines: decongestants, antihistamines and other anticholinergics.',
   teachingPoints: [
     'Angle closure often gives warning: evening halos and an ache that are gone by morning, because the pupil constricts in sleep and the angle reopens. Ask every hyperopic older adult about them.',
     'Tricyclic antidepressants such as amitriptyline are anticholinergic: like antihistamines, decongestants and bladder medicines, they dilate the pupil and can close a narrow angle. Dim light (a power cut, a cinema) adds the last push.',
@@ -84,8 +84,8 @@ const angleClosurePowerCutCase: ClinicalCase = {
   ],
   emergency: { timeLimitSec: 180 },
   sources: [
-    'https://eyewiki.aao.org/Drug-Induced_Acute_Angle_Closure_Glaucoma',
-    'https://eyewiki.aao.org/Acute_Angle_Closure_Glaucoma',
+    'https://eyewiki.aao.org/Drug-induced_Acute_Angle_Closure_Glaucoma',
+    'https://eyewiki.aao.org/Primary_vs._Secondary_Angle_Closure_Glaucoma',
   ],
 };
 

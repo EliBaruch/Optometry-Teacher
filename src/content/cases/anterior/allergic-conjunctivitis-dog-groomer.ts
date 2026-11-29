@@ -58,7 +58,6 @@ const allergicConjGroomerCase: ClinicalCase = {
   ],
   sources: [
     'https://eyewiki.aao.org/Allergic_Conjunctivitis',
-    'https://eyewiki.aao.org/Conjunctivitis_Medicamentosa',
   ],
 };
 
