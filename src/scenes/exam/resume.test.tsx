@@ -183,7 +183,7 @@ describe('exam room after a reload', () => {
 });
 
 describe('exam room clock', () => {
-  it('a tutorial inside an instrument holds an emergency countdown; playing the instrument does not', () => {
+  it('a tutorial inside an instrument holds the whole case clock; playing the instrument only stops the countdown', () => {
     services.session.start(kase, 'code-red', 60);
     mount({ caseId: kase.id, modeId: 'code-red' });
     now += 10_000;
@@ -197,10 +197,70 @@ describe('exam room clock', () => {
     expect(services.session.elapsedSec()).toBe(10);
     expect(services.session.stageSec()).toBe(0);
     act(() => game!.ctx.onTutorial!(false));
-    now += 20_000; // now the instrument is being played: the countdown runs
+    now += 20_000; // now the instrument is being played: stage time, which the countdown does not count
     tick(300);
     expect(services.session.elapsedSec()).toBe(30);
     expect(services.session.stageSec()).toBe(20);
+    expect(services.session.countdown()).toMatchObject({ remainingSec: 50, paused: 'examining' });
+  });
+
+  it('the countdown stands still, and says so, while hands-on in an instrument; it runs on the board; timeout comes from decision time only', () => {
+    services.session.start(kase, 'code-red', 60);
+    mount({ caseId: kase.id, modeId: 'code-red' });
+    const bar = () => host.querySelector<HTMLElement>('.exm-bar .exm-clock')!;
+    const stageClock = () => document.querySelector<HTMLElement>('[data-testid=exm-stage-clock]');
+    now += 10_000;
+    tick(300);
+    expect(bar().textContent).toBe('0:50');
+    expect(bar().classList.contains('is-paused')).toBe(false);
+    expect(stageClock()).toBeNull();
+
+    press(byText('.exm-tool__main', 'Tonometry'));
+    tick(300);
+    now += 600_000; // ten careful minutes at the tonometer: ten times the whole countdown
+    tick(1000);
+    expect(session().failed).toBeUndefined();
+    // Both clocks the player can see read the same, unmoved time, and both show the paused state.
+    expect(bar().textContent).toBe('0:50');
+    expect(bar().classList.contains('is-paused')).toBe(true);
+    expect(bar().getAttribute('aria-label')).toBe(S.en.timeLeftLabel('examining'));
+    expect(stageClock()?.textContent).toContain('0:50');
+    expect(stageClock()?.textContent).toContain(S.en.clockPaused('examining'));
+    expect(stageClock()?.dataset.paused).toBe('examining');
+
+    act(() => void game!.done({ testId: 'tonometry', accuracy: 0.9, timeMs: 600_000, findings: [] }));
+    tick(600);
+    expect(bar().classList.contains('is-paused')).toBe(false);
+    expect(bar().textContent).toBe('0:50');
+
+    press(byText('button', 'Diagnose'));
+    tick(100);
+    now += 20_000; // thinking at the diagnosis board: the countdown runs
+    tick(300);
+    expect(document.querySelector('.exm-board .exm-clock')?.textContent).toBe('0:30');
+    expect(bar().textContent).toBe('0:30');
+    expect(session().failed).toBeUndefined();
+    now += 29_000;
+    tick(300);
+    expect(session().failed).toBeUndefined(); // 59 s of decision time, 659 s on the wall clock
+    now += 2_000;
+    tick(500);
+    expect(session().failed).toBe('timeout');
+    expect(services.router.current.get()).toMatchObject({ id: 'results', params: { timeout: true } });
+  });
+
+  it('says the clock is paused in Hebrew in the Hebrew edition', () => {
+    unmount();
+    services = boot('he');
+    services.session.start(kase, 'code-red', 60);
+    mount({ caseId: kase.id, modeId: 'code-red' });
+    press(byText('.exm-tool__main', '') ?? host.querySelector('.exm-tool__main'));
+    tick(300);
+    const chip = document.querySelector<HTMLElement>('[data-testid=exm-stage-clock]');
+    expect(chip?.textContent).toContain(S.he.clockPaused('examining'));
+    expect(S.he.clockPaused('examining')).toMatch(/[\u0590-\u05FF]/);
+    expect(S.he.timeLeftLabel(null)).toBe(S.he.timeLeft);
+    expect(S.en.timeLeftLabel(null)).toBe(S.en.timeLeft);
   });
 
   it('a stage closed with its tutorial still open does not leave the clock held', () => {

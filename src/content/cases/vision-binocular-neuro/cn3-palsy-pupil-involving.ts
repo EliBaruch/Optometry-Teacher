@@ -88,7 +88,7 @@ const cn3PalsyPupilInvolving: ClinicalCase = {
     'Any pupil-involving or partial CN III palsy.',
     'Thunderclap headache, neck stiffness, vomiting, drowsiness.',
   ],
-  emergency: { timeLimitSec: 120 },
+  emergency: { timeLimitSec: 150 },
   sources: [
     'https://www.merckmanuals.com/professional/neurologic-disorders/neuro-ophthalmologic-and-cranial-nerve-disorders/third-cranial-nerve-oculomotor-disorders',
     'https://pmc.ncbi.nlm.nih.gov/articles/PMC5965153',

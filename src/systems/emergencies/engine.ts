@@ -3,13 +3,14 @@
  * while an emergency clock runs, resolves outcomes into stats, rewards and
  * teaching, and stages the arrival banner and the "sight saved" finale.
  *
- * It only DISPLAYS time — the exam scene enforces the timeout.
+ * It only DISPLAYS time — the exam scene enforces the timeout. Time left always comes from the
+ * case session (`session.countdown()`), never from the wall clock.
  */
-import { pickStrings, testText, type Locale, type ClinicalCase, type GameServices, type ScoreBreakdown, type Urgency } from '@core';
+import { countdownUsedSec, pickStrings, testText, type Locale, type ClinicalCase, type GameServices, type ScoreBreakdown, type Urgency } from '@core';
 import { prefersReducedMotion } from '@ui-kit';
 import {
   classify, clockPhase, confirmLine, grandRoundsCase, grandRoundsClaimed, heartbeatIntervalMs, intensity, keyRedFlag,
-  newMilestones, priorSavesThisWeek, recordOutcome, remainingSec, rescueReward, teachingMessage, weekKey,
+  newMilestones, priorSavesThisWeek, recordOutcome, rescueReward, teachingMessage, weekKey,
   type Outcome, type RescueReward,
 } from './logic';
 import { ACCENT, SYSTEM_ID, statsSlot } from './state';
@@ -43,10 +44,12 @@ export interface SavedInfo {
   reduced: boolean;
 }
 
+/** While the countdown stands still the heart is quiet; this is how often it is asked again. */
+const PAUSED_POLL_MS = 300;
+
 interface Active {
   caseId: string;
   limitSec: number;
-  startedAt: number;
   /** Week key when this is the current, unclaimed Grand Rounds case */
   grandWeek?: string;
   /** Urgency the player chose (from diagnosis:submitted) */
@@ -110,8 +113,14 @@ export function startEngine(services: GameServices, opts: EngineOptions = {}): (
     beatTimer = null;
     const a = active;
     if (!a) return;
-    const rem = remainingSec(a.startedAt, a.limitSec, clock.now());
-    if (rem <= 0) return; // the exam scene owns the timeout
+    const cd = session.countdown();
+    if (!cd || cd.remainingSec <= 0) return; // the exam scene owns the timeout
+    if (cd.paused) {
+      // Hands-on in an instrument, a tutorial, a hidden tab, away: the clock stands still, so no heartbeat.
+      beatTimer = later(beat, PAUSED_POLL_MS);
+      return;
+    }
+    const rem = cd.remainingSec;
     const t = intensity(rem, a.limitSec);
     const interval = heartbeatIntervalMs(rem, a.limitSec);
     safe(() => audio.play('heartbeat', { volume: 0.35 + 0.5 * t, pitch: 1 + 0.22 * t }));
@@ -143,7 +152,6 @@ export function startEngine(services: GameServices, opts: EngineOptions = {}): (
     stopPulse();
     active = null;
     if (!p.emergency || !p.timeLimitSec || p.timeLimitSec <= 0) return;
-    const s = session.state.get();
     const now = clock.now();
     const week = weekKey(now);
     const feature = grandRoundsCase(registries.cases.all(), now);
@@ -151,11 +159,16 @@ export function startEngine(services: GameServices, opts: EngineOptions = {}): (
     active = {
       caseId: p.caseId,
       limitSec: p.timeLimitSec,
-      startedAt: s && s.caseId === p.caseId ? s.startedAt : now,
       grandWeek: isGrand ? week : undefined,
     };
     marks = new Set();
     finalBeats = 0;
+    if (p.resumed) {
+      // The same patient after a reload: no second arrival (the klaxon and a card promising the full
+      // clock would both be untrue). The heart simply picks up where the countdown stands.
+      beatTimer = later(beat, 600);
+      return;
+    }
     safe(() => audio.play('alarm', { volume: 0.8 }));
     safe(() => fx.vignette(EDGE_GLOW, reduced() ? 900 : 1500));
     safe(() => stage?.arrival({ locale: services.locale, kase: caseOf(p.caseId), limitSec: p.timeLimitSec!, grandRounds: isGrand, reduced: reduced() }));
@@ -252,7 +265,8 @@ export function startEngine(services: GameServices, opts: EngineOptions = {}): (
     if (!a || a.caseId !== p.caseId) return;
     stopPulse();
     active = null;
-    const sec = Math.min(a.limitSec, Math.max(0, p.score.elapsedSec || (clock.now() - a.startedAt) / 1000));
+    // Time to the call, on the countdown's own clock (so "called in" + "to spare" = the countdown).
+    const sec = Math.min(a.limitSec, countdownUsedSec(p.score.elapsedSec, p.score.stageSec ?? 0));
     const kase = caseOf(p.caseId);
     const chosen = a.chosen ?? session.state.get()?.submitted?.urgency;
     const outcome = classify(p.score, chosen, kase?.urgency);

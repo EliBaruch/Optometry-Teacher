@@ -85,7 +85,7 @@ const hypertensiveMalignant: ClinicalCase = {
     'Optic neuritis is usually one eye, painful on eye movement, with an RAPD and red desaturation — this patient has none of that.',
   ],
   redFlags: ['BP ≥180/120 with symptoms', 'Bilateral optic disc oedema', 'Breathlessness or confusion (cardiac / brain end-organ damage)', 'Abnormal kidney function'],
-  emergency: { timeLimitSec: 150 },
+  emergency: { timeLimitSec: 180 },
   sources: [
     'https://eyewiki.aao.org/Hypertensive_Retinopathy',
     'https://www.optometrytimes.com/view/when-send-your-hypertensive-patient-er',

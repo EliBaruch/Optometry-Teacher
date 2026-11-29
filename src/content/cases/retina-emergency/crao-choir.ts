@@ -72,7 +72,7 @@ const craoChoir: ClinicalCase = {
     'CRVO shows haemorrhages everywhere ("blood and thunder"); CRAO shows a pale, bloodless retina with box-carred arterioles.',
   ],
   redFlags: ['Onset within hours (treatment window)', 'Atrial fibrillation off anticoagulation', 'Prior amaurosis fugax', 'Any giant cell arteritis symptoms'],
-  emergency: { timeLimitSec: 120 },
+  emergency: { timeLimitSec: 150 },
   sources: [
     'https://eyewiki.aao.org/Retinal_Artery_Occlusion',
     'https://www.ncbi.nlm.nih.gov/books/NBK470354/',

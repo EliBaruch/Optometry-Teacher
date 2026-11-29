@@ -288,7 +288,7 @@ describe.runIf(RUN_HERE)('retina & emergency case group: second patients', () =>
   it('macula-off RD: a harder, timed emergency whose story dates the macula loss and names the pseudophakia', () => {
     const c = byId('rd-macula-off-pseudophakic');
     expect(c.difficulty).toBe(4);
-    expect(c.emergency?.timeLimitSec).toBe(150);
+    expect(c.emergency?.timeLimitSec).toBe(180);
     expect(c.urgency).toBe('emergency');
     expect(c.management).toMatch(/now/);
     expect(c.management).toMatch(/less than three days/);

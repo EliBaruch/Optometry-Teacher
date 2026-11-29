@@ -1,11 +1,16 @@
-import { createRng, pickStrings, pickCase, type ClinicalCase, type GameServices, type ModeModule, type RunSnapshot } from '@core';
+import {
+  EMERGENCY_COUNTDOWN_SEC, createRng, pickStrings, pickCase, type ClinicalCase, type GameServices, type ModeModule, type RunSnapshot,
+} from '@core';
 import { casesCompleted, ensureTracking } from './experience';
 import { S } from './strings';
 
 export const CODE_RED_LENGTH = 4;
 export const CODE_RED_UNLOCK = 3;
-/** Fallback clock for urgent cases that carry no timer of their own. */
-export const CODE_RED_FALLBACK_SEC = 150;
+/**
+ * Fallback clock for urgent cases that carry no timer of their own: the standard emergency countdown
+ * (decision time; true emergencies state their own, the hard ones a longer one).
+ */
+export const CODE_RED_FALLBACK_SEC = EMERGENCY_COUNTDOWN_SEC;
 
 /** Sight- or life-threatening presentations: explicit emergencies and same-day urgents. */
 export function isCodeRed(c: ClinicalCase): boolean {

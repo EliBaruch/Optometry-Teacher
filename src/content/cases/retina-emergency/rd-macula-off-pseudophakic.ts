@@ -72,7 +72,7 @@ const rdMaculaOffPseudophakic: ClinicalCase = {
     'Wet AMD would show drusen with fluid or blood at the macula, and CRVO haemorrhages in every quadrant; here the retina is grey, elevated and folded behind a horseshoe tear.',
   ],
   redFlags: ['Central vision lost within the last 3 days (macula off)', 'Shafer sign', 'New flashes and floaters in a pseudophakic eye', 'Fellow eye awaiting cataract surgery'],
-  emergency: { timeLimitSec: 150 },
+  emergency: { timeLimitSec: 180 },
   sources: [
     'https://eyewiki.aao.org/Retinal_Detachment',
     'https://wikem.org/wiki/Retinal_Detachment',

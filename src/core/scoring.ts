@@ -41,11 +41,14 @@ export interface ScoreBreakdown {
   keyQuestionsAsked: number;
   keyQuestionsTotal: number;
   skillAvg: number;
-  /** Real time on the clock, start to sign-off (the emergency countdown runs on this). */
+  /** The whole case clock, start to sign-off (held time excluded, time inside instruments included). */
   elapsedSec: number;
   parSec: number;
   /* ── Added by the reward rebalance. Optional so breakdowns built elsewhere stay valid. ── */
-  /** Decision time the Speed part was graded on: elapsed minus time inside manually played test stages. */
+  /**
+   * Decision time the Speed part was graded on: elapsed minus time inside manually played test stages.
+   * The emergency countdown runs on the same time (see session `countdownUsedSec`).
+   */
   decisionSec?: number;
   /** Seconds inside manually played test stages (excluded from Speed). */
   stageSec?: number;
@@ -64,7 +67,7 @@ export interface ScoreBreakdown {
  * hand-played instrument is never counted). 2:30 for the easiest case up to 5:30 for the hardest:
  * a case holds about 250 words of history to read whatever its difficulty, and a hard work-up takes
  * roughly 2-3x a simple one in a real clinic (a 20-30 min routine sight test against 45-90 min for a
- * complex or dilated examination). Emergencies use their own clock.
+ * complex or dilated examination). Emergencies use their own clock: par is 60% of the countdown.
  */
 export const PAR_BASE_SEC = 105;
 export const PAR_PER_DIFFICULTY_SEC = 45;
@@ -72,6 +75,18 @@ export function parTimeSec(kase: ClinicalCase): number {
   return kase.emergency?.timeLimitSec
     ? Math.round(kase.emergency.timeLimitSec * 0.6)
     : PAR_BASE_SEC + kase.difficulty * PAR_PER_DIFFICULTY_SEC;
+}
+
+/**
+ * Length of an emergency countdown, in seconds of DECISION time (the countdown stands still inside a
+ * hand-played instrument, see session `countdownUsedSec`): the standard clock for timed cases of
+ * difficulty 1-3, the long one for difficulty 4-5. Each timed case states its own
+ * `emergency.timeLimitSec` in src/content/cases; src/app/countdown.test.tsx keeps them on this rule.
+ */
+export const EMERGENCY_COUNTDOWN_SEC = 150;
+export const EMERGENCY_COUNTDOWN_HARD_SEC = 180;
+export function emergencyCountdownSec(difficulty: number): number {
+  return difficulty >= 4 ? EMERGENCY_COUNTDOWN_HARD_SEC : EMERGENCY_COUNTDOWN_SEC;
 }
 
 /**

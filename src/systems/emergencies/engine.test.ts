@@ -168,6 +168,75 @@ describe('Code Red engine', () => {
     t.stop();
   });
 
+  it('the heart is quiet while the countdown stands still (hands-on in an instrument, a held clock) and picks up after', () => {
+    const t = setup();
+    const kase = nonGrand(t.services);
+    t.services.session.start(kase, 'code-red'); // 120 s
+    const beats = () => t.audio.play.mock.calls.filter((c) => c[0] === 'heartbeat').length;
+    const beatsIn = (ms: number) => {
+      const before = beats();
+      t.advance(ms);
+      return beats() - before;
+    };
+    expect(beatsIn(10_000)).toBeGreaterThan(5);
+    t.services.session.beginStage(); // the player opens an instrument
+    t.advance(1000); // (a beat already on its way may still land)
+    expect(beatsIn(300_000)).toBe(0); // five minutes hands-on: no heartbeat, no "final seconds" alarm
+    expect(t.audio.play.mock.calls.some((c) => c[0] === 'countdown')).toBe(false);
+    expect(t.services.session.countdown()!.remainingSec).toBe(110);
+    t.services.session.endStage();
+    expect(beatsIn(10_000)).toBeGreaterThan(5); // back in the room: the same, unhurried heart
+    t.services.session.hold('hidden');
+    t.advance(1000);
+    expect(beatsIn(60_000)).toBe(0);
+    t.services.session.release('hidden');
+    expect(beatsIn(10_000)).toBeGreaterThan(5);
+    t.stop();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('a case resumed after a reload gets no second arrival: no klaxon, no card promising the full clock, just the heartbeat', () => {
+    const t = setup();
+    const kase = nonGrand(t.services);
+    t.services.session.start(kase, 'code-red');
+    t.advance(40_000);
+    const saved = t.services.session.state.get()!;
+    // What the page does on a reload: the case is put back held, then announced again as resumed.
+    t.services.session.restore(saved, t.getNow());
+    t.audio.play.mockClear();
+    t.fx.vignette.mockClear();
+    t.stage.calls.length = 0;
+    t.advance(3_600_000); // an hour before the player says they are back
+    expect(t.audio.play).not.toHaveBeenCalled();
+    t.services.session.release('away');
+    expect(t.stage.calls).not.toContain('arrival');
+    expect(t.audio.play.mock.calls.some((c) => c[0] === 'alarm')).toBe(false);
+    t.advance(10_000);
+    expect(t.audio.play.mock.calls.filter((c) => c[0] === 'heartbeat').length).toBeGreaterThan(5);
+    expect(t.services.session.countdown()!.remainingSec).toBe(70); // 40 s before + 10 s after, nothing for the hour away
+    // ...and the resolved case is still recorded once, with its Code Red reward.
+    t.services.session.submit(kase.diagnosis, 'emergency');
+    expect(statsSlot(t.services).get()).toMatchObject({ attempts: 1, saved: 1 });
+    t.stop();
+  });
+
+  it('"called in" is the countdown time used: minutes inside an instrument are not part of it', () => {
+    const t = setup();
+    const kase = nonGrand(t.services);
+    t.services.session.start(kase, 'code-red');
+    t.advance(20_000);
+    t.services.session.beginStage();
+    t.advance(240_000); // four minutes at the slit lamp
+    t.services.session.endStage();
+    t.advance(10_000);
+    t.services.session.submit(kase.diagnosis, 'emergency');
+    t.advance(500);
+    expect(t.stage.savedInfo[0]!.sec).toBeCloseTo(30, 5);
+    expect(t.stage.savedInfo[0]!.reward.timeLeft).toBeCloseTo(0.75, 5);
+    expect(statsSlot(t.services).get().fastestSaveSec).toBeCloseTo(30, 5);
+    t.stop();
+  });
+
   it('records a timeout but ignores walking away', () => {
     const t = setup();
     const kase = nonGrand(t.services);

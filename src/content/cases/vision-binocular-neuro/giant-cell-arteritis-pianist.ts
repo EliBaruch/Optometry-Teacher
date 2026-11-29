@@ -85,7 +85,7 @@ const gcaPianist: ClinicalCase = {
     'Age over 50 with transient or sudden visual loss, diplopia, or a pale swollen disc.',
     'Untreated, the fellow eye can be lost within days.',
   ],
-  emergency: { timeLimitSec: 120 },
+  emergency: { timeLimitSec: 180 },
   sources: [
     'https://eyewiki.aao.org/Giant_Cell_Arteritis',
     'https://eyewiki.aao.org/Arteritic_Anterior_Ischemic_Optic_Neuropathy_(AAION)',

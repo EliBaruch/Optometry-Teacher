@@ -69,7 +69,7 @@ const homonymousStroke: ClinicalCase = {
     'Sudden visual field loss in both eyes on the same side = stroke until proven otherwise.',
     'Stopped anticoagulation with atrial fibrillation.',
   ],
-  emergency: { timeLimitSec: 150 },
+  emergency: { timeLimitSec: 180 },
   sources: [
     'https://www.ncbi.nlm.nih.gov/books/NBK558929/',
     'https://www.ncbi.nlm.nih.gov/books/NBK535369/',

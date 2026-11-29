@@ -15,7 +15,7 @@ import { HistoryPanel, type LogEntry } from './HistoryPanel';
 import { useMedia, useTick } from './hooks';
 import { InstrumentTray } from './InstrumentTray';
 import {
-  chartKey, expressionFor, fmtClock, groupHistory, MAX_SUSPECTS, moveSuspect, nextHint, orderInstruments, pinSuspect, runProgress,
+  chartKey, expressionFor, fmtClock, fmtCountdown, groupHistory, MAX_SUSPECTS, moveSuspect, nextHint, orderInstruments, pinSuspect, runProgress,
   techAllowed, techResult, testName, timePressure, unpinSuspect,
 } from './logic';
 import { PatientPanel, type Utterance } from './PatientPanel';
@@ -159,7 +159,7 @@ export function ExamScene({ services, params }: SceneProps) {
 
   // Time inside a manually played instrument (and its tutorial) never counts against Speed: the
   // session clocks every open stage, however it closes (result, skip, technician, timeout, leaving).
-  // The emergency countdown below stays on real time.
+  // The emergency countdown stands still meanwhile too (session.countdown()).
   useEffect(() => {
     if (!stage) return;
     services.session.beginStage();
@@ -180,9 +180,11 @@ export function ExamScene({ services, params }: SceneProps) {
   const clockOn = ready && !!session && !session.submitted && !session.failed;
   useTick(250, clockOn);
   const elapsed = services.session.elapsedSec();
-  const limit = session?.timeLimitSec;
-  const remaining = limit ? Math.max(0, limit - elapsed) : undefined;
-  const pressure = timePressure(elapsed, limit);
+  // Every clock, the pressure and the timeout read the session's one countdown (decision time: it
+  // stands still inside an instrument, during a tutorial and while the tab is hidden).
+  const countdown = services.session.countdown();
+  const remaining = countdown?.remainingSec;
+  const pressure = timePressure(countdown?.usedSec ?? 0, countdown?.limitSec);
   const timedOut = useRef(false);
   const lastBeat = useRef(0);
   useEffect(() => {
@@ -400,6 +402,8 @@ export function ExamScene({ services, params }: SceneProps) {
   const testCount = Object.keys(testsDone).length;
   const clinicMin = session?.clinicMinutes ?? 0;
   const urgentClock = remaining !== undefined;
+  const clockPaused = countdown?.paused ?? null;
+  const clockText = urgentClock ? fmtCountdown(remaining!) : undefined;
   const tabItems = [
     { id: 'patient', label: t.tabPatient, icon: 'user' as IconName, badge: asked.length || undefined },
     { id: 'tests', label: t.tabTests, icon: 'eye' as IconName, badge: testCount || undefined },
@@ -436,9 +440,15 @@ export function ExamScene({ services, params }: SceneProps) {
         <span>{t.min}</span>
       </span>
       {urgentClock ? (
-        <span class={`exm-clock lm-num${pressure > 0.5 ? ' is-late' : ''}`} role="timer" aria-label={t.timeLeft}>
-          <Icon name="alert" size={15} />
-          {fmtClock(remaining!)}
+        <span
+          class={`exm-clock lm-num${pressure > 0.5 ? ' is-late' : ''}${clockPaused ? ' is-paused' : ''}`}
+          role="timer"
+          aria-label={t.timeLeftLabel(clockPaused)}
+          title={clockPaused ? t.clockPaused(clockPaused) : undefined}
+          data-paused={clockPaused ?? undefined}
+        >
+          <Icon name={clockPaused ? 'pause' : 'alert'} size={15} />
+          {clockText}
         </span>
       ) : (
         <span class="exm-chip exm-chip--time lm-num" role="timer" aria-label={t.timeElapsed}>{fmtClock(elapsed)}</span>
@@ -529,6 +539,7 @@ export function ExamScene({ services, params }: SceneProps) {
         onTech={(mg) => techRun(mg)}
         onClose={() => setStage(null)}
         onTutorial={onTutorial}
+        clock={clockText !== undefined ? { text: clockText, paused: clockPaused } : undefined}
       />
 
       {board && (
@@ -536,7 +547,7 @@ export function ExamScene({ services, params }: SceneProps) {
           services={services}
           kase={kase}
           pinned={pinned}
-          clock={urgentClock ? fmtClock(remaining!) : undefined}
+          clock={clockText}
           pressure={pressure}
           onClose={() => setBoard(false)}
           onSubmit={submit}

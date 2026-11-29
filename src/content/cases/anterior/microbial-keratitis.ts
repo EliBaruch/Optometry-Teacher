@@ -70,7 +70,7 @@ const microbialKeratitisCase: ClinicalCase = {
     'Ring infiltrate or radial perineuritis (Acanthamoeba).',
     'Feathery margins or satellite lesions (fungal).',
   ],
-  emergency: { timeLimitSec: 150 },
+  emergency: { timeLimitSec: 180 },
   sources: [
     'https://eyewiki.aao.org/Bacterial_Keratitis',
     'https://eyewiki.aao.org/Pseudomonas_Keratitis',

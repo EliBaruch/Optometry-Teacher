@@ -75,7 +75,7 @@ const hornerRollercoaster: ClinicalCase = {
     'Acute Horner with neck, face or ear pain, or any transient neurological symptoms (TIA): stroke risk from carotid dissection.',
     'Horner with arm pain/weakness or a smoking history: think apical lung tumour.',
   ],
-  emergency: { timeLimitSec: 150 },
+  emergency: { timeLimitSec: 180 },
   sources: [
     'https://eyewiki.aao.org/Horner_Syndrome',
     'https://www.ncbi.nlm.nih.gov/books/NBK500000/',

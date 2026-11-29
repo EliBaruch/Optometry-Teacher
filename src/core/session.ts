@@ -27,7 +27,8 @@ export interface CaseSession {
   /**
    * Real ms during which the case clock was HELD (tab hidden, a first-time instrument tutorial on
    * screen, the player away from the exam room, the page closed). Held time is not part of the case
-   * at all: it counts neither toward `elapsedSec` (Speed, the emergency countdown) nor toward stage time.
+   * at all: it counts neither toward `elapsedSec` nor toward stage time (so neither toward Speed nor
+   * toward the emergency countdown).
    */
   pausedMs?: number;
   /** Clock time at which the current hold began; undefined while the clock is running. */
@@ -51,6 +52,40 @@ export interface CaseSession {
  */
 export type ClockHold = 'hidden' | 'tutorial' | 'away';
 
+/**
+ * DESIGN SWITCH for the emergency countdown. true: the countdown is a DECISION clock, like Speed: it
+ * runs while the player talks to the patient, reads the chart, chooses and stands at the diagnosis
+ * board, and stands still while they are hands-on inside an instrument (so the essential tests of an
+ * emergency can be done by hand). false: it runs on the whole case clock again, instruments included.
+ * Read only in this file (`countdownUsedSec` and the `paused` state of `countdown()`).
+ */
+export const COUNTDOWN_PAUSES_IN_INSTRUMENTS = true;
+
+/**
+ * Seconds of an emergency countdown that have been used, from the case clock and the time inside
+ * hand-played instruments. THE definition of the countdown: the timeout, every clock on screen,
+ * the heartbeat and the "called in" time all come from it.
+ */
+export function countdownUsedSec(elapsedSec: number, stageSec = 0): number {
+  const elapsed = Math.max(0, elapsedSec);
+  return COUNTDOWN_PAUSES_IN_INSTRUMENTS ? Math.max(0, elapsed - Math.max(0, stageSec)) : elapsed;
+}
+
+/** One reading of the emergency countdown (see CaseSessionController.countdown). */
+export interface CountdownReading {
+  limitSec: number;
+  /** Seconds used so far (see countdownUsedSec). */
+  usedSec: number;
+  /** Seconds left; never negative. The exam room times the case out when this reaches 0. */
+  remainingSec: number;
+  /**
+   * Why the countdown is standing still right now, or null while it runs:
+   *  - 'examining' the player is hands-on inside an instrument;
+   *  - 'held'      the whole case clock is held (see ClockHold).
+   */
+  paused: 'examining' | 'held' | null;
+}
+
 export interface CaseSessionController {
   state: ReadSignal<CaseSession | null>;
   start(kase: ClinicalCase, modeId: string, timeLimitSec?: number): void;
@@ -65,9 +100,17 @@ export interface CaseSessionController {
   fail(reason: 'timeout' | 'abandoned'): void;
   /**
    * Seconds the case clock has run: real time since the case started, minus every hold (see ClockHold).
-   * Drives the emergency countdown and, less stage time, the Speed score.
+   * Less stage time it is the decision time, which Speed and the emergency countdown run on.
    */
   elapsedSec(): number;
+  /** Decision time: the case clock minus the time inside hand-played instruments. Speed is graded on it. */
+  decisionSec(): number;
+  /**
+   * The emergency countdown of the case on the chair, or null when it has none. The ONE source for
+   * every countdown the player sees or hears (exam bar, diagnosis board, Code Red widget, heartbeat)
+   * and for the timeout itself: nothing else may work time left out from `startedAt`.
+   */
+  countdown(): CountdownReading | null;
   /** Hold the case clock for `reason` (idempotent per reason). Safe to call with no case on the chair. */
   hold(reason: ClockHold): void;
   /** Release one hold; the clock runs again once none is left. */
@@ -186,6 +229,16 @@ export function createCaseSession(
     elapsedSec() {
       const s = state.get();
       return s ? Math.max(0, (clockNow(s) - s.startedAt - (s.pausedMs ?? 0)) / 1000) : 0;
+    },
+    decisionSec: () => Math.max(0, ctl.elapsedSec() - ctl.stageSec()),
+    countdown() {
+      const s = state.get();
+      if (!s || !s.timeLimitSec || s.timeLimitSec <= 0) return null;
+      const limitSec = s.timeLimitSec;
+      const usedSec = Math.min(limitSec, countdownUsedSec(ctl.elapsedSec(), ctl.stageSec()));
+      const examining = COUNTDOWN_PAUSES_IN_INSTRUMENTS && s.stageOpenedAt !== undefined;
+      const paused = !live(s) ? null : examining ? 'examining' : s.pausedAt !== undefined ? 'held' : null;
+      return { limitSec, usedSec, remainingSec: Math.max(0, limitSec - usedSec), paused };
     },
     hold(reason) {
       holds.add(reason);

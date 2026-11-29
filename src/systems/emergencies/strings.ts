@@ -64,6 +64,9 @@ export const S = defineStrings({
     timeUp: 'Time is up',
     clockStarted: (d: string) => `Emergency clock started: ${d} to decide`,
     clockAria: (d: string) => `Emergency clock, ${d} left`,
+    // The countdown is a decision clock: it stands still while the player is hands-on in an instrument.
+    pausedSub: { examining: 'Paused while you examine', held: 'Clock paused' } as Record<'examining' | 'held', string>,
+    clockAriaPaused: (d: string) => `Emergency clock paused, ${d} left`,
     codeRed: 'Code Red',
     // debrief
     triage: {
@@ -197,6 +200,8 @@ export const S = defineStrings({
     timeUp: 'הזמן נגמר',
     clockStarted: (d: string) => `שעון החירום התחיל: יש לכם ${d} להחליט`,
     clockAria: (d: string) => `שעון חירום, זמן שנותר: ${d}`,
+    pausedSub: { examining: 'עוצר בזמן הבדיקה', held: 'השעון עצור' } as Record<'examining' | 'held', string>,
+    clockAriaPaused: (d: string) => `שעון החירום עצור, זמן שנותר: ${d}`,
     codeRed: 'קוד אדום',
     triage: {
       emergency: 'חירום – הפניה תוך שעה',

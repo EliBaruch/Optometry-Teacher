@@ -4,8 +4,8 @@ import type { Diagnosis } from '@core';
 const lens: Diagnosis[] = [
   {
     id: 'cataract',
-    name: 'Age-Related Cataract',
-    aka: ['Cataract', 'Nuclear sclerosis', 'Posterior subcapsular cataract', 'Cortical cataract'],
+    name: 'Cataract',
+    aka: ['Age-related cataract', 'Nuclear sclerosis', 'Posterior subcapsular cataract', 'Cortical cataract'],
     category: 'lens',
     summary:
       'The crystalline lens gradually clouds, so vision dims, colours fade, glare from headlights becomes troublesome, and glasses need changing more often. It is the leading cause of reversible blindness worldwide and almost universal with age. Diabetes, smoking, UV and steroids speed it up. Surgery is offered when the cataract gets in the way of daily life, not at a fixed acuity cut-off.',

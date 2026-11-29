@@ -80,7 +80,7 @@ const angleClosureCase: ClinicalCase = {
     'Previous self-resolving evening episodes of halos (intermittent closure).',
     'Bilateral closure with a myopic shift after starting topiramate — a different mechanism; pilocarpine and iridotomy do not help.',
   ],
-  emergency: { timeLimitSec: 120 },
+  emergency: { timeLimitSec: 180 },
   sources: [
     'https://wikem.org/wiki/Acute_angle-closure_glaucoma',
     'https://eyewiki.aao.org/Primary_vs._Secondary_Angle_Closure_Glaucoma',

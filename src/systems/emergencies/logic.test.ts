@@ -3,7 +3,7 @@ import { buildFindings, scoreCase, type ClinicalCase, type MiniGameResult, type 
 import {
   INITIAL_STATS, averageSaveSec, classify, clip, clockColor, clockPhase, confirmLine, formatClock, formatDuration, formatRotation,
   grandRoundsBonus, grandRoundsCase, grandRoundsClaimed, grandRoundsPool, heartbeatBpm, heartbeatIntervalMs, migrateStats,
-  msUntilNextWeek, newMilestones, patientSafe, priorSavesThisWeek, recordOutcome, remainingSec, rescueReward, teachingMessage,
+  msUntilNextWeek, newMilestones, patientSafe, priorSavesThisWeek, recordOutcome, rescueReward, teachingMessage,
   weekKey, weekStart, workupMastery,
 } from './logic';
 
@@ -21,11 +21,6 @@ const kase = (id: string, timer?: number): ClinicalCase => ({
 });
 
 describe('clock maths', () => {
-  it('counts down from the start time and never goes negative', () => {
-    expect(remainingSec(1000, 120, 1000)).toBe(120);
-    expect(remainingSec(1000, 120, 31000)).toBe(90);
-    expect(remainingSec(1000, 120, 999999)).toBe(0);
-  });
   it('formats minutes, then tenths in the final 10 seconds', () => {
     expect(formatClock(120)).toBe('2:00');
     expect(formatClock(61.2)).toBe('1:02');

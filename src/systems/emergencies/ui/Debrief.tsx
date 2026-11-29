@@ -1,5 +1,5 @@
 import type { GameServices, Urgency } from '@core';
-import { pickStrings, type Locale } from '@core';
+import { countdownUsedSec, pickStrings, type Locale } from '@core';
 import { Badge, Icon, useReducedMotion, useSignal, useStrings, type IconName } from '@ui-kit';
 import { classify, formatMSS, type Outcome } from '../logic';
 import { S } from '../strings';
@@ -50,7 +50,8 @@ export function DebriefWidget({ services }: { services: GameServices }) {
   if (!outcome) return null;
   const dx = (id: string) => services.registries.diagnoses.get(id)?.name ?? id.replace(/-/g, ' ');
   const limit = s.timeLimitSec;
-  const used = Math.min(limit, s.submitted ? s.submitted.score.elapsedSec : limit);
+  // Countdown time used at the call (decision time: the countdown stood still inside instruments).
+  const used = Math.min(limit, s.submitted ? countdownUsedSec(s.submitted.score.elapsedSec, s.submitted.score.stageSec ?? 0) : limit);
   const par = s.submitted?.score.parSec;
   const flags = kase?.redFlags?.length ? kase.redFlags : (kase?.teachingPoints ?? []).slice(0, 2);
   const c = { ...OUTCOME_LOOK[outcome], ...tx.outcomes[outcome] };

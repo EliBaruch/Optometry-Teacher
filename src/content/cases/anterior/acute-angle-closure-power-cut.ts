@@ -82,7 +82,7 @@ const angleClosurePowerCutCase: ClinicalCase = {
     'Self-resolving evening halos in a hyperope (intermittent angle closure): refer before the full attack.',
     'Bilateral closure with a myopic shift after starting topiramate — a different mechanism; pilocarpine and iridotomy do not help.',
   ],
-  emergency: { timeLimitSec: 120 },
+  emergency: { timeLimitSec: 180 },
   sources: [
     'https://eyewiki.aao.org/Drug-Induced_Acute_Angle_Closure_Glaucoma',
     'https://eyewiki.aao.org/Acute_Angle_Closure_Glaucoma',

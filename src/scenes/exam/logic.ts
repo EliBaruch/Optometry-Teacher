@@ -170,10 +170,22 @@ export function fmtClock(sec: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
-/** 0 (plenty of time) .. 1 (out of time) — drives the Code Red vignette. Only the last 40% builds pressure. */
-export function timePressure(elapsedSec: number, limitSec: number | undefined): number {
+/**
+ * A countdown reads up: "0:01" until the very end, "0:00" only once it is over (the same rounding as
+ * the Code Red widget, so the two clocks on screen never differ by a second).
+ */
+export function fmtCountdown(sec: number): string {
+  const s = Math.max(0, Math.ceil(sec));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+/**
+ * 0 (plenty of time) .. 1 (out of time) — drives the Code Red vignette. Only the last 40% builds pressure.
+ * `usedSec` is the countdown time used (session.countdown().usedSec), not the wall clock.
+ */
+export function timePressure(usedSec: number, limitSec: number | undefined): number {
   if (!limitSec || limitSec <= 0) return 0;
-  const used = Math.min(1, Math.max(0, elapsedSec / limitSec));
+  const used = Math.min(1, Math.max(0, usedSec / limitSec));
   return Math.min(1, Math.max(0, (used - 0.6) / 0.4));
 }
 

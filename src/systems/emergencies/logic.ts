@@ -12,10 +12,10 @@ import { S } from './strings';
 
 export const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
 
-/** Seconds left on an emergency clock (never negative). */
-export function remainingSec(startedAt: number, limitSec: number, now: number): number {
-  return Math.max(0, limitSec - Math.max(0, now - startedAt) / 1000);
-}
+/*
+ * Time left is never worked out here: it comes from the case session (`services.session.countdown()`),
+ * the one source every clock on screen shares, so they cannot disagree after a hold or a reload.
+ */
 
 /** "2:00", "0:47"; under 10 s shows tenths: "9.4". */
 export function formatClock(sec: number): string {

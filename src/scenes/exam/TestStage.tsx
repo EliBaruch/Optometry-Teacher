@@ -22,6 +22,11 @@ export interface TestStageProps {
   onClose: () => void;
   /** The mounted game opened / closed its how-to overlay (the exam room holds the case clock meanwhile). */
   onTutorial?: (open: boolean) => void;
+  /**
+   * The emergency countdown of a timed case (text from the exam room's one clock). It stands still
+   * while the player is hands-on in here, and says so: a frozen number alone would look broken.
+   */
+  clock?: { text: string; paused: 'examining' | 'held' | null };
 }
 
 /**
@@ -29,7 +34,7 @@ export interface TestStageProps {
  * `done` is honoured once, cleanup always runs, and a game that throws in mount()
  * never takes the scene down — the player can skip or ask the technician.
  */
-export function TestStage({ services, kase, mg, reduced, techOk, onResult, onTech, onClose, onTutorial }: TestStageProps) {
+export function TestStage({ services, kase, mg, reduced, techOk, onResult, onTech, onClose, onTutorial, clock }: TestStageProps) {
   // The modal mounts its body a beat after `open` flips, so track the host element in state.
   const [el, setEl] = useState<HTMLDivElement | null>(null);
   const [failed, setFailed] = useState(false);
@@ -117,7 +122,26 @@ export function TestStage({ services, kase, mg, reduced, techOk, onResult, onTec
       size="stage"
       flush
       icon={shown && isIconName(shown.id) ? shown.id : undefined}
-      eyebrow={t.stageExamining(info?.minutes)}
+      eyebrow={
+        clock ? (
+          <span class="exm-stage-eyebrow">
+            <span>{t.stageExamining(info?.minutes)}</span>
+            <span
+              class={`exm-stage-clock${clock.paused ? ' is-paused' : ''}`}
+              role="timer"
+              aria-label={t.timeLeftLabel(clock.paused)}
+              data-testid="exm-stage-clock"
+              data-paused={clock.paused ?? undefined}
+            >
+              <Icon name={clock.paused ? 'pause' : 'alert'} size={13} />
+              <b class="lm-num">{clock.text}</b>
+              {clock.paused && <span class="exm-stage-clock__why">{t.clockPaused(clock.paused)}</span>}
+            </span>
+          </span>
+        ) : (
+          t.stageExamining(info?.minutes)
+        )
+      }
       title={kase.patient.name}
       ariaLabel={shown ? t.stageAria(testName(shown.id, shown, services.locale), kase.patient.name) : t.stageInstrument}
       class="exm-stage-modal"

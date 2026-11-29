@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
-  PLAY_SLOT, abandonRun, advanceRun, attemptKey, beginRun, buildFindings, createRouter, createEventBus, createSaveService, createServices,
+  COUNTDOWN_PAUSES_IN_INSTRUMENTS, EMERGENCY_COUNTDOWN_HARD_SEC, EMERGENCY_COUNTDOWN_SEC, PLAY_SLOT, abandonRun, advanceRun, attemptKey,
+  beginRun, buildFindings, countdownUsedSec, createRouter, createEventBus, createSaveService, createServices, emergencyCountdownSec,
   leastRecentlyMet, memoryStorage, mergeDefaults, noteMet, playSingleCase, restorePlay, trackPlay,
   type ClinicalCase, type GameEvents, type GameServices, type MiniGameResult, type ModeModule, type RewardGrant, type SavedPlay, type SceneModule,
   type StorageAdapter, type TestId,
@@ -225,6 +226,57 @@ describe('case clock: only time the player could play counts', () => {
     expect(s.session.elapsedSec()).toBe(3);
   });
 
+  it('the emergency countdown is a decision clock: it stands still inside a hand-played instrument and runs everywhere else', () => {
+    const { s, clock } = live(); // 120 s on the clock
+    expect(s.session.countdown()).toEqual({ limitSec: 120, usedSec: 0, remainingSec: 120, paused: null });
+    sec(clock, 20); // talking to the patient
+    expect(s.session.countdown()).toMatchObject({ remainingSec: 100, paused: null });
+    s.session.beginStage(); // hands-on inside an instrument...
+    sec(clock, 300); // ...for far longer than the whole countdown
+    expect(s.session.countdown()).toEqual({ limitSec: 120, usedSec: 20, remainingSec: 100, paused: 'examining' });
+    s.session.recordTest(manual('tonometry'));
+    s.session.endStage();
+    expect(s.session.countdown()).toMatchObject({ remainingSec: 100, paused: null });
+    sec(clock, 30); // reading the chart, standing at the diagnosis board: it runs
+    expect(s.session.countdown()).toMatchObject({ usedSec: 50, remainingSec: 70, paused: null });
+    expect(s.session.decisionSec()).toBe(50);
+    expect(s.session.elapsedSec()).toBe(350);
+    s.session.hold('hidden'); // a hold stops it too, and says so
+    sec(clock, 500);
+    expect(s.session.countdown()).toMatchObject({ remainingSec: 70, paused: 'held' });
+    s.session.release('hidden');
+    // A tutorial inside an instrument is both: it reads as examining.
+    s.session.beginStage();
+    s.session.hold('tutorial');
+    sec(clock, 60);
+    expect(s.session.countdown()).toMatchObject({ remainingSec: 70, paused: 'examining' });
+    s.session.release('tutorial');
+    s.session.endStage();
+    sec(clock, 69);
+    expect(s.session.countdown()!.remainingSec).toBe(1);
+    sec(clock, 500); // nobody timed the case out: the reading stops at zero, never below
+    expect(s.session.countdown()).toMatchObject({ usedSec: 120, remainingSec: 0 });
+    // A case that is over is not "paused".
+    s.session.fail('timeout');
+    expect(s.session.countdown()!.paused).toBeNull();
+  });
+
+  it('no countdown without a time limit, and one rule says what the countdown has used', () => {
+    const { s, clock } = live(kase);
+    sec(clock, 40);
+    expect(s.session.countdown()).toBeNull();
+    s.session.clear();
+    expect(s.session.countdown()).toBeNull();
+    expect(s.session.decisionSec()).toBe(0);
+    expect(COUNTDOWN_PAUSES_IN_INSTRUMENTS).toBe(true);
+    expect(countdownUsedSec(100, 40)).toBe(60);
+    expect(countdownUsedSec(30, 50)).toBe(0);
+    expect(countdownUsedSec(-5)).toBe(0);
+    // The countdown lengths: the standard clock up to difficulty 3, the long one above.
+    expect([1, 2, 3, 4, 5].map(emergencyCountdownSec)).toEqual([150, 150, 150, 180, 180]);
+    expect([EMERGENCY_COUNTDOWN_SEC, EMERGENCY_COUNTDOWN_HARD_SEC]).toEqual([150, 180]);
+  });
+
   it('a finished case is never touched by a hold', () => {
     const { s, clock } = live(kase);
     sec(clock, 5);
@@ -290,6 +342,27 @@ describe('a shift in progress survives a reload', () => {
     s2.session.hold('away');
     s2.session.release('away');
     expect(started).toHaveLength(1); // re-announced once
+  });
+
+  it('a reload inside an instrument keeps the emergency countdown where it stood, before, during and after the welcome back', () => {
+    const storage = memoryStorage();
+    const clock = { t: Date.UTC(2026, 10, 24, 10) };
+    const s = page(storage, clock);
+    s.session.start(timed, 'mini'); // 120 s
+    sec(clock, 20);
+    s.session.beginStage();
+    sec(clock, 45); // hands-on when the page goes away
+    expect(s.session.countdown()).toMatchObject({ remainingSec: 100, paused: 'examining' });
+    const { s: s2 } = reload(s, storage, clock);
+    sec(clock, 3600);
+    // The instrument is not open any more (its time is kept as stage time); the whole clock is held.
+    expect(s2.session.countdown()).toMatchObject({ remainingSec: 100, paused: 'held' });
+    expect(s2.session.stageSec()).toBe(45);
+    s2.session.release('hidden');
+    s2.session.release('away');
+    expect(s2.session.countdown()).toMatchObject({ remainingSec: 100, paused: null });
+    sec(clock, 10);
+    expect(s2.session.countdown()).toMatchObject({ usedSec: 30, remainingSec: 90 });
   });
 
   it('a crash without any "page hidden" signal still never counts the time away', () => {

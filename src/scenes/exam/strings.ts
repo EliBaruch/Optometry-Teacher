@@ -28,6 +28,10 @@ export const S = defineStrings({
     clinicTime: 'Clinic time used',
     min: 'min',
     timeLeft: 'Time left',
+    // The emergency countdown is a decision clock: it stands still inside an instrument.
+    clockPaused: (why: 'examining' | 'held') => (why === 'examining' ? 'Clock paused while you examine' : 'Clock paused'),
+    timeLeftLabel: (paused: 'examining' | 'held' | null) =>
+      paused === 'examining' ? 'Time left: the clock is paused while you examine' : paused ? 'Time left: the clock is paused' : 'Time left',
     timeElapsed: 'Time elapsed',
     hintAsk: (used: number) => `Ask a colleague for a nudge${used ? ` (${used} used)` : ''}`,
     hintNone: 'No more nudges',
@@ -186,6 +190,9 @@ export const S = defineStrings({
     clinicTime: 'זמן מרפאה שנוצל',
     min: 'דק׳',
     timeLeft: 'הזמן שנותר',
+    clockPaused: (why: 'examining' | 'held') => (why === 'examining' ? 'השעון עוצר בזמן הבדיקה' : 'השעון עצור'),
+    timeLeftLabel: (paused: 'examining' | 'held' | null) =>
+      paused === 'examining' ? 'הזמן שנותר: השעון עוצר בזמן הבדיקה' : paused ? 'הזמן שנותר: השעון עצור' : 'הזמן שנותר',
     timeElapsed: 'הזמן שחלף',
     hintAsk: (used: number) => `לבקש רמז מקולגה${used ? ` (נוצלו ${used})` : ''}`,
     hintNone: 'נגמרו הרמזים',

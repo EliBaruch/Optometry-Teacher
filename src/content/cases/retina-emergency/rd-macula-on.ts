@@ -78,7 +78,7 @@ const rdMaculaOn: ClinicalCase = {
     'High myopia, lattice and a sibling with a detachment stack the odds; PVD alone has no field defect.',
   ],
   redFlags: ['Progressing curtain', 'Shafer sign', 'Superior bullous detachment near the fovea', 'High myopia with lattice'],
-  emergency: { timeLimitSec: 120 },
+  emergency: { timeLimitSec: 150 },
   sources: [
     'https://eyewiki.aao.org/Retinal_Detachment',
     'https://wikem.org/wiki/Retinal_Detachment',

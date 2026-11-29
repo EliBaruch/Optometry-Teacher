@@ -49,6 +49,12 @@
 .cr-clock__punch { display: inline-block; transform-origin: 0% 50%; animation: cr-punch 520ms var(--lm-ease-out-expo) both; }
 .cr-clock__glint { fill: none; stroke: var(--lm-vivid-red); stroke-width: 3; opacity: 0; transform-origin: 50px 50px; animation: cr-glint 700ms var(--lm-ease-out) both; }
 .cr-clock.is-still, .cr-clock.is-still .cr-clock__heart, .cr-clock.is-still .cr-clock__dot { animation: none; }
+/* The countdown stands still (hands-on in an instrument, or the case clock is held): nothing beats,
+   the heart becomes a pause glyph and the caption says why. */
+.cr-clock.is-paused, .cr-clock.is-paused .cr-clock__heart, .cr-clock.is-paused .cr-clock__dot { animation: none; }
+.cr-clock.is-paused .cr-clock__dot { background: var(--lm-ink-3); }
+.cr-clock.is-paused .cr-clock__sub { color: var(--lm-accent-text); }
+.cr-clock.is-paused .cr-clock__heart svg { fill: none; }
 
 @keyframes cr-ping { 0% { box-shadow: 0 0 0 0 rgba(255, 90, 110, 0.6); } 100% { box-shadow: 0 0 0 9px rgba(255, 90, 110, 0); } }
 @keyframes cr-punch { 0% { transform: scale(1.1); } 100% { transform: scale(1); } }

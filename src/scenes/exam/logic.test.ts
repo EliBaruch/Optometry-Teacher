@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { ClinicalCase, Diagnosis, MiniGameModule, MiniGameResult, RevealedFinding } from '@core';
 import { TECH_SKILL_CREDIT, buildFindings, scoreCase } from '@core';
 import {
-  boardOrder, chartKey, expressionFor, fmtClock, groupChart, groupHistory, moveSuspect, nextHint, orderInstruments, pinSuspect,
+  boardOrder, chartKey, expressionFor, fmtClock, fmtCountdown, groupChart, groupHistory, moveSuspect, nextHint, orderInstruments, pinSuspect,
   runProgress, searchDiagnoses, techResult, timePressure, unpinSuspect, MAX_SUSPECTS,
 } from './logic';
 
@@ -116,6 +116,13 @@ describe('timing', () => {
     expect(timePressure(100, 100)).toBe(1);
     expect(timePressure(80, 100)).toBeCloseTo(0.5);
     expect(timePressure(50, undefined)).toBe(0);
+  });
+  it('a countdown reads up: it shows 0:00 only when it is over', () => {
+    expect(fmtCountdown(120)).toBe('2:00');
+    expect(fmtCountdown(115.6)).toBe('1:56');
+    expect(fmtCountdown(0.2)).toBe('0:01');
+    expect(fmtCountdown(0)).toBe('0:00');
+    expect(fmtCountdown(-4)).toBe('0:00');
   });
   it('run progress counts finished patients', () => {
     const snap = { modeId: 'shift', completed: ['a'], failed: ['b'], totalScore: 0, lives: null, combo: 0, seed: '' };
