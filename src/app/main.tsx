@@ -5,13 +5,14 @@ import '@fontsource/space-grotesk/500.css';
 import '@fontsource/space-grotesk/700.css';
 // Hebrew edition typography (unicode-range subsets: only downloaded when Hebrew glyphs render)
 import '@fontsource-variable/heebo';
-import { browserStorage, createServices, isLocale, isRtl, restorePlay, trackPlay, type GameServices, type Locale } from '@core';
+import { browserStorage, createServices, isLocale, isRtl, restorePlay, signal, trackPlay, type GameServices, type Locale } from '@core';
 import { APP_TEXT } from './strings';
 import { ServicesProvider } from '@ui-kit';
 import { createAudio } from '@audio';
 import { createFx } from '@render';
 import { attachLearning, createLearning } from '@learning';
-import { discoverPlugins } from './discover';
+import { discoverPlugins, onlyScenes } from './discover';
+import { afterFirstFrame, firstPaint } from './first-paint';
 import { Shell } from './Shell';
 import { dismissTopDialog, installBackGuard } from './history';
 import { claimPlay, holdClockWhileHidden, keepSaveSafe } from './lifecycle';
@@ -57,7 +58,31 @@ async function boot() {
     return;
   }
 
-  const { report } = await discoverPlugins(services);
+  // Render first: the opening screen paints from its own scene chunk, and everything else loads
+  // right after that first frame instead of in front of it (see firstPaint).
+  const loading = signal(true);
+  let shown = false;
+  const show = () => {
+    if (shown) return;
+    shown = true;
+    // Browser / Android Back stays inside the game (see ./history).
+    installBackGuard({ history: window.history, target: window, onBack: () => services.router.systemBack(() => dismissTopDialog()) });
+    render(
+      <ServicesProvider services={services}>
+        <Shell loading={loading} />
+      </ServicesProvider>,
+      root,
+    );
+  };
+
+  const first = firstPaint(services);
+  let skip: ReadonlySet<string> | undefined;
+  if (first) {
+    skip = (await discoverPlugins(services, { filter: onlyScenes(first) })).loaded;
+    show();
+    await afterFirstFrame();
+  }
+  const { report } = await discoverPlugins(services, { skip });
   console.info('[lumen] plugins', report);
   // Registered after the plugins so it runs after their own "page is going away" handlers.
   keepSaveSafe(services);
@@ -66,17 +91,10 @@ async function boot() {
     const fallback = services.registries.scenes.has('hub') ? 'hub' : services.registries.scenes.all()[0]?.id;
     if (fallback) services.router.replace(fallback);
   }
-  // Browser / Android Back stays inside the game (see ./history).
-  installBackGuard({ history: window.history, target: window, onBack: () => services.router.systemBack(() => dismissTopDialog()) });
-
-  render(
-    <ServicesProvider services={services}>
-      <Shell />
-    </ServicesProvider>,
-    root,
-  );
+  loading.set(false);
+  show();
   services.bus.emit('app:ready', {});
-  // Debug handle for QA / e2e tests.
+  // Debug handle for QA / e2e tests (set once every plugin is registered).
   (window as unknown as { __lumen: unknown }).__lumen = services;
 }
 

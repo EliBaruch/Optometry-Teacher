@@ -49,10 +49,18 @@ function enabled(path: string): boolean {
   return !DISABLED_PLUGINS.some((d) => key === d || key.startsWith(d + '/'));
 }
 
-async function load<T>(kind: PluginKind, only?: (key: string) => boolean): Promise<{ key: string; item: T }[]> {
-  const entries = Object.entries(GLOBS[kind] as Record<string, Loader>).filter(
-    ([p]) => enabled(p) && (!only || only(pluginKey(p))),
-  );
+type Entry = [path: string, loader: Loader];
+
+/** The enabled plugins of one kind that this call should load. */
+function pick(kind: PluginKind, only: ((key: string) => boolean) | undefined, skip: ReadonlySet<string>): Entry[] {
+  return Object.entries(GLOBS[kind] as Record<string, Loader>).filter(([p]) => {
+    if (!enabled(p)) return false;
+    const key = pluginKey(p);
+    return !skip.has(key) && (!only || only(key));
+  });
+}
+
+async function load<T>(entries: Entry[]): Promise<{ key: string; item: T }[]> {
   const settled = await Promise.allSettled(entries.map(([, loader]) => loader()));
   const out: { key: string; item: T }[] = [];
   settled.forEach((res, i) => {
@@ -86,34 +94,52 @@ export interface DiscoveryReport {
 }
 
 export interface DiscoverOptions {
-  /** Restrict which plugins load (sandbox). Content is always loaded. */
+  /** Restrict which plugins load (sandbox, first paint). A kind left out loads in full. */
   filter?: Partial<Record<PluginKind, (key: string) => boolean>>;
+  /**
+   * Plugin keys an earlier call already loaded (its `loaded`): they are not loaded or registered
+   * again. Boot paints the first scene from a small call, then loads the remainder with this.
+   */
+  skip?: ReadonlySet<string>;
+}
+
+const NONE = (): boolean => false;
+
+/** Only the scene plugins with these keys (e.g. 'scenes/title'): what boot needs to paint the first screen. */
+export function onlyScenes(keys: readonly string[]): DiscoverOptions['filter'] {
+  return { scenes: (k) => keys.includes(k), diagnoses: NONE, cases: NONE, minigames: NONE, modes: NONE, systems: NONE };
 }
 
 export async function discoverPlugins(services: GameServices, opts: DiscoverOptions = {}) {
   const r = services.registries;
   const f = opts.filter ?? {};
-  const [dx, cs, mg, sc, md, sn] = await Promise.all([
-    load<Diagnosis>('diagnoses', f.diagnoses),
-    load<ClinicalCase>('cases', f.cases),
-    load<MiniGameModule>('minigames', f.minigames),
-    load<SceneModule>('scenes', f.scenes),
-    load<ModeModule>('modes', f.modes),
-    load<SystemModule>('systems', f.systems),
-  ]);
+  const skip = opts.skip ?? new Set<string>();
+  const picked = Object.fromEntries((Object.keys(GLOBS) as PluginKind[]).map((k) => [k, pick(k, f[k], skip)])) as Record<PluginKind, Entry[]>;
+  /** Every plugin key this call tried to load (loaded or failed), plus `skip`: pass it on as the next call's `skip`. */
+  const loaded = new Set<string>(skip);
+  Object.values(picked).forEach((entries) => entries.forEach(([p]) => loaded.add(pluginKey(p))));
   // Localised editions rewrite the words of each case/diagnosis by id; clinical data stays shared.
+  // The overlays load alongside the plugins (not after them), and only when this call has content to dress.
   const text = TEXT_GLOBS[services.locale];
+  const noText: [CaseText[], DiagnosisText[]] = [[], []];
+  const [dx, cs, mg, sc, md, sn, [ct, dt]] = await Promise.all([
+    load<Diagnosis>(picked.diagnoses),
+    load<ClinicalCase>(picked.cases),
+    load<MiniGameModule>(picked.minigames),
+    load<SceneModule>(picked.scenes),
+    load<ModeModule>(picked.modes),
+    load<SystemModule>(picked.systems),
+    text && picked.cases.length + picked.diagnoses.length > 0
+      ? Promise.all([loadText<CaseText>(text.cases), loadText<DiagnosisText>(text.diagnoses)])
+      : Promise.resolve(noText),
+  ]);
   const caseText = new Map<string, CaseText>();
   const dxText = new Map<string, DiagnosisText>();
-  if (text) {
-    const [ct, dt] = await Promise.all([loadText<CaseText>(text.cases), loadText<DiagnosisText>(text.diagnoses)]);
-    ct.forEach((t) => caseText.set(t.id, t));
-    dt.forEach((t) => dxText.set(t.id, t));
-  }
+  ct.forEach((t) => caseText.set(t.id, t));
+  dt.forEach((t) => dxText.set(t.id, t));
   dx.forEach(({ key, item }) => safely(key, () => r.diagnoses.register(dxText.has(item.id) ? applyDiagnosisText(item, dxText.get(item.id)!) : item)));
   cs.forEach(({ key, item }) => safely(key, () => r.cases.register(caseText.has(item.id) ? applyCaseText(item, caseText.get(item.id)!) : item)));
   mg.forEach(({ key, item }) => safely(key, () => r.minigames.register(item)));
-  sc.forEach(({ key, item }) => safely(key, () => r.scenes.register(item)));
   const uninstalls: (() => void)[] = [];
   md.forEach(({ key, item }) =>
     safely(key, () => {
@@ -127,6 +153,9 @@ export async function discoverPlugins(services: GameServices, opts: DiscoverOpti
       uninstalls.push(item.install(services));
     }),
   );
+  // Scenes last: a route already waiting for its scene (see Shell) then opens with every mode,
+  // system widget and hub entry in place, rather than filling in after it.
+  sc.forEach(({ key, item }) => safely(key, () => r.scenes.register(item)));
   const report: DiscoveryReport = {
     minigames: r.minigames.all().length,
     systems: r.systems.all().length,
@@ -135,5 +164,5 @@ export async function discoverPlugins(services: GameServices, opts: DiscoverOpti
     cases: r.cases.all().length,
     diagnoses: r.diagnoses.all().length,
   };
-  return { report, uninstall: () => uninstalls.forEach((u) => u()) };
+  return { report, loaded: loaded as ReadonlySet<string>, uninstall: () => uninstalls.forEach((u) => u()) };
 }

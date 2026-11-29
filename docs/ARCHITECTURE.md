@@ -35,6 +35,11 @@ Third-party packages outside `app/`: `preact` only.
 * **Registries** (`services.registries.*`): minigames, cases, diagnoses, systems, scenes, modes, hud, hub.
   `src/app/discover.ts` auto-discovers folders by convention, loads each independently
   (`Promise.allSettled`) and registers its `default` export. A plugin that throws is skipped.
+  Boot renders first (`app/main.tsx`, `app/first-paint.ts`): a cold start loads only the title scene,
+  paints it, then loads everything else; `window.__lumen` and `app:ready` come once all is registered.
+  A route whose scene has not arrived yet shows a placeholder (`Shell`'s `loading` signal). A save
+  holding a shift in progress loads everything before the first render, so the title never flashes.
+  Build: content is grouped into the `content` chunk and Hebrew overlays into `content-he` (`vite.config.ts`).
 * **Event bus** (`services.bus`, catalogue in `core/events.ts`): e.g. the exam scene emits
   `case:completed`; the economy pays coins, ranks grant XP, streaks bump the combo — none of them
   know the others exist. Handlers are isolated: one throwing handler can't break the rest.

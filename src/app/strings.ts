@@ -14,6 +14,7 @@ export const APP_TEXT = defineStrings({
     crashConfirm: 'Erase all progress and open a fresh clinic? Your name and settings are kept. This cannot be undone.',
     crashYes: 'Yes, erase it',
     crashNo: 'Keep my progress',
+    sceneLoading: 'Getting the clinic ready…',
   },
   he: {
     title: 'לומן · מרפאת העיניים',
@@ -27,5 +28,6 @@ export const APP_TEXT = defineStrings({
     crashConfirm: 'למחוק את כל ההתקדמות ולפתוח מרפאה חדשה? השם וההגדרות נשמרים. אי אפשר לבטל את הפעולה הזאת.',
     crashYes: 'כן, למחוק',
     crashNo: 'להשאיר את ההתקדמות',
+    sceneLoading: 'מכינים את המרפאה…',
   },
 });

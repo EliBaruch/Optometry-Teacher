@@ -30,6 +30,24 @@ export function editionShell(locale: string | undefined): Plugin {
   };
 }
 
+/**
+ * Content is pure data, one small module per case or diagnosis. Left alone, each would be its own
+ * request; grouped, the game fetches one chunk for the clinical content and, in the Hebrew edition
+ * only, one for its text overlays. The English edition never asks for `content-he` (discover.ts loads
+ * overlays for the active locale only).
+ *
+ * Core gets a chunk of its own on purpose: Rollup moves every not-yet-assigned static dependency of
+ * a manual chunk into it, so without this the engine would land in `content` and the entry (and so
+ * the first paint) would have to download all the clinical content. Core imports nothing.
+ */
+export function contentChunk(id: string): string | undefined {
+  const p = id.replace(/\\/g, '/');
+  if (/\/src\/core\//.test(p)) return 'core';
+  if (/\/src\/content\/he\//.test(p)) return 'content-he';
+  if (/\/src\/content\/(cases|diagnoses)\//.test(p)) return 'content';
+  return undefined;
+}
+
 export default defineConfig(({ mode }) => ({
   // Relative base so the build works on GitHub Pages, Netlify, or any sub-path.
   base: './',
@@ -50,6 +68,7 @@ export default defineConfig(({ mode }) => ({
     chunkSizeWarningLimit: 1500,
     rollupOptions: {
       output: {
+        manualChunks: contentChunk,
         // Keep each mini-game in an assets/minigames/ chunk so runtime error guards can attribute crashes.
         chunkFileNames: (chunk) =>
           chunk.facadeModuleId?.includes('/src/minigames/') ? 'assets/minigames/[name]-[hash].js' : 'assets/[name]-[hash].js',

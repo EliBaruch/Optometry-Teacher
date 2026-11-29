@@ -5,6 +5,29 @@ html, body { margin: 0; height: 100%; overflow: hidden; }
 .scene-host { position: absolute; inset: 0; transition: opacity 180ms ease, transform 180ms ease, filter 180ms ease; }
 .scene-host--out { opacity: 0; transform: scale(0.985); filter: blur(4px); }
 .scene-host--in { opacity: 1; transform: none; filter: none; }
+/* A route whose scene is still loading (see ScenePlaceholder in Shell.tsx): a calm glass card on the canvas.
+   It fades in after a short beat, so a scene that arrives quickly never flashes it. */
+.scene-wait {
+  position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; box-sizing: border-box;
+  background: radial-gradient(120% 80% at 50% 0%, #f7f9fe, var(--lm-canvas, #eef2fa));
+  font-family: var(--lm-font-ui, system-ui, sans-serif); color: var(--lm-ink-3, #56637d);
+}
+.scene-wait__card {
+  display: inline-flex; align-items: center; gap: 12px; padding: 14px 22px; border-radius: 999px;
+  background: var(--lm-glass, rgba(255, 255, 255, 0.72)); backdrop-filter: var(--lm-glass-blur, blur(20px));
+  -webkit-backdrop-filter: var(--lm-glass-blur, blur(20px));
+  box-shadow: var(--lm-glass-highlight, none), var(--lm-glass-shadow, 0 10px 30px -10px rgba(10, 22, 51, 0.16));
+  font-size: 15px; font-weight: 500; animation: scene-wait-in 260ms ease 300ms both;
+}
+.scene-wait__ring {
+  width: 18px; height: 18px; border-radius: 50%; box-sizing: border-box; flex: none;
+  border: 2.5px solid var(--lm-brand-100, #dce6ff); border-top-color: var(--lm-brand-600, #2257f0);
+  animation: scene-wait-spin 900ms linear infinite;
+}
+@keyframes scene-wait-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@keyframes scene-wait-spin { to { transform: rotate(360deg); } }
+html.reduced-motion .scene-wait__ring { animation: none; }
+@media (prefers-reduced-motion: reduce) { .scene-wait__ring { animation: none; } }
 .missing-scene { padding: 48px; font-family: system-ui; color: #0d1b2a; background: #f4f7fa; height: 100%; }
 
 /* Host badge strip (see watchHostBadge in main.tsx): the game area ends above it. */

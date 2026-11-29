@@ -24,6 +24,10 @@
 /* the wordmark: huge, tight, navy flowing into azure and violet */
 .ttl-mark__word { margin: 0; padding-inline-end: 0.06em; font-family: var(--lm-font-display); font-weight: 800; font-size: clamp(76px, 12vw, 184px); letter-spacing: -0.058em; line-height: 0.88; color: var(--lm-ink);
   background: linear-gradient(to right, var(--lm-ink) 0%, var(--lm-ink) 34%, var(--lm-brand-600) 72%, #7c3aed 100%); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+/* The brand word is the page's largest paint (LCP): it rises into place but is never transparent, so it
+   counts as painted on the first frame instead of after the fade (Chrome ignores opacity-0 paints). */
+.ttl-mark__word.lm-enter { animation-name: ttl-word-rise; }
+@keyframes ttl-word-rise { from { transform: translateY(10px); } to { transform: none; } }
 html[dir='rtl'] .ttl-mark__word { background-image: linear-gradient(to left, var(--lm-ink) 0%, var(--lm-ink) 34%, var(--lm-brand-600) 72%, #7c3aed 100%); }
 /* McKinsey hairline under the wordmark with the tracked descriptor */
 .ttl-mark__rule { display: flex; align-items: center; gap: 16px; width: min(100%, 440px); margin-top: clamp(2px, 0.8vh, 8px); }
