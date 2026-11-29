@@ -636,6 +636,12 @@ function paintVitreous(ctx: Ctx, L: FundusLayout, S: number): void {
         ctx.filter = 'none';
         ctx.restore();
       }
+      // blood absorbs green and blue: filter what shows through (else the pale disc, veiled in red,
+      // reads as a grey patch instead of a dim, reddened disc)
+      ctx.globalCompositeOperation = 'multiply';
+      ctx.fillStyle = 'rgb(255,150,128)';
+      ctx.fillRect(-1, -1, 3, 3);
+      ctx.globalCompositeOperation = 'source-over';
       // a red haze, densest below where the blood settles
       const hz = ctx.createLinearGradient(0, 0, 0, 1);
       hz.addColorStop(0, 'rgba(118,14,10,0.36)');

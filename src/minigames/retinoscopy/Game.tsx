@@ -389,7 +389,7 @@ export function Game({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDone }
   const net = m1 && m2 && cur.wd !== null ? netFromLocks(m1, m2, cur.wd) : null;
   const look = useMemo<EyeLook>(() => {
     const dark = f.pupils?.sizeDarkMm?.[eye] ?? 6;
-    return { skin: ctx.patient.avatar.skin, iris: ctx.patient.avatar.irisColor, seed: eye === 'OD' ? seeds.OD : seeds.OS, pupilFrac: clamp(dark / 11.8, 0.5, 0.6) };
+    return { skin: ctx.patient.avatar.skin, iris: ctx.patient.avatar.irisColor, seed: eye === 'OD' ? seeds.OD : seeds.OS, pupilFrac: clamp(dark / 11.8, 0.5, 0.6), eye };
   }, [eye]);
   const guideText = ui.motion === 'with' ? t.guideWith : ui.motion === 'against' ? t.guideAgainst : ui.motion === 'skew' ? t.guideBroken : t.guideNeutral;
   const sweepMeridian = fmtAxis(Math.round(cur.phi) || 180);

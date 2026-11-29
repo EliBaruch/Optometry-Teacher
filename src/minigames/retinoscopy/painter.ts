@@ -5,8 +5,8 @@
  * Scene (eye, lids, iris) is painted once per eye/size to an offscreen canvas; every frame we
  * darken it except for the streak, then draw the reflex bands inside the pupil.
  */
-import type { RetinoscopyReflex } from '@core';
-import { paintIris } from '@render';
+import type { Eye, RetinoscopyReflex } from '@core';
+import { ANATOMY, DEFAULT_EYE_STATE, drawEye, eyeGeometry, type EyeState } from '@render';
 import { clamp, rad, reflexGeo, smooth, wrapPhi, type ReflexGeo } from './optics';
 
 const SKIN = ['#f2cfb4', '#e6b896', '#cf9a72', '#b57a52', '#8a5636', '#5b3824'];
@@ -17,6 +17,8 @@ export interface EyeLook {
   seed: number;
   /** pupil diameter / iris diameter */
   pupilFrac: number;
+  /** which eye (sets the nasal side of the lids); defaults to OD */
+  eye?: Eye;
 }
 
 export interface ScopeScene {
@@ -55,6 +57,17 @@ function bandsFor(q: RetinoscopyReflex, e1: number, e2: number): Band[] {
   }
 }
 
+type RGB = [number, number, number];
+const mixRgb = (a: RGB, b: RGB, t: number): RGB => [0, 1, 2].map((i) => Math.round(a[i]! + (b[i]! - a[i]!) * t)) as RGB;
+function tintFor(skin: number): { core: RGB; mid: RGB; edge: RGB } {
+  const t = clamp(skin / 5, 0, 1);
+  return {
+    core: mixRgb([255, 186, 96], [255, 150, 70], t),
+    mid: mixRgb([255, 128, 52], [250, 96, 40], t),
+    edge: mixRgb([246, 84, 34], [226, 52, 26], t),
+  };
+}
+
 export function createScope(canvas: HTMLCanvasElement): ScopeArt {
   const g = canvas.getContext('2d');
   let size = 0;
@@ -66,6 +79,8 @@ export function createScope(canvas: HTMLCanvasElement): ScopeArt {
   let Ri = 0;
   let Rp = 0;
   let glowNow = 0;
+  /** fundus glow colours: warmer red with more pigment, paler orange-yellow in lightly pigmented fundi */
+  let tint = tintFor(2);
 
   const makeCanvas = (n: number): HTMLCanvasElement => {
     const c = document.createElement('canvas');
@@ -87,81 +102,48 @@ export function createScope(canvas: HTMLCanvasElement): ScopeArt {
     const cx = Rv;
     const cy = Rv;
     const skin = SKIN[look.skin] ?? SKIN[2]!;
-    // skin around the eye
-    const sg = x.createRadialGradient(cx, cy * 0.9, Rv * 0.2, cx, cy, Rv * 1.25);
-    sg.addColorStop(0, skin);
-    sg.addColorStop(1, '#2a1812');
-    x.fillStyle = sg;
-    x.fillRect(0, 0, size, size);
-    // almond opening
-    const almond = (): Path2D => {
-      const p = new Path2D();
-      p.moveTo(cx - Rv * 1.02, cy + Rv * 0.07);
-      p.bezierCurveTo(cx - Rv * 0.5, cy - Rv * 0.8, cx + Rv * 0.5, cy - Rv * 0.8, cx + Rv * 1.02, cy + Rv * 0.07);
-      p.bezierCurveTo(cx + Rv * 0.5, cy + Rv * 0.86, cx - Rv * 0.5, cy + Rv * 0.86, cx - Rv * 1.02, cy + Rv * 0.07);
-      p.closePath();
-      return p;
+    tint = tintFor(look.skin);
+    // The shared clinical eye, framed so its cornea fills the scope (iris radius = Ri) and its pupil
+    // matches the reflex disc exactly. Painted once at device resolution; the dark room is applied per frame.
+    const pxmm = Ri / (ANATOMY.corneaDiameter / 2);
+    const W = Math.ceil(pxmm * 34);
+    const H = Math.ceil(pxmm * 17.5);
+    const st: EyeState = {
+      ...DEFAULT_EYE_STATE,
+      eye: look.eye ?? 'OD',
+      irisColor: look.iris,
+      irisSeed: look.seed,
+      pupilMm: (2 * Rp) / pxmm,
+      pupilShape: 'round',
+      gaze: { x: 0, y: 0 },
+      lidAperture: 1.08,
+      lighting: 'room',
+      skinTone: skin,
+      redness: 0.06,
+      reflex: null,
     };
-    // crease above the lid
-    x.save();
-    x.strokeStyle = 'rgba(40,18,10,0.35)';
-    x.lineWidth = Rv * 0.05;
-    x.lineCap = 'round';
-    x.filter = `blur(${Math.round(Rv * 0.02)}px)`;
-    x.beginPath();
-    x.moveTo(cx - Rv * 0.95, cy - Rv * 0.12);
-    x.bezierCurveTo(cx - Rv * 0.5, cy - Rv * 0.98, cx + Rv * 0.5, cy - Rv * 0.98, cx + Rv * 0.95, cy - Rv * 0.12);
-    x.stroke();
-    x.restore();
-    const a = almond();
-    x.save();
-    x.clip(a);
-    const sc = x.createRadialGradient(cx, cy, Rv * 0.1, cx, cy, Rv * 1.05);
-    sc.addColorStop(0, '#f1e9de');
-    sc.addColorStop(0.7, '#dccbbd');
-    sc.addColorStop(1, '#a98473');
-    x.fillStyle = sc;
+    const eg = eyeGeometry(W, H, st);
+    const k = Ri / eg.irisR;
+    const ec = makeCanvas(1);
+    ec.width = W;
+    ec.height = H;
+    const ex = ec.getContext('2d')!;
+    drawEye(ex, W, H, st, 0);
+    x.fillStyle = '#20140f';
     x.fillRect(0, 0, size, size);
-    paintIris(x, cx, cy, Ri, Rp, { color: look.iris, seed: look.seed });
-    // limbal softening and lid shadows
-    const upper = x.createLinearGradient(0, cy - Rv * 0.75, 0, cy - Rv * 0.2);
-    upper.addColorStop(0, 'rgba(8,4,4,0.72)');
-    upper.addColorStop(1, 'rgba(8,4,4,0)');
-    x.fillStyle = upper;
+    x.drawImage(ec, cx - eg.ix * k, cy - eg.iy * k, W * k, H * k);
+    // the retinoscope's tungsten-halogen light: a faint warm-white cast over whatever it falls on
+    x.globalCompositeOperation = 'multiply';
+    x.fillStyle = 'rgb(255,247,226)';
     x.fillRect(0, 0, size, size);
-    const lower = x.createLinearGradient(0, cy + Rv * 0.35, 0, cy + Rv * 0.78);
-    lower.addColorStop(0, 'rgba(8,4,4,0)');
-    lower.addColorStop(1, 'rgba(8,4,4,0.5)');
-    x.fillStyle = lower;
-    x.fillRect(0, 0, size, size);
-    x.lineWidth = Rv * 0.12;
-    x.strokeStyle = 'rgba(30,12,8,0.55)';
-    x.filter = `blur(${Math.round(Rv * 0.05)}px)`;
-    x.stroke(a);
-    x.filter = 'none';
-    // window glint on the cornea
-    const gl = x.createRadialGradient(cx - Ri * 0.36, cy - Ri * 0.4, 0, cx - Ri * 0.36, cy - Ri * 0.4, Ri * 0.2);
-    gl.addColorStop(0, 'rgba(255,255,255,0.55)');
-    gl.addColorStop(1, 'rgba(255,255,255,0)');
-    x.fillStyle = gl;
-    x.fillRect(cx - Ri, cy - Ri, Ri * 2, Ri * 2);
-    x.restore();
-    // lash line and lower lid margin
-    x.save();
-    x.lineCap = 'round';
-    x.strokeStyle = '#150a07';
-    x.lineWidth = Rv * 0.045;
-    x.beginPath();
-    x.moveTo(cx - Rv * 1.02, cy + Rv * 0.07);
-    x.bezierCurveTo(cx - Rv * 0.5, cy - Rv * 0.8, cx + Rv * 0.5, cy - Rv * 0.8, cx + Rv * 1.02, cy + Rv * 0.07);
-    x.stroke();
-    x.strokeStyle = 'rgba(214,150,140,0.55)';
-    x.lineWidth = Rv * 0.022;
-    x.beginPath();
-    x.moveTo(cx - Rv * 1.0, cy + Rv * 0.09);
-    x.bezierCurveTo(cx - Rv * 0.5, cy + Rv * 0.86, cx + Rv * 0.5, cy + Rv * 0.86, cx + Rv * 1.0, cy + Rv * 0.09);
-    x.stroke();
-    x.restore();
+    x.globalCompositeOperation = 'source-over';
+    // keep the pupil a true dark well whatever the eye painter put there
+    const pw = x.createRadialGradient(cx, cy, 0, cx, cy, Rp);
+    pw.addColorStop(0, 'rgba(6,3,3,0.9)');
+    pw.addColorStop(0.92, 'rgba(6,3,3,0.9)');
+    pw.addColorStop(1, 'rgba(6,3,3,0)');
+    x.fillStyle = pw;
+    x.fillRect(cx - Rp, cy - Rp, Rp * 2, Rp * 2);
 
     // cataract haze texture (soft blotches), cached with the size
     const h = makeCanvas(Math.max(8, Math.round(Rp * 2)));
@@ -195,13 +177,22 @@ export function createScope(canvas: HTMLCanvasElement): ScopeArt {
     const y1 = ctr.y + geo.ny * (c + w) * Rp;
     const gr = x.createLinearGradient(x0, y0, x1, y1);
     const a = clamp(bright, 0, 1);
-    gr.addColorStop(0, 'rgba(255,50,20,0)');
-    gr.addColorStop(0.2, `rgba(255,58,22,${(a * 0.6).toFixed(3)})`);
-    gr.addColorStop(0.42, `rgba(255,98,34,${a.toFixed(3)})`);
-    gr.addColorStop(0.5, `rgba(255,${Math.round(140 + 70 * hot)},${Math.round(66 + 60 * hot)},${a.toFixed(3)})`);
-    gr.addColorStop(0.58, `rgba(255,98,34,${a.toFixed(3)})`);
-    gr.addColorStop(0.8, `rgba(255,58,22,${(a * 0.6).toFixed(3)})`);
-    gr.addColorStop(1, 'rgba(255,50,20,0)');
+    const [r0, g0, b0] = tint.edge;
+    const [r1, g1, b1] = tint.mid;
+    const [r2, g2, b2] = tint.core;
+    const col = (r: number, gg: number, b: number, al: number) => `rgba(${r},${gg},${b},${al.toFixed(3)})`;
+    // a soft, feathered band of fundus glow: bell-shaped across, hottest (and paler) in its centre
+    const hotG = Math.round(g2 + 46 * hot);
+    const hotB = Math.round(b2 + 40 * hot);
+    gr.addColorStop(0, col(r0, g0, b0, 0));
+    gr.addColorStop(0.12, col(r0, g0, b0, a * 0.14));
+    gr.addColorStop(0.24, col(r0, g0, b0, a * 0.5));
+    gr.addColorStop(0.36, col(r1, g1, b1, a * 0.88));
+    gr.addColorStop(0.5, col(r2, Math.min(255, hotG), Math.min(255, hotB), a));
+    gr.addColorStop(0.64, col(r1, g1, b1, a * 0.88));
+    gr.addColorStop(0.76, col(r0, g0, b0, a * 0.5));
+    gr.addColorStop(0.88, col(r0, g0, b0, a * 0.14));
+    gr.addColorStop(1, col(r0, g0, b0, 0));
     x.fillStyle = gr;
     x.fillRect(ctr.x - Rp * 1.2, ctr.y - Rp * 1.2, Rp * 2.4, Rp * 2.4);
   }
@@ -210,9 +201,12 @@ export function createScope(canvas: HTMLCanvasElement): ScopeArt {
     if (amount < 0.01) return;
     const a = clamp(amount * bright, 0, 1);
     const gr = x.createRadialGradient(ctr.x, ctr.y, 0, ctr.x, ctr.y, Rp);
-    gr.addColorStop(0, `rgba(255,190,110,${a.toFixed(3)})`);
-    gr.addColorStop(0.55, `rgba(255,112,48,${(a * 0.97).toFixed(3)})`);
-    gr.addColorStop(1, `rgba(236,62,28,${(a * 0.92).toFixed(3)})`);
+    const [r1, g1, b1] = tint.mid;
+    const [r2, g2, b2] = tint.core;
+    // at neutrality the whole pupil glows almost evenly, only softly falling off at the margin
+    gr.addColorStop(0, `rgba(${r2},${g2 + 34},${b2 + 30},${a.toFixed(3)})`);
+    gr.addColorStop(0.6, `rgba(${r2},${g2 + 10},${b2 + 8},${(a * 0.98).toFixed(3)})`);
+    gr.addColorStop(1, `rgba(${r1},${g1},${b1},${(a * 0.94).toFixed(3)})`);
     x.fillStyle = gr;
     x.fillRect(ctr.x - Rp, ctr.y - Rp, Rp * 2, Rp * 2);
   }
@@ -261,17 +255,29 @@ export function createScope(canvas: HTMLCanvasElement): ScopeArt {
       const hw = Rp0 * 0.22;
       const off = sc.s * Rp0;
       const d = g.createLinearGradient(off - hw * 2.6, 0, off + hw * 2.6, 0);
-      const dk = (a: number) => `rgba(3,1,6,${a})`;
-      d.addColorStop(0, dk(0.68));
-      d.addColorStop(0.22, dk(0.68));
-      d.addColorStop(0.38, dk(0.3));
-      d.addColorStop(0.46, dk(0));
-      d.addColorStop(0.54, dk(0));
-      d.addColorStop(0.62, dk(0.3));
-      d.addColorStop(0.78, dk(0.68));
-      d.addColorStop(1, dk(0.68));
+      const dk = (a: number) => `rgba(4,3,6,${a})`;
+      d.addColorStop(0, dk(0.8));
+      d.addColorStop(0.2, dk(0.8));
+      d.addColorStop(0.34, dk(0.5));
+      d.addColorStop(0.43, dk(0.08));
+      d.addColorStop(0.5, dk(0));
+      d.addColorStop(0.57, dk(0.08));
+      d.addColorStop(0.66, dk(0.5));
+      d.addColorStop(0.8, dk(0.8));
+      d.addColorStop(1, dk(0.8));
       g.fillStyle = d;
       g.fillRect(-Rv * 2, -Rv * 2, Rv * 4, Rv * 4);
+      // the intercept itself: a soft yellowish-white band of light lying across lids, iris and skin
+      g.globalCompositeOperation = 'screen';
+      const li = g.createLinearGradient(off - hw * 1.6, 0, off + hw * 1.6, 0);
+      li.addColorStop(0, 'rgba(255,238,196,0)');
+      li.addColorStop(0.32, 'rgba(255,238,196,0.07)');
+      li.addColorStop(0.5, 'rgba(255,242,210,0.16)');
+      li.addColorStop(0.68, 'rgba(255,238,196,0.07)');
+      li.addColorStop(1, 'rgba(255,238,196,0)');
+      g.fillStyle = li;
+      g.fillRect(off - hw * 1.6, -Rv * 2, hw * 3.2, Rv * 4);
+      g.globalCompositeOperation = 'source-over';
       g.restore();
 
       // ── the reflex, inside the pupil
@@ -324,9 +330,12 @@ export function createScope(canvas: HTMLCanvasElement): ScopeArt {
         g.fillRect(ctr.x - Rp0, ctr.y - Rp0, Rp0 * 2, Rp0 * 2);
       }
       // a soft inner shadow so the pupil reads as a deep well
-      const well = g.createRadialGradient(ctr.x, ctr.y, Rp0 * 0.72, ctr.x, ctr.y, Rp0 * 1.02);
+      // and the glow falls off toward the pupil margin (less so when the pupil fills at neutrality)
+      const wa = 0.6 - 0.25 * fill;
+      const well = g.createRadialGradient(ctr.x, ctr.y, Rp0 * 0.45, ctr.x, ctr.y, Rp0 * 1.02);
       well.addColorStop(0, 'rgba(20,4,2,0)');
-      well.addColorStop(1, 'rgba(20,4,2,0.55)');
+      well.addColorStop(0.6, `rgba(20,4,2,${(wa * 0.35).toFixed(3)})`);
+      well.addColorStop(1, `rgba(20,4,2,${wa.toFixed(3)})`);
       g.fillStyle = well;
       g.fillRect(ctr.x - Rp0, ctr.y - Rp0, Rp0 * 2, Rp0 * 2);
       g.restore();
@@ -350,7 +359,9 @@ export function createScope(canvas: HTMLCanvasElement): ScopeArt {
         const gx = ctr.x + Math.cos(P) * sc.s * Rp0;
         const gy = ctr.y - Math.sin(P) * sc.s * Rp0;
         const gg = g.createRadialGradient(gx, gy, 0, gx, gy, Rp0 * 0.1);
-        gg.addColorStop(0, 'rgba(255,250,240,0.9)');
+        gg.addColorStop(0, 'rgba(255,252,244,1)');
+        gg.addColorStop(0.22, 'rgba(255,250,238,0.85)');
+        gg.addColorStop(0.45, 'rgba(255,244,224,0.22)');
         gg.addColorStop(1, 'rgba(255,240,220,0)');
         g.fillStyle = gg;
         g.fillRect(gx - Rp0 * 0.1, gy - Rp0 * 0.1, Rp0 * 0.2, Rp0 * 0.2);
