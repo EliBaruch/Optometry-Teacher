@@ -8,7 +8,7 @@
  * nested strokes); the expensive base layers are cached in base-layers.ts.
  */
 import { createRng, type PosteriorSegment } from '@core';
-import { fbm, grainPattern, rgba as rgbaHex, smoothClosedPath, smoothOpenPath } from '../eye/color';
+import { fbm, grainPattern, makeCanvas, rgba as rgbaHex, smoothClosedPath, smoothOpenPath } from '../eye/color';
 import { CH_PAD, choroidLayer, cloudLayer, detailPattern, nflFibres } from './base-layers';
 import { viewScale } from './geometry';
 import { computeFundusLayout, layoutToMap, type FundusLayout } from './layout';
@@ -167,7 +167,8 @@ function paintNfl(ctx: Ctx, L: FundusLayout, S: number, redFree: boolean): void 
   ctx.lineCap = 'butt';
   ctx.lineJoin = 'round';
   for (const b of F.buckets) {
-    if (!b.runs.length) continue;
+    // in a thumbnail the faint outer striae are far below a pixel: only the bright ones near the disc register
+    if (!b.runs.length || (S < 420 && b.alpha < 0.03)) continue;
     ctx.strokeStyle = `rgba(255,236,200,${Math.min(0.4, b.alpha * dens).toFixed(4)})`;
     ctx.beginPath();
     for (const run of b.runs) {
@@ -218,7 +219,7 @@ function discColors(post: PosteriorSegment) {
   switch (post.disc.color) {
     case 'pale': return { rimIn: '#f0d2a8', rimOut: '#e6bd8e', edge: '#d9a672', cupIn: '#fff3dc', cupOut: '#f6dfba', veil: '#f0d2ae' };
     case 'hyperemic': return { rimIn: '#e27a4e', rimOut: '#d05e3a', edge: '#bf4e2e', cupIn: '#f4ba8a', cupOut: '#e89c68', veil: '#e28a62' };
-    default: return { rimIn: '#eb9c52', rimOut: '#da7c3e', edge: '#c86a30', cupIn: '#fbd894', cupOut: '#f2b86e', veil: '#e8a878' };
+    default: return { rimIn: '#ea9a52', rimOut: '#d8773a', edge: '#c4642c', cupIn: '#fbd894', cupOut: '#f2b86e', veil: '#e8a878' };
   }
 }
 
@@ -391,7 +392,12 @@ function paintDisc(ctx: Ctx, L: FundusLayout, S: number): void {
   const grow = (k: number, nasalShift: number) => cupPts.map(([x, y]) => [cupC[0] + (x - cupC[0]) * k - T * nasalShift, cupC[1] + (y - cupC[1]) * k] as [number, number]);
   const cupA = swollen ? 0.45 : blurred ? 0.75 : 1;
   ctx.save();
-  for (const [k, al, sh] of [[1.3, 0.15, 0.05], [1.15, 0.28, 0.025]] as const) {
+  // (the apron belongs to the rim: it never spills past the disc margin, and a big cup has little rim left to slope)
+  ctx.beginPath();
+  ctx.ellipse(d.x, d.y, d.rx, d.ry, 0, 0, TAU);
+  ctx.clip();
+  const room = clamp01((1 - cup.verticalCdr) / 0.7);
+  for (const [k, al, sh] of [[1 + 0.3 * room, 0.15, 0.05 * room], [1 + 0.15 * room, 0.28, 0.025 * room]] as const) {
     ctx.beginPath();
     smoothClosedPath(ctx, grow(k, sh * d.rx));
     ctx.fillStyle = col.cupOut;
@@ -602,7 +608,7 @@ function paintVitreous(ctx: Ctx, L: FundusLayout, S: number): void {
   const rng = createRng(L.seed).fork('vit');
   const { a } = L;
   const softStroke = (path: () => void, rgb: string, wMm: number, alpha: number) => {
-    for (const [k, al] of [[1.5, 0.3], [1, 0.4], [0.5, 0.45]] as const) {
+    for (const [k, al] of [[1.6, 0.22], [1.2, 0.26], [0.8, 0.32], [0.45, 0.38]] as const) {
       ctx.strokeStyle = `rgba(${rgb},${(alpha * al).toFixed(3)})`;
       ctx.lineWidth = wMm * U * k;
       ctx.beginPath();
@@ -666,16 +672,20 @@ function paintVitreous(ctx: Ctx, L: FundusLayout, S: number): void {
       break;
     }
     case 'weiss-ring': {
-      // a glial ring floating in front of the disc: out of focus, so soft-edged, with a faint shadow below it
+      // a thin glial ring floating in front of the disc: translucent, out of focus (soft-edged),
+      // with a faint shadow just below it
       const x = a.disc.x - a.nasal * 0.04;
       const y = a.disc.y - 0.03;
+      const wr = createRng(L.seed).fork('weiss');
+      const wob = Array.from({ length: 12 }, () => 1 + wr.float(-0.035, 0.035));
       const ring = (ox: number, oy: number, arc: number) => () => {
         const pts: [number, number][] = [];
-        const n = 22;
-        const wr = createRng(L.seed).fork('weiss');
+        const n = 36;
         for (let i = 0; i <= Math.round(n * arc); i++) {
           const th = (i / n) * TAU;
-          const k = 1 + wr.float(-0.07, 0.07);
+          const f = (i / n) * 12;
+          const k0 = wob[Math.floor(f) % 12]!;
+          const k = k0 + (wob[(Math.floor(f) + 1) % 12]! - k0) * (f - Math.floor(f));
           const ex = Math.cos(th) * 0.045 * k;
           const ey = Math.sin(th) * 0.036 * k;
           pts.push([x + ox + ex * Math.cos(0.4) - ey * Math.sin(0.4), y + oy + ex * Math.sin(0.4) + ey * Math.cos(0.4)]);
@@ -684,8 +694,8 @@ function paintVitreous(ctx: Ctx, L: FundusLayout, S: number): void {
       };
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
-      softStroke(ring(0.008, 0.013, 1), '34,18,14', 0.2, 0.42);
-      softStroke(ring(0, 0, 0.94), '238,232,224', 0.15, 0.78);
+      softStroke(ring(0.006, 0.011, 1), '34,18,14', 0.17, 0.2);
+      softStroke(ring(0, 0, 0.95), '236,230,222', 0.13, 0.5);
       break;
     }
     case 'floaters':
@@ -759,7 +769,7 @@ function redFreeFilter(ctx: Ctx, w: number, h: number): void {
   };
   pass('multiply', 'rgb(28,255,76)'); // luminance is now 0.656 × v
   pass('saturation', '#808080'); // → neutral grey of that luminance
-  pass('color-dodge', 'rgb(88,88,88)'); // ÷ 0.656 → v
+  pass('color-dodge', 'rgb(104,104,104)'); // ÷ 0.59 → v, a little over-exposed as these plates are
   pass('color-burn', 'rgb(235,235,235)'); // black point: (v − 0.08) / 0.92
   pass('soft-light', 'rgb(159,159,159)'); // ≈ gamma 0.85
   pass('multiply', 'rgb(209,255,219)'); // tint (0.82, 1, 0.86)
@@ -798,6 +808,54 @@ export interface FundusOptics {
   zoom: number;
   /** convert what `world` painted to red-free (leave false when it is already converted) */
   redFree?: boolean;
+  /** sensor grain over the picture (default true; off when `world` blits a texture that already carries it) */
+  grain?: boolean;
+}
+
+/** Edge fall-off (and, with a frame, the soft aperture edge) drawn directly: only darkens. */
+function paintFalloff(ctx: Ctx, w: number, h: number, frame: boolean): void {
+  const R = (Math.min(w, h) / 2) * 0.985;
+  if (frame) {
+    // brightness falls away over the last tenth of the field
+    const vg = ctx.createRadialGradient(w / 2, h / 2, R * 0.5, w / 2, h / 2, R);
+    vg.addColorStop(0, 'rgba(6,0,0,0)');
+    vg.addColorStop(0.6, 'rgba(6,0,0,0.04)');
+    vg.addColorStop(0.84, 'rgba(6,0,0,0.2)');
+    vg.addColorStop(1, 'rgba(6,0,0,0.55)');
+    ctx.fillStyle = vg;
+    ctx.fillRect(0, 0, w, h);
+    // soft aperture edge
+    const eg = ctx.createRadialGradient(w / 2, h / 2, R * 0.94, w / 2, h / 2, R * 1.005);
+    eg.addColorStop(0, 'rgba(0,0,0,0)');
+    eg.addColorStop(1, 'rgba(0,0,0,0.85)');
+    ctx.fillStyle = eg;
+    ctx.beginPath();
+    ctx.arc(w / 2, h / 2, R * 1.01, 0, TAU);
+    ctx.fill();
+  } else {
+    const vg = ctx.createRadialGradient(w / 2, h / 2, R * 0.6, w / 2, h / 2, Math.hypot(w, h) / 2);
+    vg.addColorStop(0, 'rgba(8,0,0,0)');
+    vg.addColorStop(1, 'rgba(8,0,0,0.42)');
+    ctx.fillStyle = vg;
+    ctx.fillRect(0, 0, w, h);
+  }
+}
+
+// The fall-off depends only on the view's shape, so it is kept as one small overlay per
+// aspect ratio and laid over each frame with a single drawImage (a pan/zoom frame is then
+// one texture blit plus this).
+const falloffCache = new Map<string, HTMLCanvasElement | OffscreenCanvas | null>();
+function falloffOverlay(w: number, h: number, frame: boolean): HTMLCanvasElement | OffscreenCanvas | null {
+  const k = 384 / Math.max(w, h);
+  const ow = Math.max(8, Math.round(w * k));
+  const oh = Math.max(8, Math.round(h * k));
+  const key = `${frame ? 'f' : 'n'}|${ow}x${oh}`;
+  if (falloffCache.has(key)) return falloffCache.get(key)!;
+  const c = makeCanvas(ow, oh);
+  if (c) paintFalloff(c.ctx, ow, oh, frame);
+  while (falloffCache.size >= 6) falloffCache.delete(falloffCache.keys().next().value as string);
+  falloffCache.set(key, c ? c.canvas : null);
+  return c ? c.canvas : null;
 }
 
 /**
@@ -822,47 +880,31 @@ export function composeFundus(ctx: CanvasRenderingContext2D, w: number, h: numbe
   }
   world();
   if (o.redFree) redFreeFilter(ctx, w, h);
-  if (o.frame) {
-    // brightness falls away over the last tenth of the field
-    const vg = ctx.createRadialGradient(w / 2, h / 2, R * 0.5, w / 2, h / 2, R);
-    vg.addColorStop(0, 'rgba(6,0,0,0)');
-    vg.addColorStop(0.6, 'rgba(6,0,0,0.04)');
-    vg.addColorStop(0.84, 'rgba(6,0,0,0.2)');
-    vg.addColorStop(1, 'rgba(6,0,0,0.55)');
-    ctx.fillStyle = vg;
-    ctx.fillRect(0, 0, w, h);
-  } else {
-    const k = clamp01((3 - o.zoom) / 2);
-    if (k > 0.01) {
-      const vg = ctx.createRadialGradient(w / 2, h / 2, R * 0.6, w / 2, h / 2, Math.hypot(w, h) / 2);
-      vg.addColorStop(0, 'rgba(8,0,0,0)');
-      vg.addColorStop(1, `rgba(8,0,0,${(0.42 * k).toFixed(3)})`);
-      ctx.fillStyle = vg;
-      ctx.fillRect(0, 0, w, h);
+  const k = o.frame ? 1 : clamp01((3 - o.zoom) / 2);
+  if (k > 0.01) {
+    ctx.globalAlpha = k;
+    const overlay = falloffOverlay(w, h, o.frame);
+    if (overlay) {
+      ctx.imageSmoothingQuality = 'low';
+      ctx.drawImage(overlay as CanvasImageSource, 0, 0, w, h);
+    } else {
+      paintFalloff(ctx, w, h, o.frame);
     }
-  }
-  const grain = grainPattern(ctx, 0.05);
-  if (grain) {
-    ctx.globalCompositeOperation = 'overlay';
-    ctx.globalAlpha = 0.35;
-    ctx.fillStyle = grain;
-    ctx.fillRect(0, 0, w, h);
     ctx.globalAlpha = 1;
-    ctx.globalCompositeOperation = 'source-over';
   }
+  if (o.grain ?? true) paintGrain(ctx, w, h);
   ctx.restore();
-  if (o.frame) {
-    // soft aperture edge
-    ctx.save();
-    const eg = ctx.createRadialGradient(w / 2, h / 2, R * 0.94, w / 2, h / 2, R * 1.005);
-    eg.addColorStop(0, 'rgba(0,0,0,0)');
-    eg.addColorStop(1, 'rgba(0,0,0,0.85)');
-    ctx.fillStyle = eg;
-    ctx.beginPath();
-    ctx.arc(w / 2, h / 2, R * 1.01, 0, TAU);
-    ctx.fill();
-    ctx.restore();
-  }
+}
+
+function paintGrain(ctx: Ctx, w: number, h: number): void {
+  const grain = grainPattern(ctx, 0.05);
+  if (!grain) return;
+  ctx.globalCompositeOperation = 'overlay';
+  ctx.globalAlpha = 0.35;
+  ctx.fillStyle = grain;
+  ctx.fillRect(0, 0, w, h);
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = 'source-over';
 }
 
 /**
@@ -880,8 +922,9 @@ export function paintFundus(ctx: CanvasRenderingContext2D, w: number, h: number,
 
 /**
  * The whole world square painted into (0,0,size,size) with no camera optics:
- * the texture a viewer pans and zooms (it then applies composeFundus around
- * each blit). Red-free, if asked for, is baked in — converted once here.
+ * the texture a viewer pans and zooms (it then applies composeFundus, with
+ * `grain: false`, around each blit). Red-free, if asked for, is baked in —
+ * converted once here.
  */
 export function paintFundusTexture(ctx: CanvasRenderingContext2D, size: number, post: PosteriorSegment, opts: Pick<PaintFundusOptions, 'eye' | 'seed' | 'redFree' | 'vitreous'>): void {
   const L = layoutFor(post, opts.eye, opts.seed);
@@ -893,6 +936,8 @@ export function paintFundusTexture(ctx: CanvasRenderingContext2D, size: number, 
   ctx.fillRect(0, 0, size, size);
   paintWorld(ctx, size, size, L, { cx: 0.5, cy: 0.5, zoom: 1 }, !!opts.redFree, opts.vitreous ?? true);
   if (opts.redFree) redFreeFilter(ctx, size, size);
+  // sensor grain rides along in the texture, so a pan/zoom frame need not blend it again
+  paintGrain(ctx, size, size);
   ctx.restore();
 }
 

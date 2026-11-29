@@ -126,7 +126,7 @@ export function FundusView(props: FundusViewProps) {
       if (sharp) {
         paintFundus(ctx, W, H, p.post, { eye: p.eye, seed: p.seed, redFree: p.redFree, view: v, frame });
       } else if (tex) {
-        composeFundus(ctx, W, H, { frame, zoom: v.zoom }, () => {
+        composeFundus(ctx, W, H, { frame, zoom: v.zoom, grain: false }, () => {
           const S = Math.min(W, H) * v.zoom;
           ctx.imageSmoothingQuality = 'high';
           ctx.drawImage(tex.canvas as CanvasImageSource, W / 2 - v.cx * S, H / 2 - v.cy * S, S, S);

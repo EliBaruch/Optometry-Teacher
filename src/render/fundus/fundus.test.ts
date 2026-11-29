@@ -177,6 +177,88 @@ describe('fundus geometry', () => {
     }
   });
 
+  it('keeps the fovea avascular and adds a generation of fine twigs', () => {
+    for (const seed of [1, 7, 42, 311]) {
+      for (const vessels of [{}, { venousDilation: true, tortuosity: 'increased' as const }]) {
+        const L = computeFundusLayout(post({ vessels }), seed % 2 ? 'OD' : 'OS', seed);
+        const f = L.a.fovea;
+        let nearest = Infinity;
+        for (const v of L.tree.vessels) for (const [x, y] of v.pts) nearest = Math.min(nearest, Math.hypot(x - f.x, y - f.y));
+        // foveal avascular zone ≈ 0.5–0.6 mm across
+        expect(nearest * 16, `seed ${seed}`).toBeGreaterThan(0.28);
+        expect(nearest * 16, `seed ${seed}`).toBeLessThan(0.8);
+        const twigs = L.tree.vessels.filter((v) => v.depth === 3);
+        expect(twigs.length).toBeGreaterThan(60);
+        for (const t of twigs) expect(Math.max(...t.w) * 16).toBeLessThan(0.036);
+      }
+    }
+  });
+
+  it('bayonets the trunks over a glaucomatous cup edge without looping back on themselves', () => {
+    const cross = (a: number[], b: number[], c: number[], d: number[]) => {
+      const o = (p: number[], q: number[], r: number[]) => (q[0]! - p[0]!) * (r[1]! - p[1]!) - (q[1]! - p[1]!) * (r[0]! - p[0]!);
+      return o(a, b, c) * o(a, b, d) < 0 && o(c, d, a) * o(c, d, b) < 0;
+    };
+    for (const cdr of [0.6, 0.7, 0.8, 0.9]) {
+      for (const rimThinning of ['none', 'inferior', 'superior', 'diffuse'] as const) {
+        for (const seed of [2, 7, 21, 64, 300]) {
+          const L = computeFundusLayout(post({ disc: { cdr, rimThinning } }), seed % 2 ? 'OD' : 'OS', seed);
+          let loops = 0;
+          let hairpins = 0;
+          for (const v of L.tree.vessels) {
+            if (v.depth !== 0) continue;
+            // the stretch on and just beyond the disc
+            const pts = v.pts.filter(([x, y]) => Math.hypot(x - L.a.disc.x, y - L.a.disc.y) * 16 < 2.4);
+            for (let i = 0; i < pts.length - 1; i++) for (let j = i + 2; j < pts.length - 1; j++) {
+              if (cross(pts[i]!, pts[i + 1]!, pts[j]!, pts[j + 1]!)) loops++;
+            }
+            // and no hairpin: the course never reverses between neighbouring samples
+            for (let i = 1; i < pts.length - 1; i++) {
+              const ax = pts[i]![0] - pts[i - 1]![0];
+              const ay = pts[i]![1] - pts[i - 1]![1];
+              const bx = pts[i + 1]![0] - pts[i]![0];
+              const by = pts[i + 1]![1] - pts[i]![1];
+              if (ax * bx + ay * by <= 0) hairpins++;
+            }
+          }
+          expect([loops, hairpins], `cdr ${cdr} ${rimThinning} seed ${seed}`).toEqual([0, 0]);
+        }
+      }
+    }
+  });
+
+  it('dilates and coils the veins when venous dilation is set (CRVO), leaving arteries their calibre', () => {
+    const tortuosity = (pts: [number, number][]) => {
+      let len = 0;
+      for (let i = 1; i < pts.length; i++) len += Math.hypot(pts[i]![0] - pts[i - 1]![0], pts[i]![1] - pts[i - 1]![1]);
+      return len / Math.hypot(pts[pts.length - 1]![0] - pts[0]![0], pts[pts.length - 1]![1] - pts[0]![1]);
+    };
+    const main = (L: ReturnType<typeof computeFundusLayout>, kind: 'vein' | 'artery') => L.tree.vessels.filter((v) => v.depth === 0 && v.kind === kind);
+    const normal = computeFundusLayout(post(), 'OD', 7);
+    const crvo = computeFundusLayout(post({ vessels: { venousDilation: true, tortuosity: 'increased' } }), 'OD', 7);
+    const maxW = (vs: { w: number[] }[]) => Math.max(...vs.map((v) => Math.max(...v.w)));
+    expect(maxW(main(crvo, 'vein')) / maxW(main(normal, 'vein'))).toBeGreaterThan(1.5);
+    expect(maxW(main(crvo, 'artery'))).toBeCloseTo(maxW(main(normal, 'artery')), 9);
+    const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
+    expect(mean(main(crvo, 'vein').map((v) => tortuosity(v.pts)))).toBeGreaterThan(mean(main(normal, 'vein').map((v) => tortuosity(v.pts))) * 1.04);
+  });
+
+  it('paints the base fundus without any per-paint blur filter', () => {
+    // a context that does support ctx.filter: nothing in the normal fundus, a swollen disc,
+    // a detachment or a vitreous floater may ask for a blur (those cost a full-canvas pass each)
+    const calls: string[] = [];
+    const grad = { addColorStop() {} };
+    const target: Record<string, unknown> = { filter: 'none', canvas: undefined, createRadialGradient: () => grad, createLinearGradient: () => grad, createPattern: () => null, createImageData: undefined };
+    const ctx = new Proxy(target, {
+      get: (t, k: string) => (k in t ? t[k] : () => {}),
+      set: (t, k: string, v) => { t[k] = v; if (k === 'filter') calls.push(String(v)); return true; },
+    }) as unknown as CanvasRenderingContext2D;
+    for (const p of [post(), post({ fundusTone: 'tigroid' }), post({ disc: { edema: true, margins: 'elevated' }, vessels: { venousDilation: true, avNicking: true, copperWiring: true } }), post({ detachment: { zones: ['superotemporal'], maculaOff: true }, vitreous: 'weiss-ring' }), post({ vitreous: 'floaters' })]) {
+      paintFundus(ctx, 320, 320, p, { eye: 'OD', seed: 3, view: { cx: 0.6, cy: 0.5, zoom: 3 } });
+    }
+    expect(calls.filter((c) => c !== 'none')).toEqual([]);
+  });
+
   it('computes a full pathological layout quickly', () => {
     const p = post({ vessels: { avNicking: true, venousDilation: true, tortuosity: 'increased' }, lesions: ALL_LESIONS.map((type) => ({ type, zone: 'diffuse' as const, density: 5 })), detachment: { zones: ['inferonasal'], maculaOff: false } });
     const t0 = performance.now();

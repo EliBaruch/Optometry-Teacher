@@ -58,6 +58,11 @@ export function taperPath(ctx: Ctx, pts: readonly Pt[], w: readonly number[]): v
   ctx.closePath();
 }
 
+const smooth01 = (e0: number, e1: number, x: number) => {
+  const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)));
+  return t * t * (3 - 2 * t);
+};
+
 /** Calibre modifiers: venous beading and AV nicking. */
 function calibre(L: FundusLayout, v: Vessel, vi: number, s: readonly number[]): number[] {
   const out = v.w.slice();
@@ -71,7 +76,7 @@ function calibre(L: FundusLayout, v: Vessel, vi: number, s: readonly number[]): 
         const dd = Math.hypot(x - b.x, y - b.y);
         if (dd >= b.r) continue;
         if (!period) period = Math.max(0.2 * U, v.w[i]! * 2.8);
-        const env = Math.sin((1 - dd / b.r) * Math.PI * 0.5);
+        const env = smooth01(0, 0.4, 1 - dd / b.r);
         out[i] = out[i]! * (1 + 0.42 * Math.sin((s[i]! / period) * Math.PI * 2) * env);
       }
     }
@@ -192,11 +197,6 @@ export interface VesselPaintOptions {
   bounds?: readonly [number, number, number, number];
 }
 
-const smooth01 = (e0: number, e1: number, x: number) => {
-  const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)));
-  return t * t * (3 - 2 * t);
-};
-
 export function paintVessels(ctx: Ctx, L: FundusLayout, S: number, o: VesselPaintOptions = {}): void {
   const vs = L.post.vessels;
   const minW = 0.6 / S;
@@ -270,7 +270,7 @@ export function paintVessels(ctx: Ctx, L: FundusLayout, S: number, o: VesselPain
           ? (congested ? `rgba(104,16,10,${fade})` : `rgba(122,24,12,${fade})`)
           : copper
             // sclerosed wall: still a red column, a shade more copper
-            ? `rgba(186,72,36,${Math.max(0.94, fade)})`
+            ? `rgba(180,62,30,${Math.max(0.94, fade)})`
             : `rgba(196,52,30,${fade})`;
       layer(kind, [depth], 1, body, true);
     }
@@ -300,11 +300,10 @@ export function paintVessels(ctx: Ctx, L: FundusLayout, S: number, o: VesselPain
     if (vein) reflex('vein', [0, 1], 0.18, 'rgba(240,150,130,0.25)', 2.2, trim);
     else if (copper) {
       // the thickened wall reflects a broad copper stripe — always narrower than the blood column
-      reflex('artery', [0, 1, 2], 0.62, 'rgba(214,128,62,0.5)', 1.5, trim);
-      reflex('artery', [0, 1, 2], 0.42, 'rgba(228,160,86,0.85)', 1.5, trim);
+      reflex('artery', [0, 1, 2], 0.42, 'rgba(220,140,72,0.84)', 1.6, trim);
     } else {
       reflex('artery', [0, 1, 2], 0.56, 'rgba(226,98,58,0.24)', 1.5, trim);
-      reflex('artery', [0, 1, 2], 0.22, 'rgba(255,196,156,0.4)', 1.5, trim);
+      reflex('artery', [0, 1, 2], 0.22, 'rgba(255,196,156,0.33)', 1.5, trim);
     }
   }
   ctx.restore();

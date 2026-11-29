@@ -196,9 +196,13 @@ const ARCHES: Arch[] = [
   },
   {
     key: 'brao', age: [55, 85], weight: (d) => 0.05 + 0.3 * d,
-    build: (rng, _d, eye) => post(eye, {
-      lesions: [{ type: 'hollenhorst-plaque', zone: rng.pick(['superotemporal', 'inferotemporal'] as const), density: 1 }, { type: 'retinal-whitening', zone: 'superotemporal', density: 2 }],
-    }),
+    build: (rng, _d, eye) => {
+      // the whitening is the territory of the plugged branch: same quadrant as the plaque
+      const zone = rng.pick(['superotemporal', 'inferotemporal'] as const);
+      return post(eye, {
+        lesions: [{ type: 'hollenhorst-plaque', zone, density: 1 }, { type: 'retinal-whitening', zone, density: 2 }],
+      });
+    },
   },
   {
     key: 'crvo', age: [50, 82], weight: (d) => 0.1 + 0.3 * d,

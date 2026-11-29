@@ -131,38 +131,79 @@ export function choroidLayer(L: FundusLayout): Layer | null {
   m.lineCap = 'round';
   m.strokeStyle = '#fff';
   const vortices: [number, number][] = [[-0.15, -0.15], [1.15, -0.15], [-0.15, 1.15], [1.15, 1.15]];
-  const ribbon = (x: number, y: number, h: number, steps: number, w: number, canFork: boolean): void => {
+  const sd = L.seed % 9973;
+  /** flow direction: toward the quadrant's vortex vein, meandering */
+  const field = (x: number, y: number): number => {
     const vt = vortices[(x < 0.5 ? 0 : 1) + (y < 0.5 ? 0 : 2)]!;
-    const curl = rng.float(-0.03, 0.03);
-    const pts: [number, number][] = [[x, y]];
-    const forkAt = canFork && rng.chance(0.45) ? rng.int(Math.floor(steps * 0.25), Math.floor(steps * 0.6)) : -1;
-    for (let s = 0; s < steps; s++) {
-      let d = Math.atan2(vt[1] - y, vt[0] - x) - h;
+    return Math.atan2(vt[1] - y, vt[0] - x) + (fbm(x * 4.5 + 3, y * 4.5, sd + 31, 2) - 0.5) * 2.6;
+  };
+  // evenly spaced streamlines: a ribbon runs until it leaves the field or meets
+  // another one — where it joins it (the anastomoses that make the mesh)
+  const CELL = 0.024;
+  const GW = Math.ceil((1 + CH_PAD * 2) / CELL) + 2;
+  const occ = new Int16Array(GW * GW);
+  const cellOf = (x: number, y: number) => {
+    const gx = Math.floor((x + CH_PAD) / CELL) + 1;
+    const gy = Math.floor((y + CH_PAD) / CELL) + 1;
+    return gx < 0 || gy < 0 || gx >= GW || gy >= GW ? -1 : gy * GW + gx;
+  };
+  const STEP = 0.009;
+  const trace = (x: number, y: number, id: number, back: boolean): [number, number][] => {
+    const pts: [number, number][] = [];
+    let h = field(x, y) + (back ? Math.PI : 0);
+    for (let s = 0; s < 150; s++) {
+      let t = field(x, y) + (back ? Math.PI : 0);
+      // never double back across a watershed between two vortices
+      let d = t - h;
       while (d > Math.PI) d -= Math.PI * 2;
       while (d < -Math.PI) d += Math.PI * 2;
-      h += d * 0.06 + curl + rng.float(-0.07, 0.07);
-      x += Math.cos(h) * 0.011;
-      y += Math.sin(h) * 0.011;
+      t = h + Math.max(-0.35, Math.min(0.35, d));
+      h = t;
+      x += Math.cos(h) * STEP;
+      y += Math.sin(h) * STEP;
+      const c = cellOf(x, y);
+      if (c < 0) break;
       pts.push([x, y]);
-      // anastomoses: a side channel leaves at a shallow angle and rejoins the flow
-      if (s === forkAt) ribbon(x, y, h + (rng.chance(0.5) ? 1 : -1) * rng.float(0.45, 0.9), rng.int(10, 22), w * rng.float(0.6, 0.9), false);
+      const o = occ[c]!;
+      if (o && o !== id) break; // merged into a neighbour
+      occ[c] = id;
     }
+    return pts;
+  };
+  const G = 20;
+  const span = 1 + CH_PAD * 2;
+  const order: [number, number][] = [];
+  for (let gy = 0; gy < G; gy++) for (let gx = 0; gx < G; gx++) order.push([gx, gy]);
+  // visit the seed points in a shuffled order so long ribbons form everywhere, not row by row
+  for (let i = order.length - 1; i > 0; i--) {
+    const j = rng.int(0, i);
+    const tmp = order[i]!;
+    order[i] = order[j]!;
+    order[j] = tmp;
+  }
+  let id = 0;
+  for (const [gx, gy] of order) {
+    const x = -CH_PAD + ((gx + rng.float(0.15, 0.85)) / G) * span;
+    const y = -CH_PAD + ((gy + rng.float(0.15, 0.85)) / G) * span;
+    const w = rng.float(0.14, 0.36) * U;
+    const c0 = cellOf(x, y);
+    if (c0 < 0 || occ[c0]) continue;
+    id++;
+    occ[c0] = id;
+    const fwd = trace(x, y, id, false);
+    const bwd = trace(x, y, id, true);
+    const pts = bwd.reverse().concat([[x, y]], fwd);
+    if (pts.length < 8) continue;
+    // every third point is plenty for a smooth, gently waving ribbon
+    const thin = pts.filter((_, i) => i % 3 === 0 || i === pts.length - 1);
     m.lineWidth = w;
     m.beginPath();
-    smoothOpenPath(m, pts);
+    smoothOpenPath(m, thin);
     m.stroke();
-  };
-  const G = tig ? 13 : 11;
-  const span = 1 + CH_PAD * 2;
-  for (let gy = 0; gy < G; gy++) for (let gx = 0; gx < G; gx++) {
-    const x = -CH_PAD + ((gx + rng.float(0.1, 0.9)) / G) * span;
-    const y = -CH_PAD + ((gy + rng.float(0.1, 0.9)) / G) * span;
-    const vt = vortices[(x < 0.5 ? 0 : 1) + (y < 0.5 ? 0 : 2)]!;
-    ribbon(x, y, Math.atan2(vt[1] - y, vt[0] - x) + rng.float(-1.0, 1.0), rng.int(22, 46), rng.float(0.15, 0.35) * U, true);
   }
   // 2. dark intervascular pigment with the ribbons opened in it, then the ribbons' own colour
   const ctx = off.ctx;
-  ctx.fillStyle = 'rgba(70,22,8,0.55)';
+  ctx.fillStyle = 'rgba(70,22,8,0.44)';
   ctx.fillRect(0, 0, N, N);
   const soft = 'filter' in ctx;
   if (soft) ctx.filter = `blur(${(0.045 * U * k).toFixed(1)}px)`;
@@ -174,7 +215,7 @@ export function choroidLayer(L: FundusLayout): Layer | null {
   m.fillStyle = 'rgb(222,112,50)';
   m.fillRect(0, 0, N, N);
   ctx.globalCompositeOperation = 'source-over';
-  ctx.globalAlpha = 0.5;
+  ctx.globalAlpha = 0.42;
   ctx.drawImage(mask.canvas as CanvasImageSource, 0, 0);
   if (soft) ctx.filter = 'none';
   // 3. the thick macular pigment (and luteal pigment) hides it at the posterior pole
