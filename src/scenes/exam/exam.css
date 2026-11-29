@@ -518,8 +518,6 @@
 html.reduced-motion .exm-board *, html.reduced-motion .exm-stamp-layer * { animation-duration: 1ms !important; animation-delay: 0ms !important; transition-duration: 1ms !important; }
 
 /* ── Desktop balance: compact instrument tiles so History is visible without scrolling ── */
-.exm-cols:not(.is-narrow) .exm-col--centre { display: grid; grid-template-rows: minmax(0, max-content) minmax(320px, 1fr); overflow: hidden; }
-.exm-cols:not(.is-narrow) .exm-col--centre .exm-tray { max-height: 40vh; overflow: hidden; }
 .exm-cols:not(.is-narrow) .exm-col--centre .exm-tools { overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(10, 22, 51, 0.22) transparent; padding: 2px 0; padding-inline-end: 4px; }
 .exm-cols:not(.is-narrow) .exm-tools { gap: 8px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)); }
 .exm-cols:not(.is-narrow) .exm-tool { flex-direction: row; align-items: center; }
@@ -613,9 +611,6 @@ html[dir="rtl"] { --exm-dir: -1; }
 
 /* Desktop: the three columns share the height; inner lists scroll with a visible bottom fade. */
 @media (min-width: 1024px) {
-  .exm-cols:not(.is-narrow) .exm-col--centre { grid-template-rows: minmax(220px, 1.12fr) minmax(250px, 1fr); }
-  .exm-cols:not(.is-narrow) .exm-col--centre .exm-tray { max-height: none; min-height: 0; }
-  .exm-cols:not(.is-narrow) .exm-tray .lm-panel__header { margin-bottom: 10px; }
   .exm-cols:not(.is-narrow) .exm-tools { grid-template-columns: repeat(auto-fill, minmax(min(100%, 196px), 1fr)); grid-auto-rows: min-content; align-content: start; padding-bottom: 30px; }
   .exm-cols:not(.is-narrow) .exm-tool { display: block; min-height: 0; }
   .exm-cols:not(.is-narrow) .exm-tool__main { display: flex; align-items: flex-start; min-height: 72px; padding: 10px 12px; gap: 11px; }
@@ -646,6 +641,9 @@ html[dir="rtl"] { --exm-dir: -1; }
   .exm-bubble { padding: 11px 15px 12px; }
 }
 @media (max-width: 640px) {
+  /* Phones: the questions tab opens with the patient; a smaller portrait brings the first questions up the screen. */
+  .exm-cols.is-narrow .exm-portrait { width: min(30%, 112px); border-radius: 20px; }
+  .exm-cols.is-narrow .exm-patient__top { gap: 12px; }
   .exm-tool__icon { width: 36px; height: 36px; }
   .exm-tool__name { font-size: var(--lm-fs-sm); }
 }
@@ -688,3 +686,52 @@ html[dir="rtl"] { --exm-dir: -1; }
 .exm-urg__detail, .exm-conf__card small { color: var(--lm-ink-2); font-size: 12.5px; }
 .exm-board__titles .lm-eyebrow { font-size: 12px; }
 .exm-stamp__ring { background: linear-gradient(160deg, rgba(255, 255, 255, 0.94), rgba(236, 242, 255, 0.82)); }
+
+/* ── Desktop centre: a folder of two tabs on one glass sheet ──────────────────
+   Questions first (the history decides which tests to run), then tests. The active
+   folder tab (ui-kit Tabs, variant "folder") is painted with the sheet's own glass,
+   so tab and sheet read as one surface; each tab panel gets the whole centre. */
+.exm-work { --exm-sheet: rgba(255, 255, 255, 0.68); gap: 0; overflow: hidden; padding: 0 4px 12px; }
+.exm-work__tabs { flex: none; --tabs-sheet: var(--exm-sheet); }
+.exm-work__tabs .lm-tabs__tab { min-width: min(46%, 268px); justify-content: flex-start; padding-inline: 14px 16px; }
+/* the label takes the slack (not the badge: numerals run LTR, so its own logical margins would flip in Hebrew) */
+.exm-work__tabs .lm-tabs__tab > span:first-of-type { min-width: 0; margin-inline-end: auto; }
+.exm-work__sheet {
+  position: relative; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column;
+  padding: 18px 18px 4px; border-radius: 26px; background: var(--exm-sheet);
+  backdrop-filter: blur(30px) saturate(210%); -webkit-backdrop-filter: blur(30px) saturate(210%);
+  box-shadow: 1px 0 0 rgba(10, 22, 51, 0.06), -1px 0 0 rgba(10, 22, 51, 0.06), 0 1px 0 rgba(10, 22, 51, 0.08),
+    0 14px 34px -14px rgba(10, 22, 51, 0.22), 0 32px 60px -34px rgba(10, 22, 51, 0.2);
+}
+/* the first tab stands on the sheet's own corner */
+.exm-work[data-active="questions"] .exm-work__sheet { border-start-start-radius: 0; }
+.exm-work__panel { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; animation: lm-fade-up var(--lm-dur-med) var(--lm-ease-out-expo) both; }
+.exm-work__panel[hidden] { display: none; }
+.exm-work .exm-history.is-bare, .exm-work .exm-tray.is-bare { flex: 1 1 auto; min-height: 0; }
+.exm-work .exm-history__body { gap: 18px; }
+.exm-work .exm-history__groups { gap: 16px; }
+.exm-work .exm-log { flex: 1 1 0; }
+.exm-tray.is-bare { position: relative; display: flex; flex-direction: column; }
+/* tiles re-enter on every tab switch: a quick stagger, not the room's 900ms entrance delay */
+.exm-work .exm-tool { animation-duration: 380ms; animation-delay: calc(var(--i, 0) * 16ms); }
+.exm-work .exm-tools { flex: 1 1 auto; grid-template-columns: repeat(auto-fill, minmax(min(100%, 172px), 1fr)); }
+.exm-tray.is-bare .exm-tray__more { position: absolute; z-index: 2; bottom: 2px; inset-inline: 0; margin: 0 auto; }
+
+/* Tab faces: a colour-coded icon square, the step number, a bold title and a small caption. */
+.exm-wtab { --w: var(--lm-vivid-blue); display: inline-flex; align-items: center; gap: 12px; min-width: 0; text-align: start; }
+[data-tab="tests"] .exm-wtab { --w: var(--lm-vivid-teal); }
+.exm-wtab__ico {
+  flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px; color: var(--lm-ink-2);
+  background: color-mix(in srgb, var(--w) 26%, rgba(255, 255, 255, 0.7)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--w) 30%, transparent);
+  transition: background var(--lm-dur-ui) var(--lm-ease-out), color var(--lm-dur-ui), box-shadow var(--lm-dur-ui);
+}
+.lm-tabs__tab.is-active .exm-wtab__ico {
+  color: var(--lm-ink); background: linear-gradient(180deg, rgba(255, 255, 255, 0.42), rgba(255, 255, 255, 0) 55%), var(--w);
+  box-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.7), 0 6px 14px -6px color-mix(in srgb, var(--w) 85%, transparent);
+}
+.exm-wtab__text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.exm-wtab__title { display: flex; align-items: baseline; gap: 8px; font: 800 var(--lm-fs-xl)/1.05 var(--lm-font-display); letter-spacing: var(--lm-tracking-display); }
+.exm-wtab__no { font: 700 12.5px/1 var(--lm-font-num); letter-spacing: 0.02em; color: var(--lm-accent-text); }
+.exm-wtab__sub { font: 650 12px/1.1 var(--lm-font-ui); color: var(--lm-ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lm-tabs__tab.is-active .exm-wtab__sub { color: var(--lm-ink-2); }
+:lang(he) .exm-wtab__title { letter-spacing: 0; }

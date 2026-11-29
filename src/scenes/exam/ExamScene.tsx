@@ -24,7 +24,12 @@ import { TestStage } from './TestStage';
 import { S } from './strings';
 import './exam.css';
 
-type Tab = 'patient' | 'tests' | 'chart';
+/**
+ * The exam room's tabs. Questions come first: the history decides which tests are worth running.
+ * Wide screens show the patient and the chart beside a two-tab folder (questions, tests); narrow screens
+ * show one of three tabs at a time (questions with the patient card, tests, chart).
+ */
+type Tab = 'questions' | 'tests' | 'chart';
 const str = (v: unknown): string | undefined => (typeof v === 'string' && v ? v : undefined);
 
 const HEBREW = /[\u0590-\u05FF]/;
@@ -107,7 +112,7 @@ export function ExamScene({ services, params }: SceneProps) {
   }, [ready]);
 
   /* ── Local scene state ── */
-  const [tab, setTab] = useState<Tab>('patient');
+  const [tab, setTab] = useState<Tab>('questions');
   const [stage, setStage] = useState<MiniGameModule | null>(null);
   const [board, setBoard] = useState(false);
   const [leave, setLeave] = useState(false);
@@ -266,6 +271,10 @@ export function ExamScene({ services, params }: SceneProps) {
       return;
     }
     play('sparkle');
+    // Open the tab the nudge is about, so the question or the instrument it names is right there.
+    const kind = hintLeft.id.split(':')[0];
+    if (kind === 'ask') setTab('questions');
+    else if (kind === 'test' || kind === 'help') setTab('tests');
     setHintsGiven((g) => [...g, hintLeft.id]);
     setLog((l) => [...l, { kind: 'hint', id: `hint-${hintLeft.id}`, text: hintLeft.text }]);
     setNudge({ key: Date.now(), text: hintLeft.text });
@@ -417,13 +426,43 @@ export function ExamScene({ services, params }: SceneProps) {
   const clockPaused = countdown?.paused ?? null;
   const clockText = urgentClock ? fmtCountdown(remaining!) : undefined;
   const tabItems = [
-    { id: 'patient', label: t.tabPatient, icon: 'user' as IconName, badge: asked.length || undefined },
+    { id: 'questions', label: t.tabQuestions, icon: 'user' as IconName, badge: asked.length || undefined },
     { id: 'tests', label: t.tabTests, icon: 'eye' as IconName, badge: testCount || undefined },
     { id: 'chart', label: t.tabChart, icon: 'chart' as IconName, badge: chart.length || undefined },
   ];
 
+  // Wide screens: the centre is a folder of two tabs, questions first. Each tab names its step and counts progress.
+  const questionTotal = groups.reduce((n, g) => n + g.questions.length, 0);
+  const instrumentsDone = instruments.filter((m) => testsDone[m.id]).length;
+  const centre: 'questions' | 'tests' = tab === 'tests' ? 'tests' : 'questions';
+  const workLabel = (no: string, title: string, sub: string, icon: IconName) => (
+    <span class="exm-wtab">
+      <span class="exm-wtab__ico" aria-hidden="true"><Icon name={icon} size={20} /></span>
+      <span class="exm-wtab__text">
+        <span class="exm-wtab__title"><span class="exm-wtab__no lm-num" aria-hidden="true">{no}</span>{title}</span>
+        <span class="exm-wtab__sub">{sub}</span>
+      </span>
+    </span>
+  );
+  const workItems = [
+    {
+      id: 'questions',
+      label: workLabel('01', t.tabQuestions, t.workQuestionsSub, 'user'),
+      badge: `${asked.length}/${questionTotal}`,
+      badgeLabel: t.historyCount(asked.length, questionTotal),
+    },
+    {
+      id: 'tests',
+      label: workLabel('02', t.tabTests, t.workTestsSub, 'eye'),
+      badge: `${instrumentsDone}/${instruments.length}`,
+      badgeLabel: t.trayCount(instrumentsDone, instruments.length),
+    },
+  ];
+
   const patientPanel = <PatientPanel kase={kase} expression={expression} utterance={utterance} reduced={reduced} />;
-  const history = <HistoryPanel groups={groups} asked={asked} log={log} patientName={kase.patient.name} sex={kase.patient.sex} onAsk={ask} />;
+  const history = (
+    <HistoryPanel groups={groups} asked={asked} log={log} patientName={kase.patient.name} sex={kase.patient.sex} onAsk={ask} bare={!narrow} />
+  );
   const tray = (
     <InstrumentTray
       instruments={instruments}
@@ -431,6 +470,7 @@ export function ExamScene({ services, params }: SceneProps) {
       techOk={techOk}
       onOpen={openStage}
       onTech={(mg, el) => techRun(mg, el.closest<HTMLElement>('.exm-tool') ?? el)}
+      bare={!narrow}
     />
   );
   const chartPanel = <ChartPanel chart={chart} testsDone={testsDone} fresh={fresh} pulse={pulse} />;
@@ -485,7 +525,6 @@ export function ExamScene({ services, params }: SceneProps) {
     </Badge>
   ) : undefined;
 
-  const showTab = (t: Tab) => !narrow || tab === t;
   return (
     <Screen
       class={`exm${reduced ? ' is-reduced' : ''}${timed ? ' is-timed' : ''}`}
@@ -512,17 +551,36 @@ export function ExamScene({ services, params }: SceneProps) {
         {narrow && (
           <Tabs id="exm-tabs" label={t.tabsLabel} items={tabItems} value={tab} onChange={(t) => setTab(t as Tab)} block class="exm-tabs" />
         )}
-        {ready && (
-          <div class={`exm-cols${narrow ? ' is-narrow' : ''}`}>
-            <div class="exm-col exm-col--patient" hidden={!showTab('patient')} id="exm-tabs-panel-patient" role={narrow ? 'tabpanel' : undefined} aria-labelledby={narrow ? 'exm-tabs-tab-patient' : undefined}>
+        {ready && narrow && (
+          <div class="exm-cols is-narrow">
+            <div class="exm-col exm-col--patient" hidden={tab !== 'questions'} id="exm-tabs-panel-questions" role="tabpanel" aria-labelledby="exm-tabs-tab-questions">
               {patientPanel}
-              {narrow && history}
+              {history}
             </div>
-            <div class="exm-col exm-col--centre" hidden={!showTab('tests')} id="exm-tabs-panel-tests" role={narrow ? 'tabpanel' : undefined} aria-labelledby={narrow ? 'exm-tabs-tab-tests' : undefined}>
+            <div class="exm-col exm-col--centre" hidden={tab !== 'tests'} id="exm-tabs-panel-tests" role="tabpanel" aria-labelledby="exm-tabs-tab-tests">
               {tray}
-              {!narrow && history}
             </div>
-            <div class="exm-col exm-col--chart" hidden={!showTab('chart')} id="exm-tabs-panel-chart" role={narrow ? 'tabpanel' : undefined} aria-labelledby={narrow ? 'exm-tabs-tab-chart' : undefined}>
+            <div class="exm-col exm-col--chart" hidden={tab !== 'chart'} id="exm-tabs-panel-chart" role="tabpanel" aria-labelledby="exm-tabs-tab-chart">
+              {chartPanel}
+              {suspects}
+            </div>
+          </div>
+        )}
+        {ready && !narrow && (
+          <div class="exm-cols">
+            <div class="exm-col exm-col--patient">{patientPanel}</div>
+            <div class="exm-col exm-col--centre exm-work" data-active={centre}>
+              <Tabs id="exm-work" variant="folder" label={t.workTabsLabel} items={workItems} value={centre} onChange={(id) => setTab(id as Tab)} class="exm-work__tabs" />
+              <div class="exm-work__sheet">
+                <div class="exm-work__panel" hidden={centre !== 'questions'} id="exm-work-panel-questions" role="tabpanel" aria-labelledby="exm-work-tab-questions">
+                  {history}
+                </div>
+                <div class="exm-work__panel" hidden={centre !== 'tests'} id="exm-work-panel-tests" role="tabpanel" aria-labelledby="exm-work-tab-tests">
+                  {tray}
+                </div>
+              </div>
+            </div>
+            <div class="exm-col exm-col--chart">
               {chartPanel}
               {suspects}
             </div>

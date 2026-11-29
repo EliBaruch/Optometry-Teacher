@@ -10,6 +10,8 @@ export interface TabItem {
   label: ComponentChildren;
   icon?: IconName;
   badge?: string | number;
+  /** Words a screen reader hears in place of a terse visual badge (e.g. "3 of 9 asked" for "3/9"). */
+  badgeLabel?: string;
   disabled?: boolean;
 }
 
@@ -20,7 +22,12 @@ export interface TabsProps {
   /** Prefix for tab/panel ids so <TabPanel tabsId=…> can link up. */
   id: string;
   label?: string;
-  variant?: 'pill' | 'underline';
+  /**
+   * pill: iOS segmented control. underline: hairline with an azure rule.
+   * folder: big file-folder tabs; the active tab is cut from the same glass sheet as the panel below it
+   * (the consumer paints that panel with `var(--tabs-sheet)` and squares its top corner under the first tab).
+   */
+  variant?: 'pill' | 'underline' | 'folder';
   accent?: string;
   block?: boolean;
   class?: string;
@@ -100,7 +107,7 @@ export function Tabs({ items, value, onChange, id, label, variant = 'pill', acce
       style={accent ? { '--tabs-c': accent } : undefined}
       onKeyDown={onKey}
     >
-      {ind && <span class="lm-tabs__ind" style={{ transform: `translateX(${ind.x}px)`, width: ind.w }} aria-hidden="true" />}
+      {ind && variant !== 'folder' && <span class="lm-tabs__ind" style={{ transform: `translateX(${ind.x}px)`, width: ind.w }} aria-hidden="true" />}
       {items.map((t) => {
         const active = t.id === value;
         return (
@@ -119,7 +126,8 @@ export function Tabs({ items, value, onChange, id, label, variant = 'pill', acce
           >
             {t.icon && <Icon name={t.icon} class="lm-tabs__icon" />}
             <span>{t.label}</span>
-            {t.badge !== undefined && <span class="lm-tabs__badge lm-num">{t.badge}</span>}
+            {t.badge !== undefined && <span class="lm-tabs__badge lm-num" aria-hidden={t.badgeLabel ? 'true' : undefined}>{t.badge}</span>}
+            {t.badge !== undefined && t.badgeLabel && <span class="lm-sr-only">{t.badgeLabel}</span>}
           </button>
         );
       })}

@@ -127,6 +127,19 @@ describe('Tabs', () => {
     expect(tabs[0]!.getAttribute('tabindex')).toBe('0');
     expect(tabs[2]!.getAttribute('tabindex')).toBe('-1');
   });
+  it('folder variant: no gliding indicator, same tab semantics, and a spoken form for a terse badge', () => {
+    mount(<Tabs id="f" variant="folder" value="a" onChange={() => {}} items={[{ id: 'a', label: 'A', badge: '3/9', badgeLabel: '3 of 9 asked' }, { id: 'b', label: 'B', badge: 2 }]} />);
+    const list = host.querySelector('[role="tablist"]')!;
+    expect(list.classList.contains('lm-tabs--folder')).toBe(true);
+    expect(host.querySelector('.lm-tabs__ind')).toBeNull();
+    const [a, b] = host.querySelectorAll('[role="tab"]');
+    expect(a!.getAttribute('aria-controls')).toBe('f-panel-a');
+    expect(a!.querySelector('.lm-tabs__badge')!.getAttribute('aria-hidden')).toBe('true');
+    expect(a!.querySelector('.lm-sr-only')!.textContent).toBe('3 of 9 asked');
+    // without badgeLabel the badge is read as it is (unchanged for every other user)
+    expect(b!.querySelector('.lm-tabs__badge')!.hasAttribute('aria-hidden')).toBe(false);
+    expect(b!.querySelector('.lm-sr-only')).toBeNull();
+  });
 });
 
 describe('display components', () => {

@@ -12,8 +12,10 @@ export function HistoryPanel(props: {
   patientName: string;
   sex: 'F' | 'M' | 'X';
   onAsk: (id: string) => void;
+  /** Inside the desktop folder tabs: no panel of its own (the tab carries the title and the count). */
+  bare?: boolean;
 }) {
-  const { groups, asked, log, patientName, sex, onAsk } = props;
+  const { groups, asked, log, patientName, sex, onAsk, bare } = props;
   const t = useStrings(S);
   const total = groups.reduce((n, g) => n + g.questions.length, 0);
   const play = useSfx();
@@ -25,16 +27,8 @@ export function HistoryPanel(props: {
   }, [log.length]);
   const first = patientName.split(' ')[0];
 
-  return (
-    <GlassPanel
-      class="exm-history"
-      title={t.historyTitle}
-      eyebrow={<><span class="exm-no">02</span>{t.historyEyebrow}</>}
-      icon="book"
-      padding="md"
-      actions={<span class="exm-count lm-num" aria-label={t.historyCount(asked.length, total)}>{asked.length}/{total}</span>}
-    >
-      <div class="exm-history__body">
+  const body = (
+    <div class="exm-history__body">
       <div class="exm-history__groups">
         {groups.map((g) => (
           <div class="exm-qgroup" key={g.category} role="group" aria-label={g.label}>
@@ -83,7 +77,19 @@ export function HistoryPanel(props: {
           </ol>
         )}
       </div>
-      </div>
+    </div>
+  );
+  if (bare) return <div class="exm-history is-bare">{body}</div>;
+  return (
+    <GlassPanel
+      class="exm-history"
+      title={t.historyTitle}
+      eyebrow={<><span class="exm-no">01</span>{t.historyEyebrow}</>}
+      icon="book"
+      padding="md"
+      actions={<span class="exm-count lm-num" aria-label={t.historyCount(asked.length, total)}>{asked.length}/{total}</span>}
+    >
+      {body}
     </GlassPanel>
   );
 }

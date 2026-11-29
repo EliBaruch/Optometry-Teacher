@@ -15,9 +15,13 @@ export const S = defineStrings({
     singleCase: 'Single case',
     leaveBack: 'Leave the exam room',
     tabsLabel: 'Exam room sections',
-    tabPatient: 'Patient',
+    tabQuestions: 'Questions',
     tabTests: 'Tests',
     tabChart: 'Chart',
+    // Desktop: the centre of the room is a folder with two tabs, questions first (they decide which tests to run).
+    workTabsLabel: 'Questions and tests',
+    workQuestionsSub: 'History taking',
+    workTestsSub: 'Instruments',
     dismiss: 'Dismiss',
     chartUpdated: 'Chart updated',
 
@@ -177,9 +181,12 @@ export const S = defineStrings({
     singleCase: 'מקרה בודד',
     leaveBack: 'יציאה מחדר הבדיקה',
     tabsLabel: 'חלקי חדר הבדיקה',
-    tabPatient: 'מטופל',
+    tabQuestions: 'שאלות',
     tabTests: 'בדיקות',
     tabChart: 'תיק',
+    workTabsLabel: 'שאלות ובדיקות',
+    workQuestionsSub: 'אנמנזה',
+    workTestsSub: 'מכשירים',
     dismiss: 'סגירה',
     chartUpdated: 'התיק התעדכן',
 

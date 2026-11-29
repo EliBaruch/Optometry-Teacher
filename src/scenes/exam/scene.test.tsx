@@ -303,3 +303,90 @@ describe('exam scene', () => {
     expect(host.textContent).toContain('No patient is waiting');
   });
 });
+
+describe('exam room tabs: questions first, then tests', () => {
+  const tabs = (listId: string) => [...host.querySelectorAll<HTMLElement>(`[role="tablist"] [id^="${listId}-tab-"]`)];
+  const panel = (id: string) => host.querySelector<HTMLElement>(`#${id}`)!;
+
+  it('wide screens: a two-tab folder in the centre, questions selected first; patient and chart stay visible', () => {
+    mount();
+    const list = host.querySelector('.exm-work [role="tablist"]')!;
+    expect(list.getAttribute('aria-label')).toBe('Questions and tests');
+    const [q, tt] = tabs('exm-work');
+    expect([q, tt].map((b) => b!.dataset.tab)).toEqual(['questions', 'tests']);
+    expect(q!.getAttribute('aria-selected')).toBe('true');
+    expect(q!.getAttribute('aria-controls')).toBe('exm-work-panel-questions');
+    expect(panel('exm-work-panel-questions').hidden).toBe(false);
+    expect(panel('exm-work-panel-tests').hidden).toBe(true);
+    expect(panel('exm-work-panel-tests').getAttribute('aria-labelledby')).toBe('exm-work-tab-tests');
+    // The patient card and the chart/suspects column are never behind a tab on wide screens.
+    expect(host.querySelector('.exm-col--patient')?.hasAttribute('hidden')).toBe(false);
+    expect(host.querySelector('.exm-col--chart')?.hasAttribute('hidden')).toBe(false);
+    expect(host.querySelector('.exm-col--chart .exm-chart')).not.toBeNull();
+    // Inside the folder the panels have no header of their own: the tab carries the title and the count.
+    expect(host.querySelector('.exm-work .exm-history.is-bare')).not.toBeNull();
+    expect(host.querySelector('.exm-work .lm-panel__header')).toBeNull();
+  });
+
+  it('switches with a click and with the arrow keys, and counts progress on each tab', () => {
+    mount();
+    const [q, tt] = tabs('exm-work');
+    expect(q!.textContent).toContain('0/2');
+    expect(q!.textContent).toContain('0 of 2 questions asked');
+    press(byText('.exm-q', 'When did it start?'));
+    expect(q!.textContent).toContain('1/2');
+    press(tt);
+    expect(tt!.getAttribute('aria-selected')).toBe('true');
+    expect(panel('exm-work-panel-tests').hidden).toBe(false);
+    expect(panel('exm-work-panel-questions').hidden).toBe(true);
+    press(host.querySelector('button[aria-label*="Tonometry"].exm-tool__tech'));
+    expect(tt!.textContent).toContain('1/2');
+    expect(tt!.textContent).toContain('1 of 2 tests done');
+    act(() => void host.querySelector('.exm-work [role="tablist"]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })));
+    expect(q!.getAttribute('aria-selected')).toBe('true');
+    expect(document.activeElement).toBe(q);
+  });
+
+  it('a nudge opens the tab it is about', () => {
+    mount();
+    press(host.querySelector('button[aria-label^="Ask a colleague"]')); // "test:tonometry"
+    expect(panel('exm-work-panel-tests').hidden).toBe(false);
+    press(host.querySelector('button[aria-label^="Ask a colleague"]')); // "ask:onset"
+    expect(panel('exm-work-panel-questions').hidden).toBe(false);
+  });
+
+  it('narrow screens: questions (with the patient) first, then tests, then the chart', () => {
+    vi.spyOn(window, 'matchMedia').mockImplementation(
+      (query: string) => ({ matches: query === '(max-width: 1023px)', media: query, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList,
+    );
+    mount();
+    expect(host.querySelector('.exm-work')).toBeNull();
+    const all = tabs('exm-tabs');
+    expect(all.map((b) => b.dataset.tab)).toEqual(['questions', 'tests', 'chart']);
+    expect(all[0]!.textContent).toContain('Questions');
+    expect(all[0]!.getAttribute('aria-selected')).toBe('true');
+    const first = panel('exm-tabs-panel-questions');
+    expect(first.hidden).toBe(false);
+    expect(first.querySelector('.exm-patient')).not.toBeNull();
+    expect(first.querySelector('.exm-history')).not.toBeNull();
+    expect(panel('exm-tabs-panel-tests').hidden).toBe(true);
+    press(all[1]);
+    expect(panel('exm-tabs-panel-tests').hidden).toBe(false);
+    expect(panel('exm-tabs-panel-tests').querySelector('.exm-tool__main')).not.toBeNull();
+  });
+});
+
+describe('exam room tabs in Hebrew', () => {
+  it('labels the folder tabs in Hebrew', () => {
+    services = createServices({ now: () => now, locale: 'he' });
+    services.registries.cases.register(kase);
+    services.registries.minigames.register(tono);
+    mount();
+    const list = host.querySelector('.exm-work [role="tablist"]');
+    expect(list?.getAttribute('aria-label')).toBe('שאלות ובדיקות');
+    expect(host.querySelector('#exm-work-tab-questions')?.textContent).toContain('שאלות');
+    expect(host.querySelector('#exm-work-tab-tests')?.textContent).toContain('בדיקות');
+    expect(host.querySelector('#exm-work-tab-questions')?.textContent).toContain('נשאלו 0 מתוך 2 שאלות');
+  });
+});
+
