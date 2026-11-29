@@ -169,7 +169,9 @@ describe('Hebrew chart wording', () => {
     expect(v('Grade 1 (closure possible), shallow chamber')).toBe('דרגה 1 (סגירה אפשרית), לשכה רדודה');
     expect(v('Cells 3+, flare 2+, hypopyon')).toBe('תאים 3+, פלייר 2+, היפופיון');
     expect(v('Cup filled in by swelling')).toBe('הקעירה התמלאה מהנפיחות');
-    expect(v('20/20 (6/6) · improves from 20/32')).toBe('20/20 (6/6) · משתפרת מ־20/32');
+    // Acuity is shown in the player's units: metric by default, US notation by choice (src/core/units.ts).
+    expect(v('20/20 (6/6) · improves from 20/32')).toBe('6/6 · משתפרת מ־6/9.5');
+    expect(strip(localizeFinding({ label: 'x', value: '20/20 (6/6) · improves from 20/32' }, 'he', 'us').value)).toBe('20/20 · משתפרת מ־20/32');
   });
   it('keeps the standard terms', () => {
     expect(v('optic nerve head ischaemia (exclude giant cell arteritis) or branch artery occlusion')).toContain('דלקת עורקים של תאי ענק');

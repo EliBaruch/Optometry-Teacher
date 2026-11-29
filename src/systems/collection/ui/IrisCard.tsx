@@ -1,6 +1,6 @@
 import type { JSX } from 'preact';
 import { useMemo, useRef } from 'preact/hooks';
-import type { Diagnosis, Urgency } from '@core';
+import { diagnosisInUnits, type Diagnosis, type Urgency } from '@core';
 import { GRADE_COLOR, cx, useReducedMotion, useStrings } from '@ui-kit';
 import { formatCardDate, wingOf } from '../catalog';
 import { FRAME_TIERS, frameFor, pickPearl, type OwnedCard } from '../model';
@@ -8,6 +8,7 @@ import { cardPalette } from '../palette';
 import { S, wingText } from '../strings';
 import { useIrisArt } from './art';
 import { useHolo } from './holo';
+import { useUnits } from './units';
 import './card.css';
 
 export interface CardView {
@@ -50,7 +51,9 @@ export function IrisCard({ view, size = 'md', flipped, study, tilt = true, devic
   const reduced = useReducedMotion();
   useHolo(ref, { maxTilt: reduced || !tilt ? 0 : size === 'lg' ? 16 : 12, device: device && !reduced });
 
-  const { card, dx } = view;
+  const { card } = view;
+  const units = useUnits();
+  const dx = view.dx ? diagnosisInUnits(view.dx, units) : view.dx;
   const wing = { ...wingOf(dx?.category), ...wingText(t, dx?.category) };
   const frame = frameFor(card.shine);
   const tierIdx = FRAME_TIERS.indexOf(frame);

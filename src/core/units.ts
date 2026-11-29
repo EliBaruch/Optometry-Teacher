@@ -203,17 +203,17 @@ const PDI = '⁩';
 
 /**
  * A Snellen fraction inside text: numerator 20 (feet) or 6 (metres), a denominator, and an optional
- * line suffix ("-2", "+1", "−1"). Not part of a longer number, ratio or date ("120/80", "6/12/2024",
+ * line suffix ("-2", "+1", "−1", "20/40 −1": letters missed or read on the next line). Not part of a longer number, ratio or date ("120/80", "6/12/2024",
  * "1.20/40" are left alone).
  */
-const FRACTION = String.raw`(?<![A-Za-z0-9./])(20|6)\/(\d{1,3}(?:\.\d{1,2})?)(?:([+\-−])([1-5])(?![0-9/.]))?(?![0-9/]|\.\d)`;
+const FRACTION = String.raw`(?<![A-Za-z0-9./])(20|6)\/(\d{1,3}(?:\.\d{1,2})?)(\s?[+\-−][1-5](?![0-9/.]))?(?![0-9/]|\.\d)`;
 
 interface Fraction { feet: string; metres: string; suffix: string }
 
 /** The line a fraction names, or null when it is not a known Snellen line. */
-function readFraction(num: string, den: string, sign?: string, n?: string): Fraction | null {
+function readFraction(num: string, den: string, suffixText?: string): Fraction | null {
   const d = denom(den);
-  const suffix = sign && n ? `${sign}${n}` : '';
+  const suffix = suffixText ?? '';
   if (num === '20') {
     const m = SNELLEN_EQUIVALENTS[d];
     return m ? { feet: d, metres: m, suffix } : null;
@@ -250,17 +250,17 @@ export function convertAcuityText(text: string, units: UnitSystem): string {
   if (!text || !/\d/.test(text)) return text;
   let out = text;
   if (out.includes('/')) {
-    out = out.replace(PAIR, (whole, a: string, n1: string, d1: string, s1: string | undefined, k1: string | undefined, _b: string, n2: string, d2: string, s2: string | undefined, k2: string | undefined) => {
-      const fa = readFraction(n1, d1, s1, k1);
-      const fb = readFraction(n2, d2, s2, k2);
+    out = out.replace(PAIR, (whole, a: string, n1: string, d1: string, s1: string | undefined, _b: string, n2: string, d2: string, s2: string | undefined) => {
+      const fa = readFraction(n1, d1, s1);
+      const fb = readFraction(n2, d2, s2);
       if (!fa || !fb || n1 === n2 || fa.feet !== fb.feet) return whole; // not one line said twice: convert each below
       const open = a.startsWith(LRI) ? LRI : '';
       const close = a.endsWith(PDI) ? PDI : '';
       // A suffix written on either half belongs to the line.
       return `${open}${writeFraction({ ...fa, suffix: fa.suffix || fb.suffix }, units)}${close}`;
     });
-    out = out.replace(SINGLE, (whole, n: string, d: string, s: string | undefined, k: string | undefined) => {
-      const f = readFraction(n, d, s, k);
+    out = out.replace(SINGLE, (whole, n: string, d: string, sfx: string | undefined) => {
+      const f = readFraction(n, d, sfx);
       return f ? writeFraction(f, units) : whole;
     });
   }
@@ -280,7 +280,7 @@ export function convertAcuityText(text: string, units: UnitSystem): string {
 /** True when a whole string is one Snellen line (either notation, optional suffix), e.g. "20/25-2" or "6/12". */
 export function isSnellenFraction(text: string): boolean {
   const m = strip(text.trim()).match(SINGLE_ONE);
-  return !!m && !!readFraction(m[1]!, m[2]!, m[3], m[4]);
+  return !!m && !!readFraction(m[1]!, m[2]!, m[3]);
 }
 
 /**
@@ -289,7 +289,7 @@ export function isSnellenFraction(text: string): boolean {
  */
 export function unknownAcuities(text: string): string[] {
   const out: string[] = [];
-  for (const m of strip(text).matchAll(SINGLE)) if (!readFraction(m[1]!, m[2]!, m[3], m[4])) out.push(m[0]);
+  for (const m of strip(text).matchAll(SINGLE)) if (!readFraction(m[1]!, m[2]!, m[3])) out.push(m[0]);
   return out;
 }
 

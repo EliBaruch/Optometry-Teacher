@@ -81,6 +81,10 @@ describe('units: acuity in free text', () => {
     expect(m('20/40 (6/12) · logMAR 0.30')).toBe('6/12 · logMAR 0.30');
     expect(us('20/25 (6/7.5) · improves from 20/100')).toBe('20/25 · improves from 20/100');
     expect(m('NI · 20/125 (6/38)')).toBe('NI · 6/38');
+    expect(m('20/40 −1 (6/12 −1)')).toBe('6/12 −1');
+    expect(us('20/40 −1 (6/12 −1)')).toBe('20/40 −1');
+    expect(m('20/25 +2 (6/7.5 +2) · logMAR 0.06')).toBe('6/7.5 +2 · logMAR 0.06');
+    expect(m('VA 20/40 +1.00 D')).toBe('VA 6/12 +1.00 D');
     // Two different lines are not a pair: each is converted on its own.
     expect(m('20/40 (6/6 last year)')).toBe('6/12 (6/6 last year)');
   });

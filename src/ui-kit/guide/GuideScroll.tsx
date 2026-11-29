@@ -5,8 +5,8 @@ import { cx } from '../lib/cx';
 import { prefersReducedMotion } from '../hooks/useReducedMotion';
 import { guideStrings } from './strings';
 
-/** Room kept clear at the edges of a scroll region, so a revealed control is not under a "more" cue. */
-const EDGE = 12;
+/** Room kept clear at the edges of a scroll region, so a revealed control never sits under a "More below" cue. */
+const EDGE = 40;
 
 /**
  * Scroll `el` just far enough inside its nearest guidance scroll region to be fully visible.
@@ -38,6 +38,8 @@ export interface GuideScrollProps {
   /** Class for the scrolling element itself (padding, gap, the game's own panel look). */
   portClass?: string;
   ariaLabel?: string;
+  /** Text direction of the content (`guideDir(locale)` for control panels; clinical views stay ltr). */
+  dir?: 'ltr' | 'rtl';
 }
 
 /**
@@ -46,7 +48,7 @@ export interface GuideScrollProps {
  * brings the control of the current step into view inside it. Vertical only: controls never scroll
  * sideways.
  */
-export function GuideScroll({ locale, children, class: klass, portClass, ariaLabel }: GuideScrollProps) {
+export function GuideScroll({ locale, children, class: klass, portClass, ariaLabel, dir }: GuideScrollProps) {
   const t = guideStrings(locale);
   const port = useRef<HTMLDivElement>(null);
   const [more, setMore] = useState({ above: false, below: false });
@@ -89,8 +91,8 @@ export function GuideScroll({ locale, children, class: klass, portClass, ariaLab
   };
 
   return (
-    <div class={cx('lm-gscroll', more.above && 'has-above', more.below && 'has-below', klass)}>
-      <div ref={port} class={cx('lm-gscroll__port', portClass)} role="group" aria-label={ariaLabel}>{children}</div>
+    <div class={cx('lm-gscroll', more.above && 'has-above', more.below && 'has-below', klass)} dir={dir}>
+      <div ref={port} class={cx('lm-gscroll__port', portClass)} role="group" aria-label={ariaLabel} dir={dir}>{children}</div>
       {more.above && (
         <button type="button" class="lm-gscroll__cue lm-gscroll__cue--up" onClick={() => page(-1)}>
           <Chevron up /> <span>{t.moreAbove}</span>

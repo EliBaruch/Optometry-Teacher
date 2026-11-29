@@ -321,7 +321,7 @@ const RULES: Rule[] = [
   // ---- acuity / pinhole
   [/^NI · /g, 'ללא שיפור · '],
   [/improves from /g, 'משתפרת מ־'],
-  [/not needed \(sc ([\d/]+)\)/g, 'לא נדרש (בלי תיקון $1)'],
+  [/not needed \(sc ([\d/.]+)\)/g, 'לא נדרש (בלי תיקון $1)'],
   // ---- visual fields
   [/Full fields OU — no pathway defect/g, 'שדות מלאים בשתי העיניים: אין פגם במסלול הראייה'],
   [/Full — physiological blind spot only/g, 'מלא: רק הנקודה העיוורת הפיזיולוגית'],

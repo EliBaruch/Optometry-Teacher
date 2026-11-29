@@ -70,7 +70,13 @@ abbreviation, use it (OD/OS, RAPD, IOP, C/D, VA, NPC) — inside Hebrew text.
 | urgency: routine / soon / urgent / emergency | שגרתי / בקרוב (תוך ימים) / דחוף (היום) / חירום (מיידי) |
 | referral | הפניה |
 
-Units and numbers: Latin digits; `mmHg`, `D` (דיופטר), `Δ` (דיופטר פריזמה), `20/40` or `6/12`.
+Units and numbers: Latin digits; `mmHg`, `D` (דיופטר), `Δ` (דיופטר פריזמה), acuity as `6/12`.
+**Metric / Israeli units by default, in both editions** (Snellen 6/x, metres and centimetres); US notation
+(20/x, feet) only through the Settings switch (`Settings.units`). Write acuity in content as a Snellen
+fraction (existing text is mostly `20/x`): display code converts it with `convertAcuityText` /
+`caseInUnits` / `diagnosisInUnits` (`src/core/units.ts`), so never hand-convert or write both forms.
+Text that teaches the notation itself needs its own wording per notation. The fraction stays Latin and
+left-to-right inside Hebrew (it is isolated like any number, see §4).
 Drug and condition names follow Israeli clinical usage (often the English/Latin name).
 
 ## 3. How text is structured in code

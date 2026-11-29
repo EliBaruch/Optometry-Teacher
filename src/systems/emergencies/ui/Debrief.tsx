@@ -1,8 +1,9 @@
 import type { GameServices, Urgency } from '@core';
-import { countdownUsedSec, pickStrings, type Locale } from '@core';
+import { caseInUnits, countdownUsedSec, pickStrings, type Locale } from '@core';
 import { Badge, Icon, useReducedMotion, useSignal, useStrings, type IconName } from '@ui-kit';
 import { classify, formatMSS, type Outcome } from '../logic';
 import { S } from '../strings';
+import { useUnits } from './units';
 import './widgets.css';
 
 type Tone = 'good' | 'warn' | 'critical' | 'neutral' | 'info';
@@ -40,8 +41,10 @@ export function DebriefWidget({ services }: { services: GameServices }) {
   const tx = useStrings(S);
   const s = useSignal(services.session.state);
   const reduced = useReducedMotion();
+  const units = useUnits();
   if (!s || !s.timeLimitSec) return null;
-  const kase = services.registries.cases.get(s.caseId);
+  const registered = services.registries.cases.get(s.caseId);
+  const kase = registered ? caseInUnits(registered, units) : undefined;
   const outcome: Outcome | null = s.submitted
     ? classify(s.submitted.score, s.submitted.urgency, kase?.urgency)
     : s.failed === 'timeout'

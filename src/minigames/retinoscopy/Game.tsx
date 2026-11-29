@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { JSX } from 'preact';
-import { EYES, otherEye, pickStrings, type Eye, type MiniGameContext, type MiniGameDone, type RetinoscopyReflex } from '@core';
-import { Button, Icon, useTutorialPause } from '@ui-kit';
+import { EYES, otherEye, pickStrings, type Eye, type MiniGameContext, type MiniGameDone, type MiniGameResult, type RetinoscopyReflex } from '@core';
+import { GuideShell, Icon, buildGuide, guideDir, guideTarget, useHowTo, useRecordOnce, type GuideAction, type GuideStepInput } from '@ui-kit';
 import { MeridianDial } from './Dial';
 import { LensDrum } from './LensDrum';
 import {
@@ -18,12 +18,6 @@ import { Scope } from './Scope';
 import { Tutorial } from './Tutorial';
 
 const TUT_KEY = 'lumen.retinoscopy.tutorial.v1';
-const tutorialSeen = (): boolean => {
-  try { return localStorage.getItem(TUT_KEY) === '1'; } catch { return false; }
-};
-const markTutorialSeen = (): void => {
-  try { localStorage.setItem(TUT_KEY, '1'); } catch { /* private mode */ }
-};
 
 const LENS_MIN = -16;
 const LENS_MAX = 16;
@@ -73,25 +67,26 @@ export function Game({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDone }
   });
   const [eye, setEye] = useState<Eye>('OD');
   const [eyes, setEyes] = useState<Record<Eye, EyeSession>>(() => ({ OD: fresh('OD'), OS: fresh('OS') }));
-  const [tutorial, setTutorial] = useState(() => !tutorialSeen());
-  // The exam room holds the case clock while this overlay is open (see ui-kit useTutorialPause).
-  useTutorialPause(ctx, tutorial);
+  // The how-to: opens the first time, reopens from the shell's "How to" button, holds the case clock while open.
+  const howTo = useHowTo(ctx, TUT_KEY);
+  const tutorial = howTo.open;
+  // The result goes to the host at the first Record; the review's Done only closes the test.
+  const chart = useRecordOnce(ctx, done);
   const [phase, setPhase] = useState<Phase>('measure');
   const [result, setResult] = useState<Assessment | null>(null);
   const [answer, setAnswer] = useState<boolean | null>(null);
   const [auto, setAuto] = useState(!reduced);
-  const [guide, setGuide] = useState(d < 0.5);
+  const [guide_, setGuide] = useState(d < 0.5);
   const [note, setNote] = useState<{ text: string; tone: 'ok' | 'warn' } | null>(null);
   const [ui, setUi] = useState<{ motion: ReflexGeo['motion']; neutral: boolean }>({ motion: 'with', neutral: false });
   const [switching, setSwitching] = useState(0);
 
   const rootRef = useRef<HTMLDivElement>(null);
   const ringRef = useRef<HTMLDivElement>(null);
-  const lockRef = useRef<HTMLDivElement>(null);
-  const recordRef = useRef<HTMLDivElement>(null);
-  const finished = useRef(false);
-  const timers = useRef<number[]>([]);
   const t0 = useRef(performance.now());
+  /** Test time: from opening to Record, less the time the how-to was on screen. */
+  const elapsed = () => Math.max(0, performance.now() - t0.current - howTo.heldMs());
+  const recordedMs = useRef(0);
   const assisted = useRef(false);
   const lastSfx = useRef(0);
   const live = useRef({ e1: 0, e2: 0, axis: 180, phi: 180, quality: 'normal' as RetinoscopyReflex, lens: 0, busy: true });
@@ -111,14 +106,6 @@ export function Game({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDone }
   live.current = { e1: err.e1, e2: err.e2, axis: tr.axis, phi: cur.phi, quality: quality[eye], lens: cur.lens, busy };
   sw.current.auto = auto;
 
-  const later = (ms: number, fn: () => void) => {
-    const id = window.setTimeout(() => {
-      timers.current = timers.current.filter((t) => t !== id);
-      fn();
-    }, ms);
-    timers.current.push(id);
-  };
-  useEffect(() => () => { timers.current.forEach((t) => clearTimeout(t)); timers.current = []; }, []);
   useEffect(() => { if (!tutorial) rootRef.current?.focus({ preventScroll: true }); }, [tutorial]);
 
   // ── frame loop hooks used by <Scope>
@@ -212,11 +199,9 @@ export function Game({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDone }
     sw.current.manual = 0;
     ctx.audio.play('whoosh', { volume: 0.45 });
   };
-  const switchRef = useRef(switchEye);
-  switchRef.current = switchEye;
 
-  const burstAt = (el: HTMLElement | null, perfect = false) => {
-    const r = el?.getBoundingClientRect();
+  const burstAt = (perfect = false) => {
+    const r = ringRef.current?.getBoundingClientRect();
     if (r) ctx.fx.burst(r.left + r.width / 2, r.top + r.height / 2, { kind: perfect ? 'stars' : 'sparks', count: perfect ? 28 : 14, color: '#2257f0' });
   };
 
@@ -232,13 +217,13 @@ export function Game({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDone }
     const g = reflexGeo(L.e1, L.e2, L.axis, s.phi);
     const tol = TOL[L.quality];
     const neutral = tol > 0 && g.q <= tol;
-    if (guide && d >= 0.5) assisted.current = true;
+    if (guide_ && d >= 0.5) assisted.current = true;
     const lock: MeridianLock = { phi: s.phi, gross: s.lens, neutral };
     setNote(neutral
       ? { text: t.noteNeutral(fmtGross(s.lens)), tone: 'ok' }
       : { text: g.motion === 'with' ? t.noteWith : g.motion === 'against' ? t.noteAgainst : t.noteBroken, tone: 'warn' });
     ctx.audio.play(neutral ? 'success' : 'select', { pitch: neutral ? 1.25 : 1, volume: 0.6 });
-    burstAt(lockRef.current);
+    burstAt();
     if (s.step === 'm1') update((x) => ({ ...x, m1: lock, step: 'm2', phi: wrapPhi(lock.phi + 90) }));
     else update((x) => ({ ...x, m2: lock, step: 'wd' }));
   };
@@ -257,9 +242,8 @@ export function Game({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDone }
       update((x) => ({ ...x, net: netFromLocks(s.m1!, s.m2!, wd), step: 'done' }));
     } else return;
     ctx.audio.play('success', { pitch: 1.1 });
-    burstAt(lockRef.current, true);
-    const other = otherEye(eyeRef.current);
-    if (eyesRef.current[other].step !== 'done') later(reduced ? 150 : 650, () => switchRef.current(other));
+    burstAt(true);
+    // No automatic eye change: the shell offers "Go to the left eye" as the next action.
   };
 
   const redo = () => {
@@ -268,11 +252,10 @@ export function Game({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDone }
     ctx.audio.play('back', { volume: 0.5 });
   };
 
+  /** Enter / L: press the pinned step action, so a blocked one explains itself the same way as a click. */
   const primary = () => {
     if (busy) return;
-    const s = eyesRef.current[eyeRef.current];
-    if (s.step === 'done' || s.reflex === 'absent' || s.step === 'wd') confirmEye();
-    else lockMeridian();
+    rootRef.current?.querySelector<HTMLButtonElement>('[data-testid="guide-action"]')?.click();
   };
 
   const entryOf = (e: Eye): EyeEntry | null => {
@@ -280,17 +263,30 @@ export function Game({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDone }
     if (s.step !== 'done') return null;
     return { net: s.net, noReflex: s.noReflex, reflex: s.reflex, wdUsed: s.wd ?? 0, m1: s.m1, m2: s.m2 };
   };
-  const anyDone = EYES.some((e) => eyes[e].step === 'done');
+  const resultOf = (a: Assessment, quiz: boolean | null): MiniGameResult => {
+    const accuracy = quiz === null ? a.accuracy : 0.75 * a.accuracy + 0.25 * (quiz ? 1 : 0);
+    return {
+      testId: ctx.testId,
+      accuracy: Math.round(accuracy * 1000) / 1000,
+      timeMs: Math.round(recordedMs.current),
+      findings: report(ctx.findings, ctx.patient, loc),
+      perfect: a.perfect && quiz !== false,
+    };
+  };
+  /** Record: called by the shell, at once when nothing is missing or after "Record anyway". */
   const record = () => {
-    if (busy || !anyDone) return;
-    const a = assess(f, wdTrue, { OD: entryOf('OD'), OS: entryOf('OS') }, performance.now() - t0.current, assisted.current);
+    if (busy) return;
+    recordedMs.current = elapsed();
+    const a = assess(f, wdTrue, { OD: entryOf('OD'), OS: entryOf('OS') }, recordedMs.current, assisted.current);
     setResult(a);
     ctx.audio.play(a.perfect ? 'levelup' : 'success');
-    const r = recordRef.current?.getBoundingClientRect();
-    if (r) {
+    const r = ringRef.current?.getBoundingClientRect();
+    if (r && EYES.some((e) => eyes[e].step === 'done')) {
       ctx.fx.burst(r.left + r.width / 2, r.top + r.height / 2, { kind: a.perfect ? 'stars' : 'sparks', count: a.perfect ? 40 : 18, color: '#2257f0' });
       if (a.perfect) ctx.fx.floatText(t.perfectFloat, r.left + r.width / 2, r.top - 12, { color: '#2257f0' });
     }
+    // The result is final here and goes to the chart now; the review after it only explains.
+    chart.record(resultOf(a, null));
     setPhase(challenge ? 'challenge' : 'debrief');
   };
   const onAnswer = (ok: boolean) => {
@@ -298,23 +294,13 @@ export function Game({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDone }
     ctx.audio.play(ok ? 'success' : 'fail');
     if (!ok && !reduced) ctx.fx.shake(4, 220);
   };
+  /** The review's Done. In practice the recognition quiz may still amend the score. */
   const finish = () => {
-    if (finished.current || !result) return;
-    finished.current = true;
-    const tech = result.accuracy;
-    const accuracy = answer === null ? tech : 0.75 * tech + 0.25 * (answer ? 1 : 0);
-    done({
-      testId: ctx.testId,
-      accuracy: Math.round(accuracy * 1000) / 1000,
-      timeMs: Math.round(performance.now() - t0.current),
-      findings: report(ctx.findings, ctx.patient, loc),
-      perfect: result.perfect && answer !== false,
-    });
+    if (result) chart.finish(resultOf(result, answer));
   };
   const closeTutorial = () => {
-    markTutorialSeen();
-    setTutorial(false);
-    t0.current = performance.now();
+    howTo.close();
+    rootRef.current?.focus({ preventScroll: true });
   };
 
   const onKey = (e: KeyboardEvent) => {
@@ -354,37 +340,44 @@ export function Game({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDone }
   };
 
   // ── derived view
-  const otherE = otherEye(eye);
+  const dir = guideDir(loc);
   const m1 = cur.m1;
   const m2 = cur.m2;
-  const nextMeridian = cur.step === 'm1' ? 1 : 2;
-  const wdNote = d <= 0.5 ? t.wdNote(wdTrue.toFixed(2), wdCm) : '';
-  const hint = tutorial
-    ? t.hintTutorial
-    : cur.step === 'done'
-      ? EYES.every((e) => eyes[e].step === 'done') ? t.hintBoth : t.hintSwitch(eye, otherE)
-      : cur.reflex === 'absent'
-        ? t.hintAbsent
-        : cur.step === 'wd'
-          ? (m1!.neutral === false || m2!.neutral === false ? t.hintWdOff : t.hintWd)(fmtGross(m1!.gross), fmtGross(m2!.gross), wdNote)
-          : cur.step === 'm2'
-            ? t.hintM2
-            : ui.neutral && d < 0.6
-              ? t.hintFlood
-              : !cur.touched.sweep && !auto
-                ? t.hintDrag
-                : !cur.touched.lens
-                  ? t.hintWithAgainst
-                  : !cur.touched.rot && Math.abs(tr.cylinder) >= 0.5
-                    ? t.hintTurn
-                    : t.hintM1;
+  const axisNow = fmtAxis(Math.round(cur.phi) || 180);
 
-  const primaryLabel = cur.step === 'done' ? t.reMeasure(eye)
-    : cur.reflex === 'absent' ? t.confirmNoReflex
-      : cur.step === 'm1' ? t.lockM(1, fmtAxis(Math.round(cur.phi) || 180))
-        : cur.step === 'm2' ? t.lockM(2, fmtAxis(Math.round(cur.phi) || 180))
-          : !cur.reflex ? t.describeReflex : cur.wd === null ? t.chooseWd : t.confirmNet;
-  const primaryDisabled = busy || (cur.step === 'wd' && (!cur.reflex || cur.wd === null));
+  // ── the step model: the one source of the next-step line, the checklist, blocked reasons and the Record gate
+  const stepsOf = (e: Eye): GuideStepInput[] => {
+    const s = eyes[e];
+    const reflex: GuideStepInput = { id: `${e}:reflex`, eye: e, label: t.stepReflex, detail: t.detailReflex, done: !!s.reflex, value: s.reflex ? t.reflexShort[s.reflex] : undefined };
+    if (s.noReflex || (s.reflex === 'absent' && s.step !== 'done')) {
+      return [reflex, { id: `${e}:none`, eye: e, label: t.stepNone, detail: t.detailNone, done: s.step === 'done' }];
+    }
+    // Saying "that is neutral" is coaching: only where the game coaches (as before, below 0.6).
+    const atNeutral = e === eye && ui.neutral && d < 0.6;
+    const offNeutral = s.m1?.neutral === false || s.m2?.neutral === false;
+    const lockValue = (l: MeridianLock | null) => (l ? `${fmtGross(l.gross)} · ${fmtAxis(Math.round(l.phi) || 180)}°` : undefined);
+    return [
+      reflex,
+      { id: `${e}:m1`, eye: e, label: t.stepM(1), detail: atNeutral && s.step === 'm1' ? t.detailNeutral : t.detailM1, done: !!s.m1, value: lockValue(s.m1) },
+      { id: `${e}:m2`, eye: e, label: t.stepM(2), detail: atNeutral && s.step === 'm2' ? t.detailNeutral : t.detailM2, done: !!s.m2, value: lockValue(s.m2) },
+      {
+        id: `${e}:wd`, eye: e, label: t.stepWd, done: s.wd !== null, value: s.wd === null ? undefined : s.wd === 0 ? t.none : `+${s.wd.toFixed(2)} D`,
+        detail: offNeutral ? t.detailWdOff : d <= 0.5 ? t.detailWdEasy(wdTrue.toFixed(2), wdCm) : t.detailWd(wdCm),
+      },
+      { id: `${e}:confirm`, eye: e, label: t.stepConfirm, detail: t.detailConfirm, done: s.step === 'done', value: s.step === 'done' && s.net ? fmtRx(s.net) : undefined },
+    ];
+  };
+  const guide = buildGuide({ steps: EYES.flatMap(stepsOf), eye });
+
+  // ── the pinned step action of this state
+  const action: GuideAction | null = cur.step === 'done' ? null
+    : cur.reflex === 'absent' ? { label: t.confirmNoReflex, icon: 'check', step: `${eye}:none`, onPress: confirmEye }
+      : cur.step === 'm1' ? { label: t.lockM(1, axisNow), icon: 'lock', step: `${eye}:m1`, onPress: lockMeridian }
+        : cur.step === 'm2' ? { label: t.lockM(2, axisNow), icon: 'lock', step: `${eye}:m2`, onPress: lockMeridian }
+          : { label: t.confirmNet, icon: 'check', step: `${eye}:confirm`, needs: [`${eye}:reflex`, `${eye}:wd`], onPress: confirmEye };
+  const secondary: GuideAction | null = cur.step === 'done' ? { label: t.reMeasure(eye), icon: 'refresh', onPress: confirmEye }
+    : cur.step !== 'm1' ? { label: t.startAgain, icon: 'refresh', onPress: redo }
+      : null;
 
   const net = m1 && m2 && cur.wd !== null ? netFromLocks(m1, m2, cur.wd) : null;
   const look = useMemo<EyeLook>(() => {
@@ -395,140 +388,123 @@ export function Game({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDone }
   const sweepMeridian = fmtAxis(Math.round(cur.phi) || 180);
   const streakAxis = fmtAxis(Math.round(wrapPhi(cur.phi + 90)) || 180);
 
+  const scope = (
+    <section class={`rt-scope${switching ? ' is-switching' : ''}`} key={`scope-${switching}`} aria-label={t.scopeAria(eye)}>
+      <div class="rt-bezel">
+        <Scope look={look} frame={frameRef} onGeo={geoCb} onDrag={onDrag} disabled={busy} label={t.pupilAria(eye)} />
+        <div class="rt-ring" ref={ringRef} aria-hidden="true" data-on={d < 0.6 || guide_ ? '1' : '0'} />
+      </div>
+      <span class="rt-scope__eye" aria-hidden="true">{eye}</span>
+      <span class="rt-scope__wd" dir={dir}><Icon name="target" /> {t.wdChip(wdCm)}</span>
+      {guide_ && cur.step !== 'done' && quality[eye] !== 'absent' && (
+        <span class={`rt-guide rt-guide--${ui.motion}`} aria-live="off" dir={dir}>
+          <i aria-hidden="true">{ui.motion === 'with' ? '▸▸' : ui.motion === 'against' ? '◂▸' : ui.motion === 'skew' ? '✕' : '●'}</i> {guideText}
+        </span>
+      )}
+      {cur.step === 'done' && <span class="rt-scope__lock" dir={dir}><Icon name="lock" /> {t.done}</span>}
+      {/* What the last lock found: on the view, which never scrolls away. */}
+      <div class="rt-scope__say" aria-live="polite" dir={dir}>
+        {note ? <p class={`rt-note rt-note--${note.tone}`} key={note.text}>{note.text}</p>
+          : !cur.touched.sweep && !auto && cur.step === 'm1' && !tutorial ? <p class="rt-scope__tip">{t.dragTip}</p> : null}
+      </div>
+    </section>
+  );
+
+  const status = (
+    <div class="rt-progress">
+      {EYES.map((e) => {
+        const s = eyes[e];
+        return (
+          <span key={e} class={`rt-progress__e${s.step === 'done' ? ' is-done' : ''}${e === eye ? ' is-cur' : ''}`}>
+            <b>{e}</b>
+            <span class="rt-num"><bdi>{s.step === 'done' ? (s.noReflex ? t.noReflexLower : fmtRx(s.net!)) : s.m1 ? t.meridianN(s.step === 'm1' ? '1' : '2') : t.notMeasured}</bdi></span>
+          </span>
+        );
+      })}
+    </div>
+  );
+
   return (
     <LocaleCtx.Provider value={loc}>
-    <div class="rt-root" ref={rootRef} tabIndex={-1} onKeyDown={onKey}>
-      <header class="rt-head">
-        <div class="rt-head__title"><Icon name="retinoscopy" /> <span>{t.title}</span></div>
-        <p class="rt-head__hint" key={hint} aria-live="polite">{hint}</p>
-        <div class="rt-seg" role="radiogroup" aria-label={t.eyeGroup}>
-          {EYES.map((e) => (
-            <button key={e} type="button" role="radio" aria-checked={eye === e} class={`rt-seg__b${eye === e ? ' is-on' : ''}`} onClick={() => switchEye(e)} disabled={busy}>
-              {e}
-              {eyes[e].step === 'done' && <Icon name="check" class="rt-seg__ok" />}
-            </button>
-          ))}
+      <GuideShell
+        ctx={ctx} class="rt-root" rootRef={rootRef} onKeyDown={onKey}
+        title={t.title} icon="retinoscopy"
+        guide={guide}
+        howTo={howTo} tutorial={<Tutorial onClose={closeTutorial} />}
+        eye={{ value: eye, onChange: switchEye }}
+        action={action} secondary={secondary} onRecord={record}
+        status={status} view={scope} controlsLabel={t.controls} busy={phase !== 'measure'}
+        overlay={
+          phase === 'challenge' && challenge ? <ChallengeCard challenge={challenge} onAnswer={onAnswer} onNext={() => setPhase('debrief')} />
+            : phase === 'debrief' && result ? <Debrief assessment={result} practice={ctx.mode === 'practice'} challengeCorrect={answer} onDone={finish} />
+              : null
+        }
+      >
+        <div class="rt-reflex" {...guideTarget(`${eye}:reflex`)}>
+          <span class="rt-k" id="rt-reflex-k">{t.reflexQuality}</span>
+          <div class="rt-chips" role="radiogroup" aria-labelledby="rt-reflex-k">
+            {REFLEXES.map((r) => (
+              <button key={r} type="button" role="radio" aria-checked={cur.reflex === r} class={`rt-chip${cur.reflex === r ? ' is-on' : ''}`} onClick={() => pickReflex(r)} disabled={busy || cur.step === 'done'}>
+                {t.reflexShort[r]}
+              </button>
+            ))}
+          </div>
         </div>
-      </header>
 
-      <main class="rt-stage">
-        <section class={`rt-scope${switching ? ' is-switching' : ''}`} key={`scope-${switching}`} aria-label={t.scopeAria(eye)}>
-          <div class="rt-bezel">
-            <Scope look={look} frame={frameRef} onGeo={geoCb} onDrag={onDrag} disabled={busy} label={t.pupilAria(eye)} />
-            <div class="rt-ring" ref={ringRef} aria-hidden="true" data-on={d < 0.6 || guide ? '1' : '0'} />
-          </div>
-          <span class="rt-scope__eye" aria-hidden="true">{eye}</span>
-          <span class="rt-scope__wd" title={t.wdTitle}><Icon name="target" /> {t.cm(wdCm)}</span>
-          {guide && cur.step !== 'done' && quality[eye] !== 'absent' && (
-            <span class={`rt-guide rt-guide--${ui.motion}`} aria-live="off">
-              <i aria-hidden="true">{ui.motion === 'with' ? '▸▸' : ui.motion === 'against' ? '◂▸' : ui.motion === 'skew' ? '✕' : '●'}</i> {guideText}
-            </span>
-          )}
-          {cur.step === 'done' && <span class="rt-scope__lock"><Icon name="lock" /> {t.done}</span>}
-          {!cur.touched.sweep && !auto && cur.step === 'm1' && !tutorial && <span class="rt-scope__tip">{t.dragTip}</span>}
-        </section>
-
-        <section class="rt-panel" aria-label={t.controls}>
-          <div class="rt-row rt-row--dial">
-            <MeridianDial value={cur.phi} onChange={onRotate} disabled={busy || cur.step !== 'm1'} />
-            <div class="rt-dialinfo">
-              <p class="rt-k">{t.sweepMeridian}</p>
-              <p class="rt-big rt-num">{sweepMeridian}°</p>
-              <p class="rt-sub">{t.streakAxis(streakAxis)}</p>
-              <div class="rt-toggles">
-                <button type="button" class={`rt-toggle${auto ? ' is-on' : ''}`} onClick={() => setAuto((v) => !v)} aria-pressed={auto} disabled={busy} title={t.autoSweepTitle}>
-                  <Icon name={auto ? 'pause' : 'play'} /> {t.autoSweep}
-                </button>
-                <button type="button" class={`rt-toggle${guide ? ' is-on' : ''}`} onClick={() => setGuide((v) => !v)} aria-pressed={guide} disabled={busy} title={t.guideTitle}>
-                  <Icon name="eye" /> {t.guide}
-                </button>
-              </div>
-              {cur.step !== 'm1' && cur.step !== 'done' && <p class="rt-lockednote"><Icon name="lock" /> {t.secondMeridian}</p>}
+        <div class="rt-row rt-row--dial">
+          <MeridianDial value={cur.phi} onChange={onRotate} disabled={busy || cur.step !== 'm1'} />
+          <div class="rt-dialinfo">
+            <p class="rt-k">{t.sweepMeridian}</p>
+            <p class="rt-big rt-num">{sweepMeridian}°</p>
+            <p class="rt-sub">{t.streakAxis(streakAxis)}</p>
+            <div class="rt-toggles">
+              <button type="button" class={`rt-toggle${auto ? ' is-on' : ''}`} onClick={() => setAuto((v) => !v)} aria-pressed={auto} disabled={busy} title={t.autoSweepTitle}>
+                <Icon name={auto ? 'pause' : 'play'} /> {t.autoSweep}
+              </button>
+              <button type="button" class={`rt-toggle${guide_ ? ' is-on' : ''}`} onClick={() => setGuide((v) => !v)} aria-pressed={guide_} disabled={busy} title={t.guideTitle}>
+                <Icon name="eye" /> {t.guide}
+              </button>
             </div>
+            {cur.step !== 'm1' && cur.step !== 'done' && <p class="rt-lockednote"><Icon name="lock" /> {t.secondMeridian}</p>}
           </div>
+        </div>
 
-          <div class="rt-lens">
-            <div class="rt-lens__meta">
-              <span class="rt-k">{t.trialLens}</span>
-              <output class="rt-big rt-num rt-lens__v">{fmtGross(cur.lens)}</output>
-            </div>
-            <LensDrum value={cur.lens} min={LENS_MIN} max={LENS_MAX} onStep={onLens} disabled={busy || cur.step === 'done'} />
-            <div class="rt-rack" dir="ltr" role="group" aria-label={t.lensRack}>
-              {[-1, -0.25, 0.25, 1].map((v) => (
-                <button key={v} type="button" class={`rt-jewel rt-jewel--${v < 0 ? 'minus' : 'plus'}`} onClick={() => onLens(v > 0 ? 1 : -1, Math.abs(v) === 1)} disabled={busy || cur.step === 'done'} aria-label={t.dioptres(fmtSigned(v))}>
-                  {fmtSigned(v).replace('0.', '.').replace('1.00', '1')}
-                </button>
-              ))}
-              <button type="button" class="rt-jewel rt-jewel--zero" onClick={() => onLens(-cur.lens / 0.25, false)} disabled={busy || cur.step === 'done' || cur.lens === 0} aria-label={t.resetLens}>0</button>
-              <span class="rt-rack__spam" dir="auto" aria-hidden="true">{t.spam.map((x) => <span key={x.b}><b>{x.b}</b>{x.t}{x.sep}</span>)}</span>
-            </div>
+        <div class="rt-lens" {...guideTarget(`${eye}:m1`, `${eye}:m2`)}>
+          <div class="rt-lens__meta">
+            <span class="rt-k">{t.trialLens}</span>
+            <output class="rt-big rt-num rt-lens__v">{fmtGross(cur.lens)}</output>
           </div>
-
-          <div class="rt-reflex">
-            <span class="rt-k" id="rt-reflex-k">{t.reflexQuality}</span>
-            <div class="rt-chips" role="radiogroup" aria-labelledby="rt-reflex-k">
-              {REFLEXES.map((r) => (
-                <button key={r} type="button" role="radio" aria-checked={cur.reflex === r} class={`rt-chip${cur.reflex === r ? ' is-on' : ''}`} onClick={() => pickReflex(r)} disabled={busy || cur.step === 'done'}>
-                  {t.reflexShort[r]}
-                </button>
-              ))}
-            </div>
+          <LensDrum value={cur.lens} min={LENS_MIN} max={LENS_MAX} onStep={onLens} disabled={busy || cur.step === 'done'} />
+          <div class="rt-rack" dir="ltr" role="group" aria-label={t.lensRack}>
+            {[-1, -0.25, 0.25, 1].map((v) => (
+              <button key={v} type="button" class={`rt-jewel rt-jewel--${v < 0 ? 'minus' : 'plus'}`} onClick={() => onLens(v > 0 ? 1 : -1, Math.abs(v) === 1)} disabled={busy || cur.step === 'done'} aria-label={t.dioptres(fmtSigned(v))}>
+                {fmtSigned(v).replace('0.', '.').replace('1.00', '1')}
+              </button>
+            ))}
+            <button type="button" class="rt-jewel rt-jewel--zero" onClick={() => onLens(-cur.lens / 0.25, false)} disabled={busy || cur.step === 'done' || cur.lens === 0} aria-label={t.resetLens}>0</button>
+            <span class="rt-rack__spam" dir="auto" aria-hidden="true">{t.spam.map((x) => <span key={x.b}><b>{x.b}</b>{x.t}{x.sep}</span>)}</span>
           </div>
+        </div>
 
-          <div class="rt-cross">
-            <PowerCross cur={cur} wd={cur.wd} />
-            <div class="rt-cross__txt">
-              {cur.step === 'wd' && (
-                <div class="rt-wd" role="group" aria-label={t.wdGroup}>
-                  <span class="rt-k">{t.subtractWd}</span>
-                  <div class="rt-chips">
-                    {WD_CHOICES.map((w) => (
-                      <button key={w} type="button" class={`rt-chip${cur.wd === w ? ' is-on' : ''}`} onClick={() => { update((x) => ({ ...x, wd: w })); sfx('dial', 1.2, 0.4); }} disabled={busy}>
-                        {w === 0 ? t.none : <bdi dir="ltr">{`+${w.toFixed(2)}`}</bdi>}
-                      </button>
-                    ))}
-                  </div>
+        <div class="rt-cross">
+          <PowerCross cur={cur} wd={cur.wd} />
+          <div class="rt-cross__txt">
+            {cur.step === 'wd' && (
+              <div class="rt-wd" role="group" aria-label={t.wdGroup} {...guideTarget(`${eye}:wd`)}>
+                <span class="rt-k">{t.subtractWd}</span>
+                <div class="rt-chips">
+                  {WD_CHOICES.map((w) => (
+                    <button key={w} type="button" class={`rt-chip${cur.wd === w ? ' is-on' : ''}`} aria-pressed={cur.wd === w} onClick={() => { update((x) => ({ ...x, wd: w })); sfx('dial', 1.2, 0.4); }} disabled={busy}>
+                      {w === 0 ? t.none : <bdi dir="ltr">{`+${w.toFixed(2)}`}</bdi>}
+                    </button>
+                  ))}
                 </div>
-              )}
-              <p class="rt-net"><span class="rt-k">{t.netRx}</span><b class="rt-num"><bdi>{cur.step === 'done' && cur.noReflex ? t.noReflex : net && (cur.step === 'wd' || cur.step === 'done') ? fmtRx(cur.net ?? net) : '—'}</bdi></b></p>
-              {note && <p class={`rt-note rt-note--${note.tone}`} key={note.text}>{note.text}</p>}
-            </div>
-          </div>
-
-          <div class="rt-lock" ref={lockRef}>
-            <Button variant={cur.step === 'done' ? 'ghost' : 'glass'} size="sm" icon={cur.step === 'done' ? 'refresh' : 'lock'} block onClick={primary} disabled={primaryDisabled} sfx={false}>
-              {primaryLabel}
-            </Button>
-            {cur.step !== 'm1' && cur.step !== 'done' && (
-              <button type="button" class="rt-redo" onClick={redo} disabled={busy}>{t.startAgain}</button>
+              </div>
             )}
+            <p class="rt-net"><span class="rt-k">{t.netRx}</span><b class="rt-num"><bdi>{cur.step === 'done' && cur.noReflex ? t.noReflex : net && (cur.step === 'wd' || cur.step === 'done') ? fmtRx(cur.net ?? net) : '—'}</bdi></b></p>
           </div>
-        </section>
-      </main>
-
-      <footer class="rt-foot">
-        <div class="rt-progress">
-          {EYES.map((e) => {
-            const s = eyes[e];
-            return (
-              <span key={e} class={`rt-progress__e${s.step === 'done' ? ' is-done' : ''}${e === eye ? ' is-cur' : ''}`}>
-                <b>{e}</b>
-                <span class="rt-num"><bdi>{s.step === 'done' ? (s.noReflex ? t.noReflexLower : fmtRx(s.net!)) : s.m1 ? t.meridianN(nextMeridian === 2 || s.step !== 'm1' ? '2' : '1') : t.notMeasured}</bdi></span>
-              </span>
-            );
-          })}
         </div>
-        <div ref={recordRef}>
-          <Button variant="primary" icon="check" onClick={record} disabled={busy || !anyDone} sfx={false}>{t.recordFindings}</Button>
-        </div>
-      </footer>
-
-      {tutorial && <Tutorial onClose={closeTutorial} />}
-      {phase === 'challenge' && challenge && <ChallengeCard challenge={challenge} onAnswer={onAnswer} onNext={() => setPhase('debrief')} />}
-      {phase === 'debrief' && result && (
-        <Debrief assessment={result} practice={ctx.mode === 'practice'} challengeCorrect={answer} onDone={finish} />
-      )}
-    </div>
+      </GuideShell>
     </LocaleCtx.Provider>
   );
 }

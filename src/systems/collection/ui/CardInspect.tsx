@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { isRtl } from '@core';
+import { diagnosisInUnits, isRtl } from '@core';
 import { Badge, Button, GRADE_COLOR, IconButton, Modal, ProgressBar, useSfx, useStrings, useLocale } from '@ui-kit';
 import { formatCardDate } from '../catalog';
 import { frameFor, nextFrame } from '../model';
 import { RARITY_HEX, type CollectionStore } from '../store';
 import { S, wingText } from '../strings';
 import { IrisCard, type CardView } from './IrisCard';
+import { useUnits } from './units';
 
 export interface CardInspectProps {
   store: CollectionStore;
@@ -21,6 +22,7 @@ export function CardInspect({ store, list, current, study, onNavigate, onClose }
   const play = useSfx();
   const t = useStrings(S);
   const rtl = isRtl(useLocale());
+  const units = useUnits();
   const idx = list.findIndex((v) => v.dxId === current);
   const view = idx >= 0 ? list[idx] : undefined;
   const [flipped, setFlipped] = useState(false);
@@ -58,7 +60,8 @@ export function CardInspect({ store, list, current, study, onNavigate, onClose }
   });
 
   if (!shown) return null;
-  const { card, dx } = shown;
+  const { card } = shown;
+  const dx = shown.dx ? diagnosisInUnits(shown.dx, units) : shown.dx;
   const wing = wingText(t, dx?.category);
   const frame = frameFor(card.shine);
   const next = nextFrame(card.shine);
