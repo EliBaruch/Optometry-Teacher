@@ -9,7 +9,7 @@ import { createRouter } from './router';
 import { createSaveService, memoryStorage, type StorageAdapter } from './save';
 import { createCaseSession, createRunController } from './session';
 import type { GameServices, Registries } from './services';
-import { DEFAULT_SETTINGS, type Settings } from './settings';
+import { DEFAULT_SETTINGS, SETTINGS_VERSION, migrateSettings, type Settings } from './settings';
 import type { SystemModule } from './systems';
 import type { HubEntry, HudWidget, SceneModule } from './ui';
 
@@ -42,7 +42,7 @@ export function createServices(o: ServiceOverrides = {}): GameServices {
     hub: createRegistry<HubEntry>('hub'),
   };
   const save = createSaveService(o.storage ?? memoryStorage());
-  const settings = save.slot<Settings>('settings', DEFAULT_SETTINGS);
+  const settings = save.slot<Settings>('settings', DEFAULT_SETTINGS, { version: SETTINGS_VERSION, migrate: migrateSettings });
   const services: GameServices = {
     bus,
     save,

@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { formatSnellen, playerNameOf, type SceneProps, type Settings } from '@core';
+import { playerNameOf, snellen, unitsOf, type SceneProps, type Settings, type UnitSystem } from '@core';
 import { Button, GlassPanel, Icon, Modal, Screen, cx, useReducedMotion, useSignal, useStrings } from '@ui-kit';
 import { S } from './strings';
-import { HoldButton, SwitchRow, TransferGlyph, VolumeSlider } from './controls';
+import { ChoiceRow, HoldButton, SwitchRow, TransferGlyph, VolumeSlider } from './controls';
 import { NAME_MAX, countRecords, sanitizeName, saveFileName, settingsOnly, sizeLabel, validateImport } from './logic';
 import { useNarrow } from './useNarrow';
 import './settings.css';
@@ -153,8 +153,11 @@ export function SettingsScene({ services }: SceneProps) {
   };
 
   const back = () => services.router.back();
-  const metricSample = formatSnellen(0.3, settings.metricVA);
-  const otherSample = formatSnellen(0.3, !settings.metricVA);
+  const units = unitsOf(settings);
+  const unitChoices: { value: UnitSystem; label: string; sample: string }[] = [
+    { value: 'metric', label: t.unitsMetric, sample: snellen(20, 'metric') },
+    { value: 'us', label: t.unitsUs, sample: snellen(20, 'us') },
+  ];
   const d = (i: number) => ({ '--lm-delay': `${reduced ? 0 : 80 + i * 70}ms` });
 
   return (
@@ -184,10 +187,9 @@ export function SettingsScene({ services }: SceneProps) {
                 description={t.reducedMotionDesc}
                 onChange={(v) => patch({ reducedMotion: v })}
                 preview={<span class={cx('settings-orbit', settings.reducedMotion && 'is-still')}><span /></span>} />
-              <SwitchRow id="sw-metric" icon="chart" tint="#0284c7" label={t.metric} checked={settings.metricVA}
-                description={<>{t.metricDescA}<bdi><b class="lm-num">{t.metricA}</b></bdi>{t.metricDescB}<bdi><b class="lm-num">{t.metricB}</b></bdi>{t.metricDescC}</>}
-                onChange={(v) => patch({ metricVA: v })}
-                preview={<span class="settings-va" dir="ltr"><span class="lm-num">{metricSample}</span><small class="lm-num">{otherSample}</small></span>} />
+              <ChoiceRow id="units" icon="chart" tint="#0284c7" label={t.units} value={units} options={unitChoices}
+                description={<>{t.unitsDescA}<bdi dir="ltr"><b class="lm-num">{snellen(20, 'metric')}</b></bdi>{t.unitsDescB}<bdi dir="ltr"><b class="lm-num">{snellen(20, 'us')}</b></bdi>{t.unitsDescC}</>}
+                onChange={(v) => patch({ units: v })} />
               <SwitchRow id="sw-contrast" icon="eye" tint="#059669" label={t.contrast} checked={settings.highContrast}
                 description={t.contrastDesc}
                 onChange={(v) => patch({ highContrast: v })}

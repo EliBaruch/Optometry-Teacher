@@ -1,4 +1,5 @@
-/** Visual-acuity notation helpers. Internally everything is logMAR. */
+/** Visual-acuity notation helpers. Internally everything is logMAR. Notation for the screen: see units.ts. */
+import { snellen } from './units';
 
 /** logMAR -> Snellen 20/x (feet), rounded to the standard chart lines. */
 const LINES = [10, 12.5, 16, 20, 25, 32, 40, 50, 63, 80, 100, 125, 160, 200, 400];
@@ -10,11 +11,14 @@ export function logmarToSnellenDenominator(logmar: number): number {
   return best;
 }
 
+/**
+ * Kept for existing callers (it writes the canonical feet form by default, which display code converts).
+ * New code formats for the screen with `formatAcuity(logmar, units)` from units.ts.
+ */
 export function formatSnellen(logmar: number, metric = false): string {
   const d = logmarToSnellenDenominator(logmar);
   if (logmar >= 1.5) return 'CF';
-  if (metric) return `6/${Math.round((d * 6) / 20 * 10) / 10}`;
-  return `20/${d}`;
+  return snellen(d, metric ? 'metric' : 'us');
 }
 
 export function snellenToLogmar(denominator: number, numerator = 20): number {

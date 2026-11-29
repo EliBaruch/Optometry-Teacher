@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import {
-  abandonRun, modeText, pickStrings,
+  abandonRun, caseInUnits, convertAcuityText, modeText, pickStrings, unitsOf,
   type ClinicalCase, type Confidence, type HistoryCategory, type Locale, type MiniGameModule, type MiniGameResult, type SceneProps,
   type TestId, type Urgency,
 } from '@core';
@@ -68,6 +68,8 @@ export function ExamScene({ services, params }: SceneProps) {
   const narrow = useMedia('(max-width: 1023px)');
   const locale = services.locale;
   const t = pickStrings(S, locale);
+  /** Acuity notation and distances (Settings): every text on screen goes through it, so a switch shows at once. */
+  const units = unitsOf(useSignal(services.settings));
 
   /* ── Resolve the case; start a session only when none is active for it ── */
   const kase: ClinicalCase | undefined = useMemo(() => {
@@ -233,7 +235,9 @@ export function ExamScene({ services, params }: SceneProps) {
   const asked = session?.askedQuestions ?? [];
   const testsDone = session?.testsDone ?? {};
   const chart = session?.chart ?? [];
-  const groups = useMemo(() => (kase ? groupHistory(kase, locale) : []), [kase, locale]);
+  /** The case as the player reads it: its words in the chosen units (logic keeps using `kase`). */
+  const shown = useMemo(() => (kase ? caseInUnits(kase, units) : undefined), [kase, units]);
+  const groups = useMemo(() => (shown ? groupHistory(shown, locale) : []), [shown, locale]);
   const instruments = useMemo(() => orderInstruments(minigames), [minigames]);
   const available = useMemo(() => new Set(instruments.map((m) => m.id)), [instruments]);
   const techOk = techAllowed(mode);
@@ -329,7 +333,7 @@ export function ExamScene({ services, params }: SceneProps) {
         from,
         findChartTarget(),
         rows.slice(0, 5).map((r) => {
-          const l = localizeFinding(r, locale);
+          const l = localizeFinding(r, locale, units);
           return { text: chipText(l.label, l.value, locale), color: colorOf(r.flag) };
         }),
         (x, y) => {
@@ -459,9 +463,13 @@ export function ExamScene({ services, params }: SceneProps) {
     },
   ];
 
-  const patientPanel = <PatientPanel kase={kase} expression={expression} utterance={utterance} reduced={reduced} />;
+  // Spoken words are stored as they were said; they are shown in the units chosen now.
+  const said = (text: string) => convertAcuityText(text, units);
+  const shownUtterance = { ...utterance, text: said(utterance.text) };
+  const shownLog = log.map((e): LogEntry => (e.kind === 'qa' ? { ...e, q: said(e.q), a: said(e.a) } : e));
+  const patientPanel = <PatientPanel kase={shown ?? kase} expression={expression} utterance={shownUtterance} reduced={reduced} />;
   const history = (
-    <HistoryPanel groups={groups} asked={asked} log={log} patientName={kase.patient.name} sex={kase.patient.sex} onAsk={ask} bare={!narrow} />
+    <HistoryPanel groups={groups} asked={asked} log={shownLog} patientName={kase.patient.name} sex={kase.patient.sex} onAsk={ask} bare={!narrow} />
   );
   const tray = (
     <InstrumentTray
@@ -473,7 +481,7 @@ export function ExamScene({ services, params }: SceneProps) {
       bare={!narrow}
     />
   );
-  const chartPanel = <ChartPanel chart={chart} testsDone={testsDone} fresh={fresh} pulse={pulse} />;
+  const chartPanel = <ChartPanel chart={chart} testsDone={testsDone} fresh={fresh} pulse={pulse} units={units} />;
   const suspects = (
     <Suspects
       pinned={pinned}

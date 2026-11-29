@@ -25,8 +25,16 @@ describe('exam strings', () => {
 });
 
 describe('Hebrew chart wording', () => {
-  it('leaves English rows untouched', () => {
-    expect(localizeFinding({ label: 'VA sc', value: '20/80 (6/24) · logMAR 0.60' }, 'en')).toEqual({ label: 'VA sc', value: '20/80 (6/24) · logMAR 0.60' });
+  it('leaves English words untouched and shows acuity in the chosen units', () => {
+    expect(localizeFinding({ label: 'VA sc', value: '20/80 (6/24) · logMAR 0.60' }, 'en')).toEqual({ label: 'VA sc', value: '6/24 · logMAR 0.60' });
+    expect(localizeFinding({ label: 'VA sc', value: '20/80 (6/24) · logMAR 0.60' }, 'en', 'us')).toEqual({ label: 'VA sc', value: '20/80 · logMAR 0.60' });
+    expect(localizeFinding({ label: 'PH', value: '20/25 · improves from 20/100' }, 'en', 'metric').value).toBe('6/7.5 · improves from 6/30');
+  });
+  it('shows a saved Hebrew chart row in either notation', () => {
+    const row = { label: 'PH', value: '20/32 (6/9.5) · improves from 20/80' };
+    expect(localizeFinding(row, 'he', 'metric').value).toBe('\u20666/9.5\u2069 · משתפרת מ־\u20666/24\u2069');
+    expect(localizeFinding(row, 'he', 'us').value).toBe('\u206620/32\u2069 · משתפרת מ־\u206620/80\u2069');
+    expect(localizeFinding({ label: 'VA sc', value: 'CF at 3 ft' }, 'he', 'metric').value).toMatch(/1\u2069? מ׳$/);
   });
   it('re-expresses labels and common values', () => {
     expect(localizeFinding({ label: 'Ret reflex', value: 'Normal — crisp, even reflex' }, 'he')).toEqual({ label: 'רפלקס ברטינוסקופיה', value: 'תקין: רפלקס חד ואחיד' });

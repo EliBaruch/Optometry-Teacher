@@ -1,4 +1,4 @@
-import type { Locale, RevealedFinding } from '@core';
+import { DEFAULT_UNITS, convertAcuityText, type Locale, type RevealedFinding, type UnitSystem } from '@core';
 
 /**
  * Hebrew wording for chart rows.
@@ -167,6 +167,8 @@ const RULES: Rule[] = [
   [/\(receded\)/g, '(רחוק מהרגיל)'],
   [/\(expected ≥ ([\d.]+ D)\)/g, '(צפוי ≥ $1)'],
   [/(\d+(?:\.\d+)?) cm\b/g, '$1 ס״מ'],
+  [/(\d+(?:\.\d+)?) m\b/g, '$1 מ׳'],
+  [/(\d+(?:\.\d+)?) ft\b/g, '$1 רגל'],
   // ---- ophthalmoscopy
   [/Present, bright and even/g, 'קיים, בהיר ואחיד'],
   [/Dull \/ reduced/g, 'עמום או מופחת'],
@@ -385,8 +387,17 @@ function withoutRepeatedPlace(label: string, value: string): string {
   return rest || 'Present';
 }
 
-/** Row text in the player's language. English passes through untouched. */
-export function localizeFinding(f: Pick<RevealedFinding, 'label' | 'value'>, locale: Locale): { label: string; value: string } {
-  if (locale !== 'he') return { label: f.label, value: f.value };
-  return { label: chartLabelHe(f.label), value: isolateLtr(chartValueHe(withoutRepeatedPlace(f.label, f.value))) };
+/**
+ * Row text in the player's language and units. Mini-games write acuity in a canonical Snellen form
+ * (see core/units.ts); it is shown in the chosen notation here, so a saved chart follows the setting.
+ * English words pass through untouched.
+ */
+export function localizeFinding(
+  f: Pick<RevealedFinding, 'label' | 'value'>,
+  locale: Locale,
+  units: UnitSystem = DEFAULT_UNITS,
+): { label: string; value: string } {
+  const value = convertAcuityText(f.value, units);
+  if (locale !== 'he') return { label: f.label, value };
+  return { label: chartLabelHe(f.label), value: isolateLtr(chartValueHe(withoutRepeatedPlace(f.label, value))) };
 }

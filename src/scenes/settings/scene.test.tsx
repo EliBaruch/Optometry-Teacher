@@ -33,10 +33,24 @@ describe('settings scene', () => {
     });
     expect(services.settings.get().musicVolume).toBe(0.25);
     act(() => host.querySelector<HTMLButtonElement>('#sw-motion')!.click());
-    act(() => host.querySelector<HTMLButtonElement>('#sw-metric')!.click());
     act(() => host.querySelector<HTMLButtonElement>('#sw-contrast')!.click());
-    expect(services.settings.get()).toMatchObject({ reducedMotion: true, metricVA: true, highContrast: true });
-    expect(host.textContent).toContain('6/12');
+    expect(services.settings.get()).toMatchObject({ reducedMotion: true, highContrast: true });
+  });
+
+  it('starts on metric units and switches to US notation and back', () => {
+    mount();
+    expect(services.settings.get().units).toBe('metric');
+    const metric = host.querySelector<HTMLButtonElement>('#units-metric')!;
+    const us = host.querySelector<HTMLButtonElement>('#units-us')!;
+    expect(metric.getAttribute('aria-checked')).toBe('true');
+    expect(host.querySelector('#units')!.getAttribute('role')).toBe('radiogroup');
+    expect(metric.textContent).toContain('6/6');
+    expect(us.textContent).toContain('20/20');
+    act(() => us.click());
+    expect(services.settings.get().units).toBe('us');
+    expect(host.querySelector('#units-us')!.getAttribute('aria-checked')).toBe('true');
+    act(() => { host.querySelector('#units')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true })); });
+    expect(services.settings.get().units).toBe('metric');
   });
 
   it('mutes and restores a channel', () => {

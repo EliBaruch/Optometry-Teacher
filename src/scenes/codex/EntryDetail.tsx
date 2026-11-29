@@ -1,6 +1,6 @@
 import { useMemo } from 'preact/hooks';
-import { playSingleCase, type Diagnosis, type GameServices } from '@core';
-import { Button, Icon, RingMeter, Stars, cx, useRegistry, useStrings } from '@ui-kit';
+import { diagnosisInUnits, playSingleCase, unitsOf, type Diagnosis, type GameServices } from '@core';
+import { Button, Icon, RingMeter, Stars, cx, useRegistry, useSignal, useStrings } from '@ui-kit';
 import { URGENCY_META, casesFor, codexStars, confusedWith, masteryTier, referenceLabel, safeUrl } from './logic';
 import { S } from './strings';
 import { Illumination, RarityGem, UrgencyTag, useNarrow } from './parts';
@@ -14,8 +14,10 @@ export interface EntryDetailProps {
 }
 
 /** The illuminated page for one diagnosis (rendered inside a Modal). */
-export function EntryDetail({ services, d, cm, isUnlocked, onNavigate }: EntryDetailProps) {
+export function EntryDetail({ services, d: entry, cm, isUnlocked, onNavigate }: EntryDetailProps) {
   const t = useStrings(S);
+  // Acuity in the chosen notation (Settings), following a switch at once.
+  const d = diagnosisInUnits(entry, unitsOf(useSignal(services.settings)));
   const rtl = services.locale === 'he';
   const cases = useRegistry(services.registries.cases);
   const examReady = useRegistry(services.registries.scenes).some((s) => s.id === 'exam');

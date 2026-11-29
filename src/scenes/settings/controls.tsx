@@ -109,6 +109,75 @@ export function SwitchRow(props: {
 }
 
 /**
+ * A setting with a few named choices: the same row as SwitchRow (tile, label, description) over a
+ * segmented glass capsule. A radio group: click, or arrow keys to move between the choices.
+ */
+export function ChoiceRow<T extends string>(props: {
+  id: string;
+  label: string;
+  description: ComponentChildren;
+  icon: IconName;
+  value: T;
+  options: readonly { value: T; label: string; sample?: string }[];
+  onChange: (next: T) => void;
+  tint?: string;
+}) {
+  const play = useSfx();
+  const labelId = `${props.id}-label`;
+  const descId = `${props.id}-desc`;
+  const group = useRef<HTMLDivElement>(null);
+  const pick = (v: T) => {
+    if (v === props.value) return;
+    play('select', { volume: 0.7 });
+    props.onChange(v);
+  };
+  const onKey = (e: KeyboardEvent) => {
+    const keys = ['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp', 'Home', 'End'];
+    if (!keys.includes(e.key)) return;
+    e.preventDefault();
+    const n = props.options.length;
+    const at = Math.max(0, props.options.findIndex((o) => o.value === props.value));
+    // Logical order follows reading direction: in RTL, ArrowLeft moves forward.
+    const rtl = !!group.current && getComputedStyle(group.current).direction === 'rtl';
+    const fwd = e.key === 'ArrowDown' || e.key === (rtl ? 'ArrowLeft' : 'ArrowRight');
+    const back = e.key === 'ArrowUp' || e.key === (rtl ? 'ArrowRight' : 'ArrowLeft');
+    const next = e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : fwd ? (at + 1) % n : back ? (at - 1 + n) % n : at;
+    const opt = props.options[next]!;
+    pick(opt.value);
+    group.current?.querySelectorAll<HTMLButtonElement>('[role="radio"]')[next]?.focus();
+  };
+  return (
+    <div class="settings-switch settings-choice" style={props.tint ? { '--tint': props.tint } : undefined}>
+      <span class="settings-switch__icon" aria-hidden="true"><Icon name={props.icon} /></span>
+      <div class="settings-switch__text">
+        <span id={labelId} class="settings-switch__label">{props.label}</span>
+        <span id={descId} class="settings-switch__desc">{props.description}</span>
+      </div>
+      <div ref={group} id={props.id} class="settings-choice__seg" role="radiogroup" aria-labelledby={labelId} aria-describedby={descId} onKeyDown={onKey}>
+        {props.options.map((o) => {
+          const on = o.value === props.value;
+          return (
+            <button
+              key={o.value}
+              id={`${props.id}-${o.value}`}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              tabIndex={on ? 0 : -1}
+              class={cx('settings-choice__opt', on && 'is-on')}
+              onClick={() => pick(o.value)}
+            >
+              <span>{o.label}</span>
+              {o.sample && <><span class="settings-choice__dot" aria-hidden="true">·</span><bdi class="settings-choice__sample lm-num" dir="ltr">{o.sample}</bdi></>}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/**
  * Press-and-hold confirmation for destructive actions (pointer, Enter or Space).
  * Releasing early cancels. Works identically with reduced motion (the fill is functional, not decorative).
  */
