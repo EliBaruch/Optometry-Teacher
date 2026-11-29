@@ -8,6 +8,9 @@
  *    avascular in the middle with vessels running round and up over their base,
  *    most numerous in the fornix.
  *
+ * Giant papillae (GPC / VKC) are an UPPER tarsal sign, seen only on everting the upper lid; they are
+ * never painted here. A pulled-down lower lid with `giantPapillae` shows the fine papillary reaction.
+ *
  * Placement is pure and deterministic (exported for tests); drawing happens inside
  * the palpebral fissure clip, after the globe.
  */
@@ -205,8 +208,8 @@ export function drawPalpebralConj(ctx: CanvasRenderingContext2D, g: EyeGeometry,
 }
 
 function drawPapillae(ctx: CanvasRenderingContext2D, g: EyeGeometry, s: EyeState): void {
-  const giant = !!s.giantPapillae;
-  const tiles = papillaSites(g, s.irisSeed, giant);
+  // the lower tarsus only ever shows fine papillae (giant ones belong to the upper tarsal plate)
+  const tiles = papillaSites(g, s.irisSeed, false);
   const rng = createRng(s.irisSeed ^ 0x7111);
   const fade = (t: Bump) => {
     const v = bandDepth(g, t.x, t.y);
@@ -216,7 +219,7 @@ function drawPapillae(ctx: CanvasRenderingContext2D, g: EyeGeometry, s: EyeState
   ctx.save();
   ctx.beginPath();
   bandPath(ctx, g);
-  ctx.fillStyle = giant ? 'rgba(242,214,208,0.75)' : 'rgba(238,186,182,0.55)';
+  ctx.fillStyle = 'rgba(238,186,182,0.55)';
   ctx.fill();
   for (const t of tiles) {
     ctx.globalAlpha = fade(t);
@@ -231,15 +234,10 @@ function drawPapillae(ctx: CanvasRenderingContext2D, g: EyeGeometry, s: EyeState
     smoothClosedPath(ctx, pts);
     const hue = rng.float(-1, 1);
     const gr = ctx.createRadialGradient(t.x - t.r * 0.25, t.y - t.ry * 0.3, t.r * 0.05, t.x, t.y, t.r);
-    if (giant) {
-      gr.addColorStop(0, 'rgb(238,176,170)');
-      gr.addColorStop(0.7, 'rgb(216,122,120)');
-      gr.addColorStop(1, 'rgb(190,90,96)');
-    } else {
-      gr.addColorStop(0, rgba([222 + hue * 8, 96 + hue * 10, 100]));
-      gr.addColorStop(0.7, rgba([202 + hue * 8, 64 + hue * 8, 74]));
-      gr.addColorStop(1, rgba([184, 50, 64]));
-    }
+    // velvety, low-contrast tiles
+    gr.addColorStop(0, rgba([220 + hue * 8, 100 + hue * 10, 104]));
+    gr.addColorStop(0.7, rgba([204 + hue * 8, 70 + hue * 8, 78]));
+    gr.addColorStop(1, rgba([188, 56, 68]));
     ctx.fillStyle = gr;
     ctx.fill();
     // central vascular tuft: a red core with fine capillaries fanning out like an umbrella
@@ -253,7 +251,7 @@ function drawPapillae(ctx: CanvasRenderingContext2D, g: EyeGeometry, s: EyeState
       ctx.quadraticCurveTo(t.x + Math.cos(a + 0.3) * t.r * L * 0.5, t.y + Math.sin(a + 0.3) * t.ry * L * 0.5, t.x + Math.cos(a) * t.r * L, t.y + Math.sin(a) * t.ry * L);
     }
     ctx.stroke();
-    const c = Math.max(0.9, t.r * (giant ? 0.12 : 0.22));
+    const c = Math.max(0.9, t.r * 0.2);
     const core = ctx.createRadialGradient(t.x, t.y, 0, t.x, t.y, c * 1.6);
     core.addColorStop(0, 'rgba(118,0,22,1)');
     core.addColorStop(0.6, 'rgba(140,10,34,0.85)');
@@ -263,7 +261,7 @@ function drawPapillae(ctx: CanvasRenderingContext2D, g: EyeGeometry, s: EyeState
     ctx.arc(t.x, t.y, c * 1.6, 0, TAU);
     ctx.fill();
     // a wet catch-light here and there (velvety, not glassy)
-    if (rng.chance(giant ? 0.8 : 0.3)) {
+    if (rng.chance(0.3)) {
       ctx.fillStyle = 'rgba(255,236,236,0.4)';
       ctx.beginPath();
       ctx.ellipse(t.x - t.r * 0.4, t.y - t.ry * 0.45, t.r * 0.18, t.ry * 0.09, -0.5, 0, TAU);
@@ -276,26 +274,29 @@ function drawPapillae(ctx: CanvasRenderingContext2D, g: EyeGeometry, s: EyeState
 function drawFollicles(ctx: CanvasRenderingContext2D, g: EyeGeometry, sites: Bump[], rng: ReturnType<typeof createRng>): void {
   const { pxmm } = g;
   for (const b of sites) {
+    // translucent: the red conjunctiva shows through; plumper and paler toward the fornix
+    const v = bandDepth(g, b.x, b.y);
+    const k = Number.isNaN(v) ? 1 : Math.max(0.7, Math.min(1.15, 1.2 - v * 0.6));
     ctx.save();
     ctx.translate(b.x, b.y);
     ctx.rotate(b.tilt);
     // raised: soft shadow under the lower edge
-    ctx.fillStyle = 'rgba(100,20,34,0.2)';
+    ctx.fillStyle = 'rgba(100,20,34,0.14)';
     ctx.beginPath();
     ctx.ellipse(0, b.ry * 0.28, b.r * 1.06, b.ry * 1.02, 0, 0, TAU);
     ctx.fill();
     // translucent grey-white dome (like a grain of boiled rice), pinker toward the base
     const gr = ctx.createRadialGradient(-b.r * 0.15, -b.ry * 0.2, b.r * 0.05, 0, 0, b.r);
-    gr.addColorStop(0, 'rgba(236,228,222,0.86)');
-    gr.addColorStop(0.5, 'rgba(222,204,202,0.74)');
-    gr.addColorStop(0.82, 'rgba(220,164,164,0.5)');
-    gr.addColorStop(1, 'rgba(212,120,126,0.05)');
+    gr.addColorStop(0, `rgba(236,226,218,${(0.52 * k).toFixed(3)})`);
+    gr.addColorStop(0.55, `rgba(226,206,202,${(0.42 * k).toFixed(3)})`);
+    gr.addColorStop(0.85, `rgba(220,160,160,${(0.28 * k).toFixed(3)})`);
+    gr.addColorStop(1, 'rgba(212,120,126,0.04)');
     ctx.fillStyle = gr;
     ctx.beginPath();
     ctx.ellipse(0, 0, b.r, b.ry, 0, 0, TAU);
     ctx.fill();
     // faint grey core (lymphoid germinal centre)
-    ctx.fillStyle = 'rgba(176,182,196,0.18)';
+    ctx.fillStyle = 'rgba(176,182,196,0.12)';
     ctx.beginPath();
     ctx.ellipse(b.r * 0.05, b.ry * 0.05, b.r * 0.5, b.ry * 0.45, 0, 0, TAU);
     ctx.fill();
@@ -320,10 +321,10 @@ function drawFollicles(ctx: CanvasRenderingContext2D, g: EyeGeometry, sites: Bum
       ctx.quadraticCurveTo(tx * 0.85, ty * 0.78, tx * 0.72, ty * 0.7);
       ctx.stroke();
     }
-    // glistening highlight
-    ctx.fillStyle = 'rgba(255,255,255,0.42)';
+    // glistening: a small specular dot on the crown
+    ctx.fillStyle = 'rgba(255,255,255,0.55)';
     ctx.beginPath();
-    ctx.ellipse(-b.r * 0.3, -b.ry * 0.42, b.r * 0.22, b.ry * 0.12, -0.2, 0, TAU);
+    ctx.ellipse(-b.r * 0.28, -b.ry * 0.38, b.r * 0.11, b.ry * 0.08, -0.2, 0, TAU);
     ctx.fill();
     ctx.restore();
   }

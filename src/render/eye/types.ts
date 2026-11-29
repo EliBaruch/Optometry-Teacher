@@ -41,7 +41,11 @@ export interface EyeState {
   lowerLidDown?: number;
   /** Papillary reaction on the palpebral conjunctiva (red velvety tiles, each with a central vessel). */
   papillae?: boolean;
-  /** Giant (≥ 1 mm) cobblestone papillae instead of fine ones. */
+  /**
+   * Giant (≥ 1 mm) cobblestone papillae (GPC / VKC). They sit on the UPPER tarsal plate, seen only on
+   * eversion, so they are never painted on the lower palpebral conjunctiva: the pulled-down lower lid
+   * shows the fine papillary reaction only.
+   */
   giantPapillae?: boolean;
   /** Follicular reaction: pale translucent domes, vessels round the base, mostly in the fornix. */
   follicles?: boolean;
@@ -58,13 +62,25 @@ export interface EyeState {
 
   // ── cornea
   cornealHaze: number; // 0..1 (edema)
+  /** A branching epithelial lesion is present (drawn along `dendriteBranches`). */
   dendrite?: boolean;
+  /**
+   * The branching lesion is a pseudodendrite (zoster, contact lens, healing epithelium): raised
+   * grey-white plaque, tapered ends with no terminal bulbs, stains poorly. Set together with `dendrite`.
+   */
+  pseudodendrite?: boolean;
+  /** Superior peripheral pannus: fine vessels crossing the upper limbus 1–3 mm onto the cornea, with grey haze. */
+  pannus?: boolean;
+  /** Keratoconus: brown iron line (Fleischer ring) round the base of the inferior-central cone. */
+  fleischerRing?: boolean;
+  /** Keratoconus: fine vertical stress lines in the deep stroma (seen in the slit section). */
+  vogtStriae?: boolean;
   /** white stromal opacity (ulcer has an epithelial defect & stains, infiltrate doesn't) */
   ulcer?: 'none' | 'ulcer' | 'infiltrate';
   keraticPrecipitates?: boolean;
   abrasion?: boolean;
   foreignBody?: boolean;
-  /** orange-brown iron ring around (or left after) a metallic foreign body */
+  /** Orange-brown iron ring around (or left after) a metallic foreign body. Without `foreignBody` it is a residual ring: no metal speck. */
   rustRing?: boolean;
   punctateKeratitis?: boolean;
   arcus?: boolean;

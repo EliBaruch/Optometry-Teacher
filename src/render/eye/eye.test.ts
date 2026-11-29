@@ -281,7 +281,7 @@ describe('eyeStateFromFindings', () => {
     const s = eyeStateFromFindings(f, 'OS');
     expect(s.lensType).toBe('cortical');
     expect(s.lensOpacity).toBe(1);
-    expect(s.foreignBody).toBe(true);
+    expect(s.foreignBody).toBe(false);
     expect(s.rustRing).toBe(true);
     expect(s.keraticPrecipitates).toBe(true);
     expect(s.hypopyon).toBeGreaterThan(0);

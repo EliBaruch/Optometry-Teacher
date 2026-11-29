@@ -1,11 +1,13 @@
 /**
- * Anatomical iris painter: limbal ring, ciliary zone with radial trabecular
- * fibres and contraction furrows, Fuchs crypts, a raised collarette, pupillary
- * zone, pigment flecks and a crenellated pupillary ruff. Painted with strokes so
- * it reads as illustrated, not noisy. Results are cached as textures.
+ * Anatomical iris painter, built to read like a clinical photograph: a stroma of pale radial
+ * trabeculae over darker gaps, almond-shaped Fuchs crypts clustered outside an irregular scalloped
+ * collarette, a pupillary zone that is often a different shade, broken contraction furrows, a soft
+ * limbal darkening and a thin crenellated pupillary ruff, all dithered with noise. Deterministic
+ * per seed; every feature is placed as a fraction of the pupil-to-limbus span so the tissue
+ * stretches with the pupil. Results are cached as textures.
  */
 import { createRng, type Rng } from '@core';
-import { hexToRgb, luminance, makeCanvas, mix, rgba, saturate, shade, smoothClosedPath, type RGB } from './color';
+import { hexToRgb, luminance, makeCanvas, mix, noiseFill, rgba, saturate, shade, smoothClosedPath, type RGB } from './color';
 
 export type PupilShape = 'round' | 'irregular' | 'mid-dilated' | 'peaked';
 
@@ -55,31 +57,26 @@ export function irisLook(color: string, palette?: readonly string[]): IrisLook {
   return {
     inner: mix(base, amber, warm ? 0.3 : 0.38),
     collar: mix(mix(base, [255, 255, 255], 0.28), amber, 0.15),
-    mid: shade(saturate(base, 1.08), 1.06),
+    mid: shade(saturate(base, 1.02), 1.05),
     outer: shade(base, 0.78),
     limbal: shade(mix(base, [20, 26, 40], 0.45), 0.42),
     fibreLight: mix(base, [255, 255, 255], 0.5),
     fibreDark: shade(base, 0.5),
     fleck: warm ? [196, 140, 60] : [190, 150, 80],
     crypt: shade(mix(base, [30, 20, 20], 0.4), 0.32),
-    ruff: [52, 30, 20],
+    ruff: [44, 27, 18],
     dark, extras: [],
   };
 }
 
-/** Pupil outline (path only). */
-export function pupilPath(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, shape: PupilShape = 'round', seed = 1): void {
-  if (shape === 'round') {
-    ctx.moveTo(cx + r, cy);
-    ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    return;
-  }
-  const pts: [number, number][] = [];
+/** Pupil radius at `n` evenly spaced angles (round pupils are a constant). */
+function pupilRadii(r: number, shape: PupilShape, seed: number, n: number): number[] {
+  const out: number[] = [];
   const rng = createRng(seed ^ 0x5151);
   const lobes = 3 + rng.int(0, 2);
   const phase = rng.float(0, Math.PI * 2);
-  for (let i = 0; i < 48; i++) {
-    const a = (i / 48) * Math.PI * 2;
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2;
     let rr = r;
     if (shape === 'irregular') {
       // posterior synechiae: scalloped, adherent points
@@ -91,9 +88,23 @@ export function pupilPath(ctx: CanvasRenderingContext2D, cx: number, cy: number,
       const d = Math.cos(a - phase);
       rr = r * (1 + 0.35 * Math.pow(Math.max(0, d), 8));
     }
-    pts.push([cx + Math.cos(a) * rr, cy + Math.sin(a) * rr]);
+    out.push(rr);
   }
-  smoothClosedPath(ctx, pts);
+  return out;
+}
+
+/** Pupil outline (path only). */
+export function pupilPath(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, shape: PupilShape = 'round', seed = 1): void {
+  if (shape === 'round') {
+    ctx.moveTo(cx + r, cy);
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    return;
+  }
+  const rr = pupilRadii(r, shape, seed, 48);
+  smoothClosedPath(ctx, rr.map((q, i) => {
+    const a = (i / 48) * Math.PI * 2;
+    return [cx + Math.cos(a) * q, cy + Math.sin(a) * q] as [number, number];
+  }));
 }
 
 export interface IrisPaintOptions {
@@ -108,30 +119,69 @@ export interface IrisPaintOptions {
   exotic?: number; // 0..1
 }
 
+const TAU = Math.PI * 2;
+/** Iris (corneal) radius in mm: R px ↔ 5.75 mm. */
+const IRIS_R_MM = 5.75;
+
 /** Paint a full iris (and black pupil) centred at (cx, cy). */
 export function paintIris(ctx: CanvasRenderingContext2D, cx: number, cy: number, R: number, pupilR: number, o: IrisPaintOptions): void {
   const look = irisLook(o.color, o.palette);
+  const collectible = !!(o.palette && o.palette.length);
   const rng = createRng(o.seed >>> 0);
+  // one stream per feature, forked in a fixed order: a feature's detail never shifts another's
+  const rMott = rng.fork('mottle');
+  const rCrypt = rng.fork('crypt');
+  const rColl = rng.fork('collarette');
+  const rFurrow = rng.fork('furrow');
+  const rFleck = rng.fork('fleck');
+  const rNevus = rng.fork('nevus');
+  const rNvi = rng.fork('nvi');
+  const rRuff = rng.fork('ruff');
   const pr = Math.max(R * 0.12, Math.min(R * 0.84, pupilR));
   const span = R - pr;
   const collR = pr + span * (0.3 + 0.06 * (1 - pr / R));
   const k = R / 200; // stroke scale
+  const mm = R / IRIS_R_MM; // px per mm of iris
+  const lw = (w: number) => Math.max(0.45, w);
+  const at = (a: number, r: number): [number, number] => [cx + Math.cos(a) * r, cy + Math.sin(a) * r];
 
   ctx.save();
   ctx.beginPath();
-  ctx.arc(cx, cy, R, 0, Math.PI * 2);
+  ctx.arc(cx, cy, R, 0, TAU);
   ctx.clip();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  // the collarette: a chain of irregular arcades about a third of the way out
+  const lobes = rColl.int(12, 20);
+  const lobeAmp: number[] = [];
+  for (let i = 0; i < lobes; i++) lobeAmp.push(rColl.float(-0.015, 0.085) * (rColl.chance(0.2) ? 1.6 : 1));
+  const cph = [rColl.float(0, TAU), rColl.float(0, TAU), rColl.float(0, TAU)];
+  const lobeTurn = rColl.float(0, TAU);
+  const collAt = (a: number): number => {
+    const u = ((((a + lobeTurn) / TAU) % 1) + 1) % 1 * lobes;
+    const i = Math.floor(u) % lobes;
+    const arc = Math.pow(Math.sin(Math.PI * (u - Math.floor(u))), 0.7);
+    return collR + span * (lobeAmp[i]! * arc + 0.022 * Math.sin(a * 2 + cph[0]!) + 0.014 * Math.sin(a * 5 + cph[1]!) + 0.008 * Math.sin(a * 11 + cph[2]!));
+  };
+  const cpts: [number, number][] = [];
+  for (let i = 0; i < 144; i++) {
+    const a = (i / 144) * TAU;
+    cpts.push(at(a, collAt(a)));
+  }
 
   // 1 · base radial colour field
+  const natural = !collectible;
+  const inner = natural && !look.dark ? mix(look.mid, look.inner, 0.3) : look.inner;
   const g = ctx.createRadialGradient(cx, cy, pr * 0.9, cx, cy, R);
   const t = (r: number) => Math.max(0, Math.min(1, (r - pr * 0.9) / (R - pr * 0.9)));
-  g.addColorStop(0, rgba(shade(look.inner, 0.75)));
-  g.addColorStop(t(pr + span * 0.12), rgba(look.inner));
-  g.addColorStop(t(collR), rgba(look.collar));
-  g.addColorStop(t(collR + span * 0.12), rgba(look.mid));
-  g.addColorStop(t(R * 0.86), rgba(mix(look.mid, look.outer, 0.7)));
-  g.addColorStop(t(R * 0.94), rgba(look.outer));
-  g.addColorStop(1, rgba(look.limbal));
+  g.addColorStop(0, rgba(shade(inner, 0.8)));
+  g.addColorStop(t(pr + span * 0.1), rgba(inner));
+  g.addColorStop(t(collR), rgba(mix(inner, look.collar, 0.55)));
+  g.addColorStop(t(collR + span * 0.1), rgba(look.mid));
+  g.addColorStop(t(R * 0.86), rgba(mix(look.mid, look.outer, 0.6)));
+  g.addColorStop(t(R * 0.95), rgba(look.outer));
+  g.addColorStop(1, rgba(mix(look.outer, look.limbal, 0.45)));
   ctx.fillStyle = g;
   ctx.fillRect(cx - R, cy - R, R * 2, R * 2);
 
@@ -139,7 +189,7 @@ export function paintIris(ctx: CanvasRenderingContext2D, cx: number, cy: number,
   if (look.extras.length && (o.exotic ?? 0) > 0) {
     const n = look.extras.length;
     for (let i = 0; i < n; i++) {
-      const a0 = rng.float(0, Math.PI * 2);
+      const a0 = rng.float(0, TAU);
       const w = rng.float(0.5, 1.3);
       const sg = ctx.createRadialGradient(cx, cy, collR, cx, cy, R * 0.95);
       sg.addColorStop(0, rgba(look.extras[i]!, 0));
@@ -154,231 +204,330 @@ export function paintIris(ctx: CanvasRenderingContext2D, cx: number, cy: number,
     }
   }
 
-  // 2 · soft stromal mottling
-  for (let i = 0; i < 140; i++) {
-    const a = rng.float(0, Math.PI * 2);
-    const r = rng.float(pr, R * 0.95);
-    const s = rng.float(4, 14) * k;
-    const c = rng.chance(0.5) ? look.fibreLight : look.fibreDark;
-    const gg = ctx.createRadialGradient(cx + Math.cos(a) * r, cy + Math.sin(a) * r, 0, cx + Math.cos(a) * r, cy + Math.sin(a) * r, s);
-    gg.addColorStop(0, rgba(c, look.dark ? 0.08 : 0.12));
+  // 2 · stromal mottling: broad patches of denser and thinner stroma
+  for (let i = 0; i < 70; i++) {
+    const a = rMott.float(0, TAU);
+    const r = rMott.float(pr, R * 0.95);
+    const s = rMott.float(9, 30) * k;
+    const c = rMott.chance(0.5) ? look.fibreLight : look.fibreDark;
+    const [x, y] = at(a, r);
+    const gg = ctx.createRadialGradient(x, y, 0, x, y, s);
+    gg.addColorStop(0, rgba(c, look.dark ? 0.1 : 0.14));
     gg.addColorStop(1, rgba(c, 0));
     ctx.fillStyle = gg;
-    ctx.fillRect(cx + Math.cos(a) * r - s, cy + Math.sin(a) * r - s, s * 2, s * 2);
+    ctx.fillRect(x - s, y - s, s * 2, s * 2);
   }
 
-  // 3 · radial fibres (dark interstitial, then light trabeculae)
-  const fibre = (rngF: Rng, a: number, r0: number, r1: number, width: number, col: RGB, alpha: number) => {
-    const wav = rngF.float(0.02, 0.07);
+  // 3 · stroma: dark gaps first, then the pale trabeculae over them
+  const steps = Math.max(6, Math.min(14, Math.round(R / 40)));
+  const fibre = (rngF: Rng, a: number, r0: number, r1: number, width: number, col: RGB, alpha: number, lean = 0) => {
+    const wav = rngF.float(0.015, 0.075);
     const ph = rngF.float(0, 6.28);
-    const steps = 7;
+    const fq = rngF.float(3.4, 6.6);
     ctx.beginPath();
     for (let i = 0; i <= steps; i++) {
       const u = i / steps;
       const r = r0 + (r1 - r0) * u;
-      // fibres wave and bend slightly as they cross the collarette
-      const aa = a + Math.sin(u * 5.2 + ph) * wav * (0.4 + u) + (r < collR ? 0.015 * Math.sin(ph) : 0);
+      // strands run in gentle S-curves and bend a little where they cross the collarette
+      const aa = a + Math.sin(u * fq + ph) * wav * (0.4 + u) + lean * u + (r < collR ? 0.015 * Math.sin(ph) : 0);
       const x = cx + Math.cos(aa) * r;
       const y = cy + Math.sin(aa) * r;
       if (i === 0) ctx.moveTo(x, y);
       else ctx.lineTo(x, y);
     }
     ctx.strokeStyle = rgba(col, alpha);
-    ctx.lineWidth = width;
+    ctx.lineWidth = lw(width);
     ctx.stroke();
   };
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  // fibre count scales with resolution; a separate stream keeps every other feature identical at any DPR
+  // strand counts scale with resolution; a separate stream keeps every other feature identical at any DPR
   const frng = createRng((o.seed ^ 0x9e3779b9) >>> 0);
-  const nf = Math.round(Math.max(140, Math.min(520, R * 2.3)));
-  for (let i = 0; i < nf; i++) {
-    const a = (i / nf) * Math.PI * 2 + frng.float(-0.01, 0.01);
-    fibre(frng, a, pr * frng.float(1.0, 1.15), R * frng.float(0.86, 1.0), frng.float(0.8, 2.4) * k, look.fibreDark, look.dark ? 0.35 : 0.28);
+  const nDark = Math.round(Math.max(140, Math.min(420, R * 1.7)));
+  for (let i = 0; i < nDark; i++) {
+    const a = (i / nDark) * TAU + frng.float(-0.012, 0.012);
+    fibre(frng, a, pr * frng.float(1.0, 1.15), R * frng.float(0.84, 1.0), frng.float(0.9, 3.0) * k, look.fibreDark, (look.dark ? 0.34 : 0.26) * frng.float(0.6, 1));
   }
-  for (let i = 0; i < nf * 0.8; i++) {
-    const a = frng.float(0, Math.PI * 2);
-    const outer = frng.chance(0.75);
-    const r0 = outer ? collR * frng.float(0.98, 1.08) : pr * frng.float(1.05, 1.2);
-    const r1 = outer ? R * frng.float(0.78, 0.97) : collR * frng.float(0.92, 1.02);
-    fibre(frng, a, r0, r1, frng.float(0.5, 1.6) * k, look.fibreLight, (look.dark ? 0.16 : 0.3) * frng.float(0.5, 1));
+  // broad, soft trabecular bundles
+  for (let i = 0; i < 44; i++) {
+    const a = frng.float(0, TAU);
+    fibre(frng, a, collR * frng.float(1.0, 1.1), R * frng.float(0.7, 0.93), frng.float(3, 6.5) * k, look.fibreLight, look.dark ? 0.07 : 0.11);
   }
-  // thicker trabecular bundles with glints
-  for (let i = 0; i < 46; i++) {
-    const a = rng.float(0, Math.PI * 2);
-    const r0 = collR * rng.float(1.0, 1.1);
-    const r1 = R * rng.float(0.7, 0.92);
-    fibre(rng, a, r0, r1, rng.float(2.5, 4.5) * k, look.fibreLight, look.dark ? 0.08 : 0.13);
-    fibre(rng, a, r0, r1 * 0.95, rng.float(0.6, 1.1) * k, mix(look.fibreLight, [255, 255, 255], 0.4), look.dark ? 0.14 : 0.3);
+  // ciliary-zone trabeculae: 0.03–0.12 mm wide, some forking
+  const nLight = Math.round(Math.max(150, Math.min(300, R * 1.25)));
+  const strand = mix(look.fibreLight, [255, 255, 255], look.dark ? 0.05 : 0.18);
+  for (let i = 0; i < nLight; i++) {
+    const a = frng.float(0, TAU);
+    const r0 = collAt(a) * frng.float(0.97, 1.06);
+    const r1 = R * frng.float(0.72, 0.97);
+    const w = frng.float(0.03, 0.12) * mm;
+    const al = (look.dark ? 0.2 : 0.3) * frng.float(0.5, 1.3);
+    fibre(frng, a, r0, r1, w, strand, Math.min(0.42, al));
+    if (frng.chance(0.22)) {
+      const u = frng.float(0.3, 0.65);
+      fibre(frng, a + frng.float(-0.02, 0.02), r0 + (r1 - r0) * u, r1 * frng.float(0.94, 1), w * 0.7, strand, al * 0.8, (frng.chance(0.5) ? 1 : -1) * frng.float(0.04, 0.1));
+    }
+  }
+  // pupillary zone: finer, straighter radial pleats
+  const nPup = Math.round(Math.max(70, Math.min(170, R * 0.7)));
+  for (let i = 0; i < nPup; i++) {
+    const a = (i / nPup) * TAU + frng.float(-0.02, 0.02);
+    const dark = i % 2 === 0;
+    fibre(frng, a, pr * frng.float(1.03, 1.12), collAt(a) * frng.float(0.9, 1.0), frng.float(0.03, 0.07) * mm, dark ? look.fibreDark : strand, (dark ? 0.22 : look.dark ? 0.14 : 0.24) * frng.float(0.6, 1));
   }
 
-  // 4 · Fuchs crypts: dark lacunae near the collarette and the periphery
-  const crypts = look.dark ? 10 : 22;
+  // 4 · Fuchs crypts: almond-shaped gaps in the anterior layer, long axis radial
+  const crypts = look.dark ? rCrypt.int(8, 13) : rCrypt.int(12, 20);
+  const cryptCol = shade(mix(look.mid, look.crypt, 0.55), 0.62);
   for (let i = 0; i < crypts; i++) {
-    const near = rng.chance(0.65);
-    const a = rng.float(0, Math.PI * 2);
-    const r = near ? collR + span * rng.float(0.04, 0.16) : R * rng.float(0.74, 0.86);
-    const len = span * rng.float(0.06, near ? 0.16 : 0.1);
-    const wid = len * rng.float(0.3, 0.55);
-    const x = cx + Math.cos(a) * r;
-    const y = cy + Math.sin(a) * r;
+    const near = rCrypt.chance(0.6);
+    const a = rCrypt.float(0, TAU);
+    const len = span * (near ? rCrypt.float(0.09, 0.22) : rCrypt.float(0.06, 0.14));
+    const wid = len / rCrypt.float(2.5, 4) / 2;
+    const r = near ? collAt(a) + len * 0.5 + span * rCrypt.float(0.0, 0.2) : collR + span * rCrypt.float(0.28, 0.58);
+    const tilt = rCrypt.float(-0.14, 0.14);
+    const al = rCrypt.float(0.55, 0.8) * (look.dark ? 1 : 0.95);
+    const [x, y] = at(a, r);
     ctx.save();
     ctx.translate(x, y);
-    ctx.rotate(a);
-    const cg = ctx.createRadialGradient(0, 0, 0, 0, 0, len);
-    cg.addColorStop(0, rgba(look.crypt, look.dark ? 0.7 : 0.85));
-    cg.addColorStop(0.7, rgba(look.crypt, 0.45));
-    cg.addColorStop(1, rgba(look.crypt, 0));
-    ctx.fillStyle = cg;
-    ctx.beginPath();
-    ctx.ellipse(0, 0, len, wid, 0, 0, Math.PI * 2);
-    ctx.fill();
-    // trabecular strands bridging the crypt
-    ctx.strokeStyle = rgba(look.fibreLight, look.dark ? 0.15 : 0.35);
-    ctx.lineWidth = 0.8 * k;
-    for (let j = 0; j < 2; j++) {
+    ctx.rotate(a + tilt);
+    const almond = (s: number) => {
       ctx.beginPath();
-      ctx.moveTo(-len * 0.8, rng.float(-wid, wid) * 0.5);
-      ctx.quadraticCurveTo(0, rng.float(-wid, wid), len * 0.8, rng.float(-wid, wid) * 0.5);
-      ctx.stroke();
-    }
+      ctx.moveTo(-len * 0.5 * s, 0);
+      ctx.quadraticCurveTo(-len * 0.08, -wid * 2 * s, len * 0.5 * s, 0);
+      ctx.quadraticCurveTo(-len * 0.08, wid * 2 * s, -len * 0.5 * s, 0);
+    };
+    almond(1.3);
+    ctx.fillStyle = rgba(cryptCol, al * 0.3);
+    ctx.fill();
+    almond(1);
+    ctx.fillStyle = rgba(cryptCol, al);
+    ctx.fill();
+    // the trabecula on the pupil side of the gap catches the light
+    ctx.strokeStyle = rgba(strand, look.dark ? 0.22 : 0.34);
+    ctx.lineWidth = lw(0.9 * k);
+    ctx.beginPath();
+    ctx.moveTo(-len * 0.5, 0);
+    ctx.quadraticCurveTo(-len * 0.3, -wid * 1.25, -len * 0.02, -wid * 1.05);
+    ctx.moveTo(-len * 0.5, 0);
+    ctx.quadraticCurveTo(-len * 0.3, wid * 1.25, -len * 0.02, wid * 1.05);
+    ctx.stroke();
     ctx.restore();
   }
 
-  // 5 · contraction furrows (concentric, peripheral)
-  ctx.lineWidth = 1.1 * k;
-  for (let i = 0; i < 4; i++) {
-    const r = R * (0.76 + i * 0.05 + rng.float(-0.01, 0.01));
-    const a0 = rng.float(0, Math.PI * 2);
-    const len = rng.float(1.2, 3.2);
-    ctx.strokeStyle = rgba(look.fibreDark, look.dark ? 0.35 : 0.3);
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, a0, a0 + len);
-    ctx.stroke();
-    ctx.strokeStyle = rgba(look.fibreLight, 0.12);
-    ctx.beginPath();
-    ctx.arc(cx, cy, r + 1.3 * k, a0, a0 + len);
-    ctx.stroke();
+  // 5 · contraction furrows: broken concentric arcs in the outer ciliary zone
+  const furrows = rFurrow.int(3, 5);
+  for (let i = 0; i < furrows; i++) {
+    const r = R * (0.7 + (i / furrows) * 0.2 + rFurrow.float(-0.012, 0.012));
+    const parts = rFurrow.int(1, 2);
+    for (let j = 0; j < parts; j++) {
+      const a0 = rFurrow.float(0, TAU);
+      const sweep = rFurrow.float(0.7, 2.1);
+      ctx.lineWidth = lw(0.05 * mm);
+      ctx.strokeStyle = rgba(look.fibreDark, look.dark ? 0.3 : 0.25);
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, a0, a0 + sweep);
+      ctx.stroke();
+      ctx.strokeStyle = rgba(look.fibreLight, 0.1);
+      ctx.beginPath();
+      ctx.arc(cx, cy, r + 0.06 * mm, a0, a0 + sweep);
+      ctx.stroke();
+    }
   }
 
-  // 6 · collarette — a raised, jagged ring
-  const cpts: [number, number][] = [];
-  const ph1 = rng.float(0, 6.28);
-  const ph2 = rng.float(0, 6.28);
-  for (let i = 0; i < 72; i++) {
-    const a = (i / 72) * Math.PI * 2;
-    const r = collR * (1 + 0.06 * Math.sin(a * 9 + ph1) + 0.04 * Math.sin(a * 23 + ph2) + rng.float(-0.025, 0.025));
-    cpts.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]);
-  }
+  // 6 · collarette: soft shadow on its outer side, then the pale ridge
+  ctx.strokeStyle = rgba(look.fibreDark, look.dark ? 0.2 : 0.16);
+  ctx.lineWidth = lw(0.4 * mm * Math.min(1, span / (4 * mm)));
+  ctx.beginPath();
+  smoothClosedPath(ctx, cpts.map(([x, y]) => [cx + (x - cx) * 1.045, cy + (y - cy) * 1.045] as [number, number]));
+  ctx.stroke();
   ctx.beginPath();
   smoothClosedPath(ctx, cpts);
-  ctx.strokeStyle = rgba(look.collar, look.dark ? 0.32 : 0.42);
-  ctx.lineWidth = 7 * k;
+  ctx.strokeStyle = rgba(look.collar, look.dark ? 0.26 : 0.3);
+  ctx.lineWidth = lw(0.34 * mm * Math.min(1, span / (4 * mm)));
   ctx.stroke();
-  ctx.strokeStyle = rgba(look.collar, look.dark ? 0.4 : 0.5);
-  ctx.lineWidth = 3.2 * k;
+  ctx.strokeStyle = rgba(mix(look.collar, [255, 255, 255], look.dark ? 0.12 : 0.35), look.dark ? 0.34 : 0.5);
+  ctx.lineWidth = lw(0.15 * mm * Math.min(1, span / (4 * mm)));
   ctx.stroke();
-  ctx.strokeStyle = rgba(mix(look.collar, [255, 255, 255], 0.45), look.dark ? 0.12 : 0.26);
-  ctx.lineWidth = 1.1 * k;
-  ctx.stroke();
-  // shadow just outside the collarette (it is raised)
-  ctx.save();
-  ctx.translate(1.5 * k, 2 * k);
-  ctx.strokeStyle = rgba(look.fibreDark, 0.25);
-  ctx.lineWidth = 3 * k;
-  ctx.beginPath();
-  smoothClosedPath(ctx, cpts.map(([x, y]) => [cx + (x - cx) * 1.05, cy + (y - cy) * 1.05] as [number, number]));
-  ctx.stroke();
-  ctx.restore();
 
-  // 7 · pigment flecks / freckles
-  const flecks = 6 + rng.int(0, 10);
-  for (let i = 0; i < flecks; i++) {
-    const a = rng.float(0, Math.PI * 2);
-    const r = rng.chance(0.6) ? rng.float(pr * 1.15, collR * 1.15) : rng.float(collR, R * 0.9);
-    const s = rng.float(1.2, 3.8) * k;
-    const isDark = rng.chance(0.35);
-    const c = isDark ? shade(look.ruff, 1.4) : look.fleck;
-    const x = cx + Math.cos(a) * r;
-    const y = cy + Math.sin(a) * r;
-    const fg = ctx.createRadialGradient(x, y, 0, x, y, s * 1.6);
-    fg.addColorStop(0, rgba(c, isDark ? 0.75 : 0.85));
-    fg.addColorStop(1, rgba(c, 0));
-    ctx.fillStyle = fg;
+  // central heterochromia: a yellow-brown pupillary zone in about half of light irides, ending at the collarette
+  if (natural && !look.dark) {
+    const strong = rColl.chance(0.5);
+    const al = strong ? rColl.float(0.35, 0.6) : rColl.float(0.06, 0.16);
+    ctx.save();
     ctx.beginPath();
-    ctx.arc(x, y, s * 1.6, 0, Math.PI * 2);
-    ctx.fill();
+    smoothClosedPath(ctx, cpts);
+    ctx.clip();
+    const hz = ctx.createRadialGradient(cx, cy, pr, cx, cy, collR + span * 0.1);
+    hz.addColorStop(0, rgba([154, 122, 62], al * 0.75));
+    hz.addColorStop(0.6, rgba([154, 122, 62], al));
+    hz.addColorStop(1, rgba([154, 122, 62], al * 0.55));
+    ctx.fillStyle = hz;
+    ctx.fillRect(cx - R, cy - R, R * 2, R * 2);
+    ctx.restore();
   }
-  if (look.extras.length) {
-    for (let i = 0; i < 26; i++) {
-      const a = rng.float(0, Math.PI * 2);
-      const r = rng.float(pr * 1.2, R * 0.9);
-      const c = look.extras[i % look.extras.length]!;
-      ctx.fillStyle = rgba(c, 0.8);
+
+  // 7 · pigment: freckles on natural irides, jewel flecks on collectible ones
+  if (natural) {
+    const freckles = look.dark ? rFleck.int(0, 2) : rFleck.int(0, 4);
+    for (let i = 0; i < freckles; i++) {
+      const a = rFleck.float(0, TAU);
+      const r = pr + span * rFleck.float(0.3, 0.85);
+      const s = rFleck.float(0.1, 0.25) * mm;
+      const [x, y] = at(a, r);
+      const c: RGB = look.dark ? [44, 24, 12] : [112, 74, 38];
+      const fg = ctx.createRadialGradient(x, y, 0, x, y, s * 1.5);
+      fg.addColorStop(0, rgba(c, 0.7));
+      fg.addColorStop(0.6, rgba(c, 0.5));
+      fg.addColorStop(1, rgba(c, 0));
+      ctx.fillStyle = fg;
       ctx.beginPath();
-      ctx.arc(cx + Math.cos(a) * r, cy + Math.sin(a) * r, rng.float(1, 2.6) * k, 0, Math.PI * 2);
+      ctx.arc(x, y, s * 1.5, 0, TAU);
+      ctx.fill();
+    }
+  } else {
+    const flecks = 6 + rFleck.int(0, 10);
+    for (let i = 0; i < flecks; i++) {
+      const a = rFleck.float(0, TAU);
+      const r = rFleck.chance(0.6) ? rFleck.float(pr * 1.15, collR * 1.15) : rFleck.float(collR, R * 0.9);
+      const s = rFleck.float(1.2, 3.8) * k;
+      const isDark = rFleck.chance(0.35);
+      const c = isDark ? shade(look.ruff, 1.4) : look.fleck;
+      const [x, y] = at(a, r);
+      const fg = ctx.createRadialGradient(x, y, 0, x, y, s * 1.6);
+      fg.addColorStop(0, rgba(c, isDark ? 0.75 : 0.85));
+      fg.addColorStop(1, rgba(c, 0));
+      ctx.fillStyle = fg;
+      ctx.beginPath();
+      ctx.arc(x, y, s * 1.6, 0, TAU);
+      ctx.fill();
+    }
+    for (let i = 0; i < 26 && look.extras.length; i++) {
+      const a = rFleck.float(0, TAU);
+      const r = rFleck.float(pr * 1.2, R * 0.9);
+      ctx.fillStyle = rgba(look.extras[i % look.extras.length]!, 0.8);
+      ctx.beginPath();
+      ctx.arc(cx + Math.cos(a) * r, cy + Math.sin(a) * r, rFleck.float(1, 2.6) * k, 0, TAU);
       ctx.fill();
     }
   }
   if (o.nevus) {
-    const a = rng.float(0, Math.PI * 2);
-    const r = R * 0.72;
-    ctx.fillStyle = rgba([60, 36, 22], 0.85);
+    // a flat, darker patch 1.5–3 mm across with a feathered, slightly irregular border, placed in
+    // the lower 270° so the upper lid never hides it
+    const a = -Math.PI / 4 + rNevus.float(0.05, 0.95) * Math.PI * 1.5;
+    const rx = Math.min(rNevus.float(0.85, 1.3) * mm, span * 0.34);
+    const ry = rx * rNevus.float(0.68, 0.86);
+    const [nx, ny] = at(a, pr + span * 0.58);
+    const col: RGB = look.dark ? [24, 13, 8] : [60, 36, 22];
+    const blob = (s: number): [number, number][] => {
+      const r2 = createRng((o.seed ^ 0x4e45) >>> 0);
+      const pts: [number, number][] = [];
+      for (let i = 0; i < 14; i++) {
+        const q = (i / 14) * TAU;
+        const j = 1 + r2.float(-0.2, 0.2);
+        const lx = Math.cos(q) * rx * j * s;
+        const ly = Math.sin(q) * ry * j * s;
+        pts.push([nx + lx * Math.cos(a) - ly * Math.sin(a), ny + lx * Math.sin(a) + ly * Math.cos(a)]);
+      }
+      return pts;
+    };
+    for (const [s, al] of [[1.22, 0.22], [1.1, 0.32], [1, 0.86]] as const) {
+      ctx.beginPath();
+      smoothClosedPath(ctx, blob(s));
+      ctx.fillStyle = rgba(col, al);
+      ctx.fill();
+    }
+    // the stroma pattern still shows faintly through it
+    ctx.save();
     ctx.beginPath();
-    ctx.ellipse(cx + Math.cos(a) * r, cy + Math.sin(a) * r, 11 * k, 8 * k, a, 0, Math.PI * 2);
-    ctx.fill();
+    smoothClosedPath(ctx, blob(1));
+    ctx.clip();
+    for (let i = 0; i < 9; i++) {
+      const aa = a + rNevus.float(-0.5, 0.5) * (rx / (pr + span * 0.58));
+      fibre(rNevus, aa, pr + span * 0.25, pr + span * 0.9, 0.05 * mm, look.dark ? look.fibreLight : shade(col, 1.5), 0.2);
+    }
+    ctx.restore();
   }
 
-  // 8 · limbal ring & peripheral darkening
-  const lg = ctx.createRadialGradient(cx, cy, R * 0.8, cx, cy, R);
+  // 8 · limbal darkening: the dark ring is in the iris periphery, soft, 0.4–0.8 mm
+  const lg = ctx.createRadialGradient(cx, cy, R - 0.85 * mm, cx, cy, R);
   lg.addColorStop(0, rgba(look.limbal, 0));
-  lg.addColorStop(0.75, rgba(look.limbal, 0.45));
-  lg.addColorStop(1, rgba(shade(look.limbal, 0.6), 0.95));
+  lg.addColorStop(0.55, rgba(look.limbal, 0.32));
+  lg.addColorStop(1, rgba(look.limbal, 0.6));
   ctx.fillStyle = lg;
   ctx.fillRect(cx - R, cy - R, R * 2, R * 2);
 
-  // 9 · pupillary zone darkening + ruff
-  const pz = ctx.createRadialGradient(cx, cy, pr, cx, cy, pr + span * 0.22);
-  pz.addColorStop(0, rgba(look.ruff, 0.55));
+  // texture: break the vector look with two scales of noise
+  noiseFill(ctx, 'soft', cx - R, cy - R, R * 2, R * 2, Math.max(0.6, k * 0.85), look.dark ? 0.16 : 0.12);
+  noiseFill(ctx, 'fine', cx - R, cy - R, R * 2, R * 2, Math.max(1, k * 0.9), 0.07);
+
+  // 9 · pupillary margin: slight shading, new vessels, ruff
+  const pz = ctx.createRadialGradient(cx, cy, pr, cx, cy, pr + span * 0.14);
+  pz.addColorStop(0, rgba(look.ruff, 0.34));
   pz.addColorStop(1, rgba(look.ruff, 0));
   ctx.fillStyle = pz;
   ctx.beginPath();
-  ctx.arc(cx, cy, pr + span * 0.25, 0, Math.PI * 2);
+  ctx.arc(cx, cy, pr + span * 0.16, 0, TAU);
   ctx.fill();
 
   if (o.rubeosis) {
-    ctx.strokeStyle = rgba([200, 30, 40], 0.8);
-    ctx.lineWidth = 0.9 * k;
-    for (let i = 0; i < 26; i++) {
-      const a = rng.float(0, Math.PI * 2);
-      let r = pr * 1.04;
-      let aa = a;
+    // fine, tortuous, branching new vessels on the iris surface, starting at the pupil margin
+    const red: RGB = look.dark ? [226, 64, 58] : [190, 40, 45];
+    const w = Math.max(1.1, 0.05 * mm);
+    ctx.strokeStyle = rgba(red, 0.85);
+    const walk = (a0: number, r0: number, n: number, width: number, depth: number) => {
+      let a = a0;
+      let r = r0;
+      let turn = rNvi.float(-0.05, 0.05);
+      ctx.lineWidth = width;
       ctx.beginPath();
-      ctx.moveTo(cx + Math.cos(aa) * r, cy + Math.sin(aa) * r);
-      for (let j = 0; j < 5; j++) {
-        r += span * rng.float(0.02, 0.06);
-        aa += rng.float(-0.08, 0.08);
-        ctx.lineTo(cx + Math.cos(aa) * r, cy + Math.sin(aa) * r);
+      ctx.moveTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+      const forks: [number, number, number][] = [];
+      for (let j = 0; j < n; j++) {
+        turn = turn * 0.6 + rNvi.float(-0.09, 0.09);
+        a += turn * (pr / r + 0.4);
+        r += span * rNvi.float(0.012, 0.05);
+        if (r > R * 0.9) break;
+        ctx.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+        if (depth < 2 && j > 1 && rNvi.chance(0.2)) forks.push([a, r, Math.max(3, n - j)]);
       }
       ctx.stroke();
+      for (const [fa, fr, fn] of forks) walk(fa + (rNvi.chance(0.5) ? 0.04 : -0.04), fr, fn, Math.max(0.9, width * 0.8), depth + 1);
+    };
+    for (let i = 0; i < 30; i++) {
+      const a = (i / 30) * TAU + rNvi.float(-0.08, 0.08);
+      walk(a, pr * 1.01, rNvi.chance(0.3) ? rNvi.int(10, 18) : rNvi.int(4, 8), w, 0);
     }
+    // tufts at the margin
+    ctx.fillStyle = rgba(red, 0.8);
+    ctx.beginPath();
+    for (let i = 0; i < 16; i++) {
+      const a = rNvi.float(0, TAU);
+      const [x, y] = at(a, pr + span * rNvi.float(0.01, 0.04));
+      const rr = Math.max(0.9, rNvi.float(0.05, 0.1) * mm);
+      ctx.moveTo(x + rr, y);
+      ctx.arc(x, y, rr, 0, TAU);
+    }
+    ctx.fill();
   }
 
-  const ruffW = Math.max(1.5, R * 0.035);
-  ctx.beginPath();
+  // pupillary ruff: a thin dark band following the pupil margin, finely crenellated
+  const shape = o.pupilShape ?? 'round';
+  const ruffW = Math.max(1.2, rRuff.float(0.13, 0.19) * mm);
+  const NR = 112;
+  const radii = pupilRadii(pr, shape, o.seed, NR);
   const rpts: [number, number][] = [];
-  for (let i = 0; i < 90; i++) {
-    const a = (i / 90) * Math.PI * 2;
-    const bump = i % 2 === 0 ? 1 : 0.45;
-    rpts.push([cx + Math.cos(a) * (pr + ruffW * bump), cy + Math.sin(a) * (pr + ruffW * bump)]);
+  for (let i = 0; i < NR; i++) {
+    const a = (i / NR) * TAU;
+    const bump = (i % 2 === 0 ? 1 : 0.72) + rRuff.float(-0.1, 0.1);
+    rpts.push(at(a, radii[i]! + ruffW * bump));
   }
+  ctx.beginPath();
   smoothClosedPath(ctx, rpts);
   ctx.fillStyle = rgba(look.ruff, 0.95);
   ctx.fill();
 
   // 10 · pupil
   ctx.beginPath();
-  pupilPath(ctx, cx, cy, pr, o.pupilShape ?? 'round', o.seed);
+  pupilPath(ctx, cx, cy, pr, shape, o.seed);
   const pg = ctx.createRadialGradient(cx, cy - pr * 0.2, 0, cx, cy, pr);
   pg.addColorStop(0, '#07080c');
   pg.addColorStop(0.8, '#040406');

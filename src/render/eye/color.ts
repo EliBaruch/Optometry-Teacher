@@ -183,3 +183,93 @@ export function smoothOpenPath(ctx: CanvasRenderingContext2D, pts: ReadonlyArray
     );
   }
 }
+
+// ── noise tiles (seamless, built once) ─────────────────────────────────────────
+export type NoiseKind = 'soft' | 'fine';
+const noisePatterns = new Map<NoiseKind, CanvasPattern | null>();
+
+function buildNoiseTile(kind: NoiseKind): HTMLCanvasElement | OffscreenCanvas | null {
+  const size = kind === 'soft' ? 256 : 128;
+  const tile = makeCanvas(size, size);
+  if (!tile || typeof tile.ctx.createImageData !== 'function') return null;
+  const img = tile.ctx.createImageData(size, size);
+  // lattice value noise that wraps at the tile edge
+  const lattice = (x: number, y: number, cells: number, seed: number) => {
+    const fx = (x / size) * cells;
+    const fy = (y / size) * cells;
+    const xi = Math.floor(fx);
+    const yi = Math.floor(fy);
+    const u = smooth(fx - xi);
+    const v = smooth(fy - yi);
+    const at = (i: number, j: number) => hash2(((i % cells) + cells) % cells, ((j % cells) + cells) % cells, seed);
+    return lerp(lerp(at(xi, yi), at(xi + 1, yi), u), lerp(at(xi, yi + 1), at(xi + 1, yi + 1), u), v);
+  };
+  let s = 9173;
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      let n: number;
+      if (kind === 'soft') n = 0.55 * lattice(x, y, 16, 11) + 0.3 * lattice(x, y, 32, 29) + 0.15 * lattice(x, y, 64, 47);
+      else {
+        s = (Math.imul(s, 1103515245) + 12345) >>> 0;
+        n = ((s >>> 16) & 255) / 255;
+      }
+      const v = Math.round(255 * n);
+      const i = (y * size + x) * 4;
+      img.data[i] = v;
+      img.data[i + 1] = v;
+      img.data[i + 2] = v;
+      img.data[i + 3] = 255;
+    }
+  }
+  tile.ctx.putImageData(img, 0, 0);
+  return tile.canvas;
+}
+
+/** An opaque grey noise pattern: 'soft' = 3-octave value noise (256² tile), 'fine' = per-pixel grain (128²). */
+export function noisePattern(ctx: CanvasRenderingContext2D, kind: NoiseKind): CanvasPattern | null {
+  if (noisePatterns.has(kind)) return noisePatterns.get(kind)!;
+  let pat: CanvasPattern | null = null;
+  try {
+    const tile = buildNoiseTile(kind);
+    if (tile && typeof ctx.createPattern === 'function') pat = ctx.createPattern(tile as CanvasImageSource, 'repeat');
+  } catch {
+    pat = null;
+  }
+  noisePatterns.set(kind, pat);
+  return pat;
+}
+
+/**
+ * Break up a flat fill: blend a noise pattern over the rect (multiply by default, so it only
+ * darkens, by up to `alpha`). `cell` is the size of one tile pixel in the current units. Only use
+ * a blend mode over opaque pixels; over transparent ones the pattern itself would be painted.
+ */
+export function noiseFill(
+  ctx: CanvasRenderingContext2D, kind: NoiseKind, x: number, y: number, w: number, h: number,
+  cell: number, alpha: number, op: GlobalCompositeOperation = 'multiply',
+): void {
+  const pat = noisePattern(ctx, kind);
+  if (!pat || !(cell > 0)) return;
+  ctx.save();
+  ctx.globalCompositeOperation = op;
+  ctx.globalAlpha = ctx.globalAlpha * alpha;
+  ctx.scale(cell, cell);
+  ctx.fillStyle = pat;
+  ctx.fillRect(x / cell, y / cell, w / cell, h / cell);
+  ctx.restore();
+}
+
+/** A soft-edged line: stacked strokes that add up to `alpha` at the core and fall off across `width`. */
+export function softStroke(
+  ctx: CanvasRenderingContext2D, pts: ReadonlyArray<readonly [number, number]>, width: number, color: RGB, alpha: number, steps = 4,
+): void {
+  if (pts.length < 2 || alpha <= 0.002) return;
+  const per = 1 - Math.pow(1 - Math.min(0.98, alpha), 1 / steps);
+  ctx.strokeStyle = rgba(color, per);
+  for (let i = 0; i < steps; i++) {
+    ctx.lineWidth = Math.max(0.5, width * (1 - (i / steps) * 0.86));
+    ctx.beginPath();
+    smoothOpenPath(ctx, pts);
+    ctx.stroke();
+  }
+}

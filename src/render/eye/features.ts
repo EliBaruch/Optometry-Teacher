@@ -169,6 +169,55 @@ export function lesionSpot(seed: number, kind: 'ulcer' | 'infiltrate' | 'fb'): {
 }
 
 /**
+ * Keratoconus cone apex (mm, image coords): inferior-central, a little nasal. Same recipe as the
+ * slit-lamp game's own cone overlay, so both put the cone in the same place for the same seed.
+ */
+export function coneSpot(seed: number, nasal: 1 | -1): { x: number; y: number } {
+  const rng = createRng(seed ^ 0xc0ae);
+  return { x: rng.float(-0.4, 0.4) + nasal * 0.2, y: rng.float(1.2, 1.9) };
+}
+
+/**
+ * Superior pannus: fine vessels that leave the limbal arcades between ~10 and 2 o'clock and run
+ * radially 1–3 mm onto the clear cornea, ending in loops / fine branches. mm, image coords.
+ */
+export function pannusVessels(seed: number): { pts: Pt[]; width: number }[] {
+  const rng = createRng(seed ^ 0x9a22);
+  const out: { pts: Pt[]; width: number }[] = [];
+  const n = 26;
+  for (let i = 0; i < n; i++) {
+    // densest at 12 o'clock, thinning toward 10 and 2
+    const u = (i + rng.float(0.15, 0.85)) / n;
+    const a = -Math.PI / 2 + (u - 0.5) * 2 * 1.05;
+    const reach = (1.0 + 2.0 * rng.next()) * (1 - Math.abs(u - 0.5) * 0.9);
+    const r0 = CORNEA_R + rng.float(0.6, 1.1);
+    const r1 = CORNEA_R - Math.max(0.6, reach);
+    const steps = 9;
+    let ang = a;
+    const pts: Pt[] = [];
+    for (let k = 0; k <= steps; k++) {
+      const r = r0 + (r1 - r0) * (k / steps);
+      ang += rng.float(-0.018, 0.018);
+      pts.push([Math.cos(ang) * r, Math.sin(ang) * r]);
+    }
+    out.push({ pts, width: rng.float(0.035, 0.07) });
+    // a terminal twig or loop at the leading edge
+    if (rng.chance(0.6)) {
+      const [ex, ey] = pts[pts.length - 3]!;
+      const side = rng.chance(0.5) ? 1 : -1;
+      const tw: Pt[] = [[ex, ey]];
+      for (let k = 1; k <= 3; k++) {
+        const r = Math.hypot(ex, ey) - k * 0.22;
+        const aa = Math.atan2(ey, ex) + side * k * 0.03;
+        tw.push([Math.cos(aa) * r, Math.sin(aa) * r]);
+      }
+      out.push({ pts: tw, width: 0.03 });
+    }
+  }
+  return out;
+}
+
+/**
  * Where a lid lump sits (mm from the corneal centre, image coords). x is in the nasal
  * direction for +nasal (multiply by the eye's nasal sign); a hordeolum points at the
  * upper lid margin, a chalazion lies in the tarsus a few mm above it.

@@ -112,12 +112,19 @@ export function eyeStateFromFindings(f: PatientFindings, eye: Eye, opts: EyeStat
     discharge,
     lidSwelling,
     lidMarginRed: lids.has('anterior-blepharitis') || lids.has('meibomian-dysfunction'),
-    cornealHaze: cornea.has('edema') ? 0.7 : cornea.has('pannus') ? 0.25 : 0,
+    // pannus is a superior peripheral vascular ingrowth, not a whole-cornea haze (that would read as oedema)
+    cornealHaze: cornea.has('edema') ? 0.7 : 0,
+    pannus: cornea.has('pannus'),
+    // a pseudodendrite is drawn along the same branches, but raised, bulb-less and poorly staining
     dendrite: cornea.has('dendrite') || cornea.has('pseudodendrite'),
+    pseudodendrite: cornea.has('pseudodendrite') && !cornea.has('dendrite'),
+    fleischerRing: cornea.has('fleischer-ring'),
+    vogtStriae: cornea.has('vogt-striae'),
     ulcer: cornea.has('ulcer') ? 'ulcer' : cornea.has('infiltrate') ? 'infiltrate' : 'none',
     keraticPrecipitates: cornea.has('keratic-precipitates'),
     abrasion: cornea.has('abrasion'),
-    foreignBody: cornea.has('foreign-body') || cornea.has('rust-ring'),
+    // a rust ring may be left after the particle is removed: only a charted foreign body draws the speck
+    foreignBody: cornea.has('foreign-body'),
     rustRing: cornea.has('rust-ring'),
     punctateKeratitis: cornea.has('punctate-keratitis'),
     hypopyon: ac.hypopyon ? 0.14 : 0,

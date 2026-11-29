@@ -7,8 +7,8 @@
  */
 import { createRng } from '@core';
 import { hexToRgb, mix, rgba } from './color';
-import { kpDots, lesionSpot, sunCellCount, vanHerickRatio } from './features';
-import type { EyeGeometry } from './geometry';
+import { coneSpot, kpDots, lesionSpot, sunCellCount, vanHerickRatio } from './features';
+import { nasalSign, type EyeGeometry } from './geometry';
 import { drawIrisTexture } from './iris';
 import { ANATOMY, type EyeState } from './types';
 
@@ -159,9 +159,12 @@ export function drawSlitBeam(ctx: CanvasRenderingContext2D, g: EyeGeometry, s: E
     if (Math.abs(sp.x - xm) < sp.r * 1.2 && yy > y0 && yy < y1) {
       const row = rowAt(yy);
       const cxp = (row.e0 + row.e1) / 2;
+      // a dense creamy (ulcer) or grey-white (infiltrate) stromal opacity scatters the beam, soft-edged
       const gr = ctx.createRadialGradient(cxp, yy, 0, cxp, yy, sp.r * pxmm);
-      gr.addColorStop(0, 'rgba(255,255,250,0.9)');
-      gr.addColorStop(1, 'rgba(255,255,250,0)');
+      const col = s.ulcer === 'ulcer' ? '250,244,222' : '236,238,236';
+      gr.addColorStop(0, `rgba(${col},${s.ulcer === 'ulcer' ? 0.7 : 0.5})`);
+      gr.addColorStop(0.55, `rgba(${col},${s.ulcer === 'ulcer' ? 0.36 : 0.24})`);
+      gr.addColorStop(1, `rgba(${col},0)`);
       ctx.fillStyle = gr;
       ctx.beginPath();
       ctx.ellipse(cxp, yy, Math.abs(row.e1 - row.e0), sp.r * pxmm, 0, 0, Math.PI * 2);
@@ -174,18 +177,57 @@ export function drawSlitBeam(ctx: CanvasRenderingContext2D, g: EyeGeometry, s: E
       if (Math.abs(d.x - xm) > beam.width / 2 + 0.3) continue;
       const yy = iy + d.y * pxmm;
       if (yy < y0 || yy > y1) continue;
-      ctx.fillStyle = 'rgba(255,255,245,0.95)';
+      // grey-white precipitates on the endothelial face of the section
+      ctx.fillStyle = 'rgba(206,206,196,0.6)';
       ctx.beginPath();
-      ctx.arc(rowAt(yy).e1, yy, Math.max(1, d.r * pxmm * 1.4), 0, Math.PI * 2);
+      ctx.arc(rowAt(yy).e1, yy, Math.max(0.8, d.r * pxmm), 0, Math.PI * 2);
       ctx.fill();
+    }
+  }
+  // Vogt striae: fine vertical stress lines in the deep stroma where the beam crosses the cone
+  if (s.vogtStriae) {
+    const cone = coneSpot(s.irisSeed, nasalSign(s.eye));
+    if (Math.abs(cone.x - xm) < 1.8) {
+      const ya = Math.max(y0, iy + (cone.y - 1.1) * pxmm);
+      const yb = Math.min(y1, iy + (cone.y + 1.1) * pxmm);
+      if (yb > ya) {
+        ctx.save();
+        ctx.lineWidth = Math.max(0.6, pxmm * 0.03);
+        const sg = ctx.createLinearGradient(0, ya, 0, yb);
+        sg.addColorStop(0, 'rgba(255,250,236,0)');
+        sg.addColorStop(0.3, 'rgba(255,250,236,0.5)');
+        sg.addColorStop(0.7, 'rgba(255,250,236,0.5)');
+        sg.addColorStop(1, 'rgba(255,250,236,0)');
+        ctx.strokeStyle = sg;
+        for (const f of [0.58, 0.7, 0.82]) {
+          ctx.beginPath();
+          for (let yy = ya, i = 0; yy <= yb; yy += step, i++) {
+            const r = rowAt(yy);
+            const x = r.e0 + (r.e1 - r.e0) * f;
+            if (i) ctx.lineTo(x, yy);
+            else ctx.moveTo(x, yy);
+          }
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
     }
   }
 
   // 2 · anterior chamber: optically empty unless flare (Tyndall haze) / cells
   const acBand = () => band((r) => r.e1, (r) => r.i0);
   if (s.acFlare > 0) {
+    // Tyndall: a milky haze filling the beam's path through the chamber, like a beam through smoke
     acBand();
-    ctx.fillStyle = fadeY(0.04 + s.acFlare * 0.065, [215, 225, 255]);
+    ctx.fillStyle = fadeY(0.04 + s.acFlare * 0.07, [232, 234, 238]);
+    ctx.fill();
+    const mid = rowAt((y0 + y1) / 2);
+    const xg = ctx.createLinearGradient(mid.e1, 0, mid.i0, 0);
+    xg.addColorStop(0, 'rgba(236,236,240,0)');
+    xg.addColorStop(0.5, `rgba(236,236,240,${(0.012 * s.acFlare).toFixed(3)})`);
+    xg.addColorStop(1, 'rgba(236,236,240,0)');
+    acBand();
+    ctx.fillStyle = xg;
     ctx.fill();
   }
   const cells = sunCellCount(s.acCells);
@@ -206,7 +248,7 @@ export function drawSlitBeam(ctx: CanvasRenderingContext2D, g: EyeGeometry, s: E
       const x = row.e1 + (row.i0 - row.e1) * u + Math.sin(t * 1.7 + i) * pxmm * 0.03;
       ctx.fillStyle = `rgba(255,255,250,${rng.float(0.7, 1).toFixed(2)})`;
       ctx.beginPath();
-      ctx.arc(x, yy, Math.max(0.5 / mag, pxmm * rng.float(0.018, 0.035)), 0, Math.PI * 2);
+      ctx.arc(x, yy, Math.max(0.45 / mag, pxmm * rng.float(0.014, 0.028)), 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();
@@ -225,38 +267,99 @@ export function drawSlitBeam(ctx: CanvasRenderingContext2D, g: EyeGeometry, s: E
   ctx.fillStyle = fadeY(0.3, mix(hexToRgb(s.irisColor), [255, 240, 220], 0.45));
   ctx.fillRect(ix - R * 2, y0, R * 4, y1 - y0);
   ctx.restore();
+  ctx.restore();
+
+  // lens optical section through the pupil: a parallelepiped as deep as the lens, with its zones —
+  // bright anterior capsule, dim cortex, a denser nucleus, the fainter posterior capsule
+  ctx.save();
   ctx.beginPath();
   ctx.arc(ix, iy, g.pupilR, 0, Math.PI * 2);
   ctx.clip();
   const o = Math.max(0, Math.min(1, s.lensOpacity));
   const nuclear = s.lensType === 'nuclear';
-  ctx.fillStyle = fadeY(0.16 + (nuclear ? o * 0.4 : s.lensType === 'none' ? 0 : 0.08), nuclear ? mix([200, 210, 230], [220, 165, 70], 0.3 + o * 0.6) : [190, 205, 235]);
-  ctx.fillRect(ix - R, y0, R * 2, y1 - y0);
-  band((r) => r.i0, (r) => r.i0 + dir * lineW);
-  ctx.fillStyle = fadeY(0.8, [240, 245, 255]);
-  ctx.fill();
+  const kd = k * pxmm * dir;
+  const zone = (d0: number, d1: number, alpha: number, rgb: readonly [number, number, number] | number[]) => {
+    band((r) => r.i0 + d0 * kd, (r) => r.i0 + d1 * kd + dir * bw);
+    ctx.fillStyle = fadeY(alpha, rgb);
+    ctx.fill();
+  };
+  const opq = s.lensType === 'none' ? 0 : 0.05;
+  zone(0, 3.8, 0.05 + opq, [190, 205, 235]); // cortex
+  zone(0.9, 2.9, 0.07 + opq + (nuclear ? o * 0.4 : 0), nuclear ? mix([200, 210, 230], [220, 165, 70], 0.3 + o * 0.6) : [205, 214, 236]); // nucleus
+  const line = (d: number, alpha: number, w: number) => {
+    band((r) => r.i0 + d * kd, (r) => r.i0 + d * kd + dir * w);
+    ctx.fillStyle = fadeY(alpha, [235, 240, 255]);
+    ctx.fill();
+  };
+  line(0, 0.8, lineW); // anterior capsule
+  line(0.45, 0.16, bw); // zones of discontinuity
+  line(3.3, 0.14, bw);
+  line(3.8, 0.32, lineW + bw); // posterior capsule
   if (s.lensType === 'cortical' && o > 0) {
+    // feathered cortical shards, anterior and posterior to the nucleus
     const rng = createRng(s.irisSeed ^ 0xc0e7);
     for (let i = 0; i < 5 + o * 8; i++) {
       const yy = rng.float(y0, y1);
-      ctx.fillStyle = `rgba(255,255,250,${(0.4 + o * 0.5).toFixed(2)})`;
-      ctx.fillRect(ix - R, yy, R * 2, Math.max(1, pxmm * rng.float(0.05, 0.18)));
+      const r = rowAt(yy);
+      const d = rng.chance(0.6) ? rng.float(0.1, 0.8) : rng.float(2.95, 3.6);
+      const x = r.i0 + d * kd + dir * rng.float(0, bw);
+      // a spoke crossing the section: a soft, vertically drawn-out white patch in the cortex
+      const wx = Math.max(1, (0.15 + rng.next() * 0.25) * k * pxmm);
+      const h = pxmm * rng.float(0.3, 0.9);
+      const sg = ctx.createRadialGradient(x, yy, 0, x, yy, h);
+      sg.addColorStop(0, `rgba(255,255,250,${(0.3 + o * 0.35).toFixed(2)})`);
+      sg.addColorStop(1, 'rgba(255,255,250,0)');
+      ctx.fillStyle = sg;
+      ctx.save();
+      ctx.translate(x, yy);
+      ctx.scale(wx / h, 1);
+      ctx.translate(-x, -yy);
+      ctx.beginPath();
+      ctx.arc(x, yy, h, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
     }
   }
   ctx.restore();
 
   // 4 · gravity levels in the AC catch the beam
-  for (const [frac, col] of [[s.hypopyon ?? 0, [255, 250, 235]], [s.hyphema ?? 0, [210, 40, 40]]] as const) {
+  for (const [frac, col] of [[s.hypopyon ?? 0, [244, 236, 206]], [s.hyphema ?? 0, [168, 36, 34]]] as const) {
     if (frac <= 0) continue;
     const top = iy + R - frac * 2 * R;
     ctx.save();
     acBand();
     ctx.clip();
-    ctx.fillStyle = rgba(col as [number, number, number], 0.75);
+    ctx.fillStyle = rgba(col as [number, number, number], 0.7);
     ctx.fillRect(ix - R * 2, top, R * 4, R * 2);
     ctx.restore();
   }
   ctx.restore();
+
+  // sclerotic scatter: where the beam meets the limbus the sclera glows, and a faint halo runs round the limbus
+  const lim = Math.max(0, Math.min(1, (Math.abs(xn) - 0.8) / 0.18));
+  if (lim > 0) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.beginPath();
+    ctx.rect(ix - R * 3, iy - R * 3, R * 6, R * 6);
+    ctx.ellipse(ix, iy, R * g.foreX, R * g.foreY, 0, 0, Math.PI * 2, true);
+    ctx.clip();
+    const cy = Math.sqrt(Math.max(0, R * R - (bx - ix) ** 2)) * g.foreY;
+    for (const py of [iy - cy, iy + cy]) {
+      const gr = ctx.createRadialGradient(bx, py, 0, bx, py, pxmm * 1.3);
+      gr.addColorStop(0, `rgba(255,245,230,${(0.38 * lim).toFixed(3)})`);
+      gr.addColorStop(0.4, `rgba(255,245,230,${(0.14 * lim).toFixed(3)})`);
+      gr.addColorStop(1, 'rgba(255,245,230,0)');
+      ctx.fillStyle = gr;
+      ctx.fillRect(bx - pxmm * 1.3, py - pxmm * 1.3, pxmm * 2.6, pxmm * 2.6);
+    }
+    ctx.strokeStyle = `rgba(255,255,255,${(0.15 * lim).toFixed(3)})`;
+    ctx.lineWidth = pxmm * 0.35;
+    ctx.beginPath();
+    ctx.ellipse(ix, iy, R * g.foreX + pxmm * 0.18, R * g.foreY + pxmm * 0.18, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
 
   // specular reflection of the beam on the tear film
   ctx.save();

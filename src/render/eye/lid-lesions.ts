@@ -3,8 +3,8 @@
  *
  *  · vesicles (herpes zoster / simplex): clusters of small tense clear blisters, some
  *    cloudy or umbilicated, others already crusted, on a blotchy erythematous base;
- *  · hordeolum (stye): hot, red, glossy swelling that points AT the lid margin, with a
- *    yellow pus point at a lash root, the margin pushed down beneath it;
+ *  · hordeolum (stye): tender, diffuse red swelling of the lid at the margin, fading into
+ *    oedematous pink skin, with a small yellow pus point at a lash root;
  *  · chalazion: a firm, round, skin-coloured nodule IN the tarsus, a few mm above the
  *    margin, smooth and quiet (no redness), casting its own small shadow.
  *
@@ -95,9 +95,9 @@ function drawVesicles(ctx: CanvasRenderingContext2D, g: EyeGeometry, s: EyeState
     const ys = patches.map((p) => p.y);
     const mx = (Math.min(...xs) + Math.max(...xs)) / 2;
     const my = ys.reduce((a, b) => a + b, 0) / ys.length;
-    ctx.fillStyle = 'rgba(200,80,78,0.22)';
+    ctx.fillStyle = 'rgba(200,80,78,0.28)';
     ctx.beginPath();
-    smoothClosedPath(ctx, blob(rng, mx, my, (Math.max(...xs) - Math.min(...xs)) / 2 + pxmm * 3, pxmm * 4.2, 16, 0.18));
+    smoothClosedPath(ctx, blob(rng, mx, my, (Math.max(...xs) - Math.min(...xs)) / 2 + pxmm * 3.8, pxmm * 5, 16, 0.18));
     ctx.fill();
   }
   for (const p of patches) {
@@ -112,16 +112,18 @@ function drawVesicles(ctx: CanvasRenderingContext2D, g: EyeGeometry, s: EyeState
   }
   if ('filter' in ctx) ctx.filter = 'none';
   for (const v of vesicles) {
-    const { x, y, r } = v;
+    // drawn a little fuller than the site radius so each cluster reads as confluent grouped blisters
+    const { x, y } = v;
+    const r = v.r * 1.3;
     if (v.kind === 'crust' || v.kind === 'haemorrhagic-crust') {
       const pts = blob(rng, x, y, r * 1.25, r * 1.0, 10, 0.32);
       ctx.beginPath();
       smoothClosedPath(ctx, pts);
       const hem = v.kind === 'haemorrhagic-crust';
       const gr = ctx.createRadialGradient(x - r * 0.3, y - r * 0.3, 0, x, y, r * 1.3);
-      gr.addColorStop(0, hem ? 'rgb(140,46,36)' : 'rgb(214,160,84)');
-      gr.addColorStop(0.6, hem ? 'rgb(96,22,20)' : 'rgb(170,104,48)');
-      gr.addColorStop(1, hem ? 'rgb(70,14,14)' : 'rgb(120,66,30)');
+      gr.addColorStop(0, hem ? 'rgb(120,34,30)' : 'rgb(206,152,82)');
+      gr.addColorStop(0.6, hem ? 'rgb(84,18,18)' : 'rgb(164,100,46)');
+      gr.addColorStop(1, hem ? 'rgb(58,10,12)' : 'rgb(116,62,30)');
       ctx.fillStyle = gr;
       ctx.fill();
       ctx.strokeStyle = 'rgba(70,30,20,0.45)';
@@ -140,9 +142,9 @@ function drawVesicles(ctx: CanvasRenderingContext2D, g: EyeGeometry, s: EyeState
     // tense dome: clear fluid (or cloudy, turning pustular)
     const cloudy = v.kind === 'cloudy';
     const gr = ctx.createRadialGradient(x - r * 0.3, y - r * 0.35, r * 0.05, x, y, r);
-    gr.addColorStop(0, cloudy ? 'rgba(252,244,210,0.98)' : 'rgba(255,250,238,0.78)');
-    gr.addColorStop(0.6, cloudy ? 'rgba(240,220,160,0.95)' : 'rgba(248,214,198,0.45)');
-    gr.addColorStop(1, cloudy ? 'rgba(214,176,110,0.9)' : 'rgba(226,150,140,0.62)');
+    gr.addColorStop(0, cloudy ? 'rgba(250,240,206,0.95)' : 'rgba(255,250,240,0.7)');
+    gr.addColorStop(0.6, cloudy ? 'rgba(238,216,158,0.9)' : 'rgba(246,212,198,0.38)');
+    gr.addColorStop(1, cloudy ? 'rgba(212,174,110,0.88)' : 'rgba(222,146,136,0.6)');
     ctx.fillStyle = gr;
     ctx.beginPath();
     ctx.arc(x, y, r, 0, TAU);
@@ -173,9 +175,9 @@ function drawChalazion(ctx: CanvasRenderingContext2D, g: EyeGeometry, s: EyeStat
   ctx.save();
   // its own cast shadow, below and to the side (light from the upper left)
   if ('filter' in ctx) ctx.filter = `blur(${(pxmm * 0.45).toFixed(1)}px)`;
-  ctx.fillStyle = rgba(shade(tone, 0.5), 0.35);
+  ctx.fillStyle = rgba(shade(tone, 0.55), 0.26);
   ctx.beginPath();
-  ctx.ellipse(x + r * 0.2, y + r * 0.28, r * 1.1, r * 0.9, 0, 0, TAU);
+  ctx.ellipse(x + r * 0.15, y + r * 0.32, r * 1.1, r * 0.85, 0, 0, TAU);
   ctx.fill();
   if ('filter' in ctx) ctx.filter = 'none';
   // firm, smooth, rounded lump under normal-coloured skin: the skin rises over it and
@@ -184,16 +186,16 @@ function drawChalazion(ctx: CanvasRenderingContext2D, g: EyeGeometry, s: EyeStat
   ctx.beginPath();
   smoothClosedPath(ctx, pts);
   const gr = ctx.createRadialGradient(x - r * 0.35, y - r * 0.38, r * 0.05, x, y, r * 1.12);
-  gr.addColorStop(0, rgba(shade(mix(tone, [250, 236, 214], 0.2), 1.1)));
-  gr.addColorStop(0.5, rgba(mix(tone, [240, 222, 200], 0.1)));
-  gr.addColorStop(0.82, rgba(shade(tone, 0.9), 0.8));
-  gr.addColorStop(1, rgba(shade(tone, 0.85), 0));
+  gr.addColorStop(0, rgba(shade(mix(tone, [250, 236, 214], 0.14), 1.05), 0.9));
+  gr.addColorStop(0.5, rgba(mix(tone, [240, 222, 200], 0.06), 0.8));
+  gr.addColorStop(0.82, rgba(shade(tone, 0.94), 0.5));
+  gr.addColorStop(1, rgba(shade(tone, 0.9), 0));
   ctx.fillStyle = gr;
   ctx.fill();
   // terminator shadow on the lower-right flank
   const sh = ctx.createRadialGradient(x - r * 0.45, y - r * 0.5, r * 0.9, x - r * 0.2, y - r * 0.25, r * 1.5);
   sh.addColorStop(0, rgba(shade(tone, 0.6), 0));
-  sh.addColorStop(0.5, rgba(shade(tone, 0.6), 0.3));
+  sh.addColorStop(0.5, rgba(shade(tone, 0.62), 0.2));
   sh.addColorStop(1, rgba(shade(tone, 0.6), 0));
   ctx.fillStyle = sh;
   ctx.beginPath();
@@ -201,9 +203,9 @@ function drawChalazion(ctx: CanvasRenderingContext2D, g: EyeGeometry, s: EyeStat
   ctx.fill();
   // stretched-skin sheen
   if ('filter' in ctx) ctx.filter = `blur(${(pxmm * 0.12).toFixed(1)}px)`;
-  ctx.fillStyle = 'rgba(255,250,240,0.3)';
+  ctx.fillStyle = 'rgba(255,250,240,0.18)';
   ctx.beginPath();
-  ctx.ellipse(x - r * 0.35, y - r * 0.4, r * 0.42, r * 0.22, -0.5, 0, TAU);
+  ctx.ellipse(x - r * 0.3, y - r * 0.38, r * 0.5, r * 0.26, -0.5, 0, TAU);
   ctx.fill();
   if ('filter' in ctx) ctx.filter = 'none';
   ctx.restore();
@@ -212,56 +214,60 @@ function drawChalazion(ctx: CanvasRenderingContext2D, g: EyeGeometry, s: EyeStat
 function drawHordeolumSwelling(ctx: CanvasRenderingContext2D, g: EyeGeometry, s: EyeState): void {
   const { pxmm } = g;
   const { x, r, marginY } = lumpAt(g, s.irisSeed, 'hordeolum');
-  const cy = marginY - r * 0.55;
+  const tone: RGB = hexToRgb(s.skinTone ?? '#d3a183');
+  const cy = marginY - r * 0.5;
   ctx.save();
-  // surrounding cellulitic flush fading into the lid
-  const halo = ctx.createRadialGradient(x, cy, r * 0.4, x, cy, r * 3.2);
-  halo.addColorStop(0, 'rgba(212,72,64,0.55)');
-  halo.addColorStop(0.5, 'rgba(212,82,72,0.25)');
-  halo.addColorStop(1, 'rgba(212,82,72,0)');
+  // wide, soft erythema (r ≈ 5 mm) of the oedematous lid round the infected follicle
+  const R = pxmm * 5.2;
+  const halo = ctx.createRadialGradient(x, cy, r * 0.3, x, cy, R);
+  halo.addColorStop(0, 'rgba(214,86,74,0.5)');
+  halo.addColorStop(0.45, 'rgba(214,92,80,0.24)');
+  halo.addColorStop(1, 'rgba(214,92,80,0)');
   ctx.fillStyle = halo;
-  ctx.fillRect(x - r * 3.5, cy - r * 3.5, r * 7, r * 7);
-  // hot, tense, glossy swelling sitting on the margin: lit from the upper left, darker red below
-  const body = blob(createRng(s.irisSeed ^ 0x40d), x, cy, r * 1.3, r * 0.95, 14, 0.06);
+  ctx.fillRect(x - R, cy - R, R * 2, R * 2);
+  // a low, tense dome of flushed lid skin at the margin: matte, no glossy sphere
+  const body = blob(createRng(s.irisSeed ^ 0x40d), x, cy, r * 1.35, r * 0.85, 14, 0.08);
   ctx.beginPath();
   smoothClosedPath(ctx, body);
-  const gr = ctx.createRadialGradient(x - r * 0.35, cy - r * 0.4, r * 0.1, x, cy, r * 1.3);
-  gr.addColorStop(0, 'rgba(238,142,126,0.92)');
-  gr.addColorStop(0.4, 'rgba(222,98,86,0.86)');
-  gr.addColorStop(0.72, 'rgba(200,70,64,0.55)');
-  gr.addColorStop(1, 'rgba(200,70,64,0)');
+  const gr = ctx.createRadialGradient(x - r * 0.2, cy - r * 0.25, r * 0.1, x, cy, r * 1.35);
+  gr.addColorStop(0, rgba(mix(tone, [228, 112, 98], 0.55), 0.7));
+  gr.addColorStop(0.6, rgba(mix(tone, [214, 100, 90], 0.45), 0.45));
+  gr.addColorStop(1, rgba(mix(tone, [214, 100, 90], 0.4), 0));
   ctx.fillStyle = gr;
   ctx.fill();
-  if ('filter' in ctx) ctx.filter = `blur(${(pxmm * 0.15).toFixed(1)}px)`;
-  ctx.fillStyle = 'rgba(255,236,226,0.45)';
-  ctx.beginPath();
-  ctx.ellipse(x - r * 0.38, cy - r * 0.4, r * 0.45, r * 0.18, -0.35, 0, TAU);
-  ctx.fill();
-  if ('filter' in ctx) ctx.filter = 'none';
+  // stretched skin: one broad, faint highlight and a soft shade on the lower flank
+  const hl = ctx.createRadialGradient(x - r * 0.35, cy - r * 0.4, 0, x - r * 0.35, cy - r * 0.4, r * 0.75);
+  hl.addColorStop(0, 'rgba(255,238,226,0.14)');
+  hl.addColorStop(1, 'rgba(255,238,226,0)');
+  ctx.fillStyle = hl;
+  ctx.fillRect(x - r * 1.2, cy - r * 1.2, r * 1.7, r * 1.6);
   ctx.restore();
 }
 
 function drawPusPoint(ctx: CanvasRenderingContext2D, g: EyeGeometry, s: EyeState): void {
   const { pxmm } = g;
   const { x, marginY } = lumpAt(g, s.irisSeed, 'hordeolum');
-  const y = marginY - pxmm * 0.45;
-  const pr = pxmm * 0.42;
+  const y = marginY - pxmm * 0.35;
+  const pr = pxmm * 0.28;
   ctx.save();
-  ctx.fillStyle = 'rgba(190,40,40,0.75)';
+  const ring = ctx.createRadialGradient(x, y, pr * 0.6, x, y, pr * 2);
+  ring.addColorStop(0, 'rgba(196,52,48,0.5)');
+  ring.addColorStop(1, 'rgba(196,52,48,0)');
+  ctx.fillStyle = ring;
   ctx.beginPath();
-  ctx.ellipse(x, y, pr * 1.6, pr * 1.35, 0, 0, TAU);
+  ctx.arc(x, y, pr * 2, 0, TAU);
   ctx.fill();
   const gr = ctx.createRadialGradient(x - pr * 0.3, y - pr * 0.3, 0, x, y, pr);
-  gr.addColorStop(0, 'rgb(255,250,210)');
-  gr.addColorStop(0.6, 'rgb(244,214,110)');
-  gr.addColorStop(1, 'rgb(214,170,70)');
+  gr.addColorStop(0, 'rgb(252,242,196)');
+  gr.addColorStop(0.6, 'rgb(240,210,120)');
+  gr.addColorStop(1, 'rgba(220,180,90,0.85)');
   ctx.fillStyle = gr;
   ctx.beginPath();
   ctx.arc(x, y, pr, 0, TAU);
   ctx.fill();
-  ctx.fillStyle = 'rgba(255,255,255,0.85)';
+  ctx.fillStyle = 'rgba(255,255,255,0.6)';
   ctx.beginPath();
-  ctx.ellipse(x - pr * 0.35, y - pr * 0.4, pr * 0.3, pr * 0.18, -0.5, 0, TAU);
+  ctx.ellipse(x - pr * 0.35, y - pr * 0.4, pr * 0.26, pr * 0.15, -0.5, 0, TAU);
   ctx.fill();
   // the lash it grows from emerges through the pus point
   ctx.strokeStyle = 'rgba(30,18,12,0.85)';

@@ -66,13 +66,16 @@ export function createPainter(canvas: HTMLCanvasElement): LampPainter {
     const tech = technique(s);
     const f = [p.eye, tech, s.filter, s.lightsOff ? 1 : 0, st.acCells, st.acFlare, st.keraticPrecipitates ? 1 : 0, st.punctateKeratitis ? 1 : 0,
       st.dendrite ? 1 : 0, st.abrasion ? 1 : 0, st.ulcer, st.cornealHaze, st.lensOpacity, st.lensType, st.hypopyon, st.hyphema,
-      st.papillae ? 1 : 0, st.follicles ? 1 : 0, st.lowerLidDown ?? 0, st.irisNeovascularization ? 1 : 0, st.pupilShape, st.foreignBody ? 1 : 0, st.pupilMm.toFixed(1)].join('|');
+      st.papillae ? 1 : 0, st.follicles ? 1 : 0, st.lowerLidDown ?? 0, st.irisNeovascularization ? 1 : 0, st.pupilShape, st.foreignBody ? 1 : 0, st.pupilMm.toFixed(1),
+      st.rustRing ? 1 : 0, st.pseudodendrite ? 1 : 0, st.pannus ? 1 : 0, st.irisNevus ? 1 : 0].join('|');
     if (tech === 'section' || tech === 'conical') return `${f}|${s.widthMm.toFixed(2)}|${s.angle}|${p.pan.x.toFixed(2)}|${p.pan.y.toFixed(2)}|${p.t.toFixed(1)}`;
     return f;
   };
 
-  const renderWorld = (p: FrameParams, st: EyeState) => {
+  const renderWorld = (p: FrameParams, gated: EyeState) => {
     const s = p.setting;
+    // the lamp draws the keratoconus signs itself (drawConeOverlays, gated by clarity): keep them out of the eye
+    const st: EyeState = { ...gated, fleischerRing: false, vogtStriae: false };
     const tech = technique(s);
     wctx.save();
     wctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -311,14 +314,19 @@ function drawRetro(c: CanvasRenderingContext2D, p: FrameParams, st: EyeState, to
     const a = Math.min(0.92, 0.38 + grade * 0.14) * lit;
     c.fillStyle = `rgba(40,8,6,${a})`;
     if (sign === 'lens/cortical-cataract') {
+      // dark spoke silhouettes, irregular in width and length, clustered inferonasally
+      const infNasal = Math.atan2(1, p.eye === 'OD' ? 1 : -1);
       const spokes = 9 + grade * 2;
       for (let i = 0; i < spokes; i++) {
-        const ang = (i / spokes) * TAU + p.seed * 0.17;
-        const len = pr * (0.45 + ((i * 7) % 5) * 0.1);
+        const u = (i * 0.618 + p.seed * 0.0137) % 1;
+        const ang = i % 3 === 2 ? u * TAU : infNasal + (u - 0.5) * 1.9;
+        const w = 0.035 + ((i * 5) % 4) * 0.022;
+        const len = pr * (0.3 + ((i * 7) % 5) * 0.12);
+        const tip = ang + (((i * 3) % 5) - 2) * 0.03;
         c.beginPath();
-        c.moveTo(o.x + Math.cos(ang - 0.06) * pr * 1.02, o.y + Math.sin(ang - 0.06) * pr * 1.02);
-        c.lineTo(o.x + Math.cos(ang) * (pr - len), o.y + Math.sin(ang) * (pr - len));
-        c.lineTo(o.x + Math.cos(ang + 0.06) * pr * 1.02, o.y + Math.sin(ang + 0.06) * pr * 1.02);
+        c.moveTo(o.x + Math.cos(ang - w) * pr * 1.02, o.y + Math.sin(ang - w) * pr * 1.02);
+        c.quadraticCurveTo(o.x + Math.cos(ang - w * 0.3) * (pr - len * 0.5), o.y + Math.sin(ang - w * 0.3) * (pr - len * 0.5), o.x + Math.cos(tip) * (pr - len), o.y + Math.sin(tip) * (pr - len));
+        c.quadraticCurveTo(o.x + Math.cos(ang + w * 0.3) * (pr - len * 0.5), o.y + Math.sin(ang + w * 0.3) * (pr - len * 0.5), o.x + Math.cos(ang + w) * pr * 1.02, o.y + Math.sin(ang + w) * pr * 1.02);
         c.closePath();
         c.fill();
       }

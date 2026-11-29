@@ -78,6 +78,7 @@ export function createFluoPainter(canvas: HTMLCanvasElement): FluoPainter {
   };
   const keys = { w0: '', wb: '' };
   let lower: { x: number; y: number }[] = [];
+  let upper: { x: number; y: number }[] = [];
   const vctx = canvas.getContext('2d')!;
 
   const sanitize = (b: EyeState, lid: number, stain: StainPattern): EyeState => ({
@@ -105,6 +106,7 @@ export function createFluoPainter(canvas: HTMLCanvasElement): FluoPainter {
       shrink(w0, s0);
       const g = eyeGeometry(WS, WS, st);
       lower = g.lower.map(([x, y]) => ({ x: (x - g.ix) / g.pxmm, y: (y - g.iy) / g.pxmm }));
+      upper = g.upper.map(([x, y]) => ({ x: (x - g.ix) / g.pxmm, y: (y - g.iy) / g.pxmm }));
     }
     const needB = dye && f.cobalt && spread > 0.01;
     const kb = `${lid.toFixed(2)}|${f.stain}`;
@@ -151,20 +153,24 @@ export function createFluoPainter(canvas: HTMLCanvasElement): FluoPainter {
     const cornea = toS(0, 0);
     const R = 5.75 * sc;
     if (dye) {
-      // tear meniscus along the lower lid
-      const pts = lower.slice(4, -4);
-      if (pts.length > 2 && meniscus > 0) {
+      // tear menisci: a bright band along the lower lid, a thinner one under the upper lid (once the
+      // blink has spread the dye). Painted over the blue scene, not added to it, so they stay yellow-green.
+      const menisci: [{ x: number; y: number }[], number, number, number][] = [[lower.slice(4, -4), -0.18, 1, meniscus]];
+      if (spread > 0) menisci.push([upper.slice(5, -5), 0.12, 0.55, meniscus * spread]);
+      for (const [pts, dy, k, amt] of menisci) {
+        if (pts.length <= 2 || amt <= 0) continue;
         c.save();
-        c.globalCompositeOperation = f.cobalt ? 'lighter' : 'source-over';
+        c.globalCompositeOperation = 'source-over';
         c.lineCap = 'round';
         c.lineJoin = 'round';
-        const col = f.cobalt ? '110,255,70' : '255,226,40';
-        const lw = Math.max(2, 0.42 * sc);
-        for (const [w, a] of [[lw * 2.6, 0.12], [lw * 1.5, 0.22], [lw, 0.7]] as const) {
-          c.strokeStyle = `rgba(${col},${a * meniscus})`;
+        const glow = f.cobalt ? '124,252,0' : '255,214,40';
+        const core = f.cobalt ? '200,255,106' : '255,226,40';
+        const lw = Math.max(1.5, 0.42 * sc * k);
+        for (const [w, a, col] of [[lw * 2.6, 0.1, glow], [lw * 1.5, 0.2, glow], [lw, 0.72, core]] as const) {
+          c.strokeStyle = `rgba(${col},${a * amt})`;
           c.lineWidth = w;
           c.beginPath();
-          pts.forEach((p, i) => { const s = toS(p.x, p.y - 0.18); i ? c.lineTo(s.x, s.y) : c.moveTo(s.x, s.y); });
+          pts.forEach((p, i) => { const s = toS(p.x, p.y + dy); i ? c.lineTo(s.x, s.y) : c.moveTo(s.x, s.y); });
           c.stroke();
         }
         c.restore();
@@ -203,12 +209,14 @@ export function createFluoPainter(canvas: HTMLCanvasElement): FluoPainter {
       c.beginPath();
       c.arc(cornea.x, cornea.y, R * 1.01, 0, TAU);
       c.clip();
-      c.globalCompositeOperation = 'lighter';
+      // fluorescent precorneal film: a faint yellow-green veil over the cornea (the eye painter adds its own,
+      // so this only tops it up; brighter behind the barrier filter, which removes the blue glare)
+      c.globalCompositeOperation = 'source-over';
       const wash = c.createRadialGradient(cornea.x, cornea.y, 0, cornea.x, cornea.y, R);
-      const a = (f.barrier ? 0.2 : 0.09) * spread;
-      wash.addColorStop(0, `rgba(90,220,60,${a})`);
-      wash.addColorStop(0.82, `rgba(90,220,60,${a * 1.15})`);
-      wash.addColorStop(1, `rgba(90,220,60,${a * 0.35})`);
+      const a = (f.barrier ? 0.14 : 0.06) * spread;
+      wash.addColorStop(0, `rgba(150,255,80,${a})`);
+      wash.addColorStop(0.82, `rgba(150,255,80,${a * 1.15})`);
+      wash.addColorStop(1, `rgba(150,255,80,${a * 0.35})`);
       c.fillStyle = wash;
       c.fillRect(cornea.x - R, cornea.y - R, R * 2, R * 2);
       c.globalCompositeOperation = 'source-over';
