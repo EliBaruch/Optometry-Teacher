@@ -115,3 +115,22 @@ describe('arcade scene', () => {
   });
 });
 
+
+describe('arcade: system Back', () => {
+  it('closes the game being played and stays in the arcade; with no game open Back is not taken', () => {
+    services.router.go('hub');
+    services.router.go('arcade');
+    mount({ testId: 'tonometry' });
+    expect(calls.mount).toBe(1);
+    expect(document.querySelector('.arcade-modal.is-open')).not.toBeNull();
+    // The router alone closes it: no help from the host's "close the top dialog" needed.
+    act(() => void expect(services.router.systemBack()).toBe(true));
+    act(() => void vi.advanceTimersByTime(400));
+    expect(document.querySelector('.arcade-modal.is-open')).toBeNull();
+    expect(calls.cleanup).toBe(1);
+    expect(services.router.current.get().id).toBe('arcade');
+    // Nothing open any more: the same gesture now goes back to where the player came from.
+    act(() => void services.router.systemBack());
+    expect(services.router.current.get().id).toBe('hub');
+  });
+});

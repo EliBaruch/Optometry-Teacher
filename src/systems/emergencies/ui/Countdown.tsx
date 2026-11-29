@@ -75,8 +75,9 @@ export function Countdown(props: { services: GameServices }) {
     const cd = read();
     if (!cd) return; // the case has just left the chair: keep the last reading until the widget goes
     const next = cd.remainingSec;
-    // Re-render only when the readout or the ring visibly changes.
-    setRem((prev) => (Math.abs(prev - next) >= 0.05 || next === 0 ? next : prev));
+    // Re-render only when the readout or the ring visibly changes (always when the seconds digit does,
+    // so this clock and the exam bar turn over together).
+    setRem((prev) => (Math.abs(prev - next) >= 0.05 || next === 0 || Math.ceil(prev) !== Math.ceil(next) ? next : prev));
     setPaused(cd.paused);
   }, rem > 0);
 

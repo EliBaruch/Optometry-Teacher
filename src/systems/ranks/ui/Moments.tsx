@@ -1,7 +1,7 @@
 import { render } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { signal, type GameServices, type Signal } from '@core';
-import { Button, formatNumber, IconOrText, overlayRoot, RARITY_COLOR, ServicesProvider, useLocale, useReducedMotion, useSignal, useStrings } from '@ui-kit';
+import { Button, formatNumber, IconOrText, overlayRoot, RARITY_COLOR, ServicesProvider, useBackClose, useLocale, useReducedMotion, useSignal, useStrings } from '@ui-kit';
 import { achText, rarityLabel } from '../model/locale';
 import { S } from '../strings';
 import type { Moment } from '../engine';
@@ -199,6 +199,10 @@ function Ceremony({ services, m, onDone }: { services: GameServices; m: Extract<
     services.bus.emit('toast', { message: t.promotedToast(info.rank.title, info.rank.motto), icon: 'crown', tone: 'epic' });
     setTimeout(onDone, reduced ? 0 : 420);
   };
+  // The ceremony covers the whole screen: the browser / Android Back button closes it, like Escape,
+  // instead of walking out of the scene underneath. (Banners and trophy plaques never block play
+  // and leave by themselves, so they do not take Back.)
+  useBackClose(!leaving, () => close.current());
 
   useEffect(() => {
     const prevFocus = document.activeElement as HTMLElement | null;

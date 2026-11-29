@@ -37,3 +37,38 @@ describe('Hebrew slit-lamp tables', () => {
     }
   });
 });
+
+describe('magnifications in Hebrew', () => {
+  const LRI = '⁦';
+  const PDI = '⁩';
+  /** Every magnification ("16×", "25×+") in `s` sits inside a left-to-right isolate, so it cannot flip to "×16". */
+  const magnificationsIsolated = (s: string): boolean => {
+    const bare = s.replace(new RegExp(`${LRI}[^${PDI}]*${PDI}`, 'g'), '');
+    return !/\d×(?![0-9A-Za-z])/.test(bare);
+  };
+  const strings = (v: unknown, out: string[] = []): string[] => {
+    if (typeof v === 'string') out.push(v);
+    else if (typeof v === 'function') {
+      try {
+        const r = (v as (...a: unknown[]) => unknown)('OD', 'x', 'y');
+        if (typeof r === 'string') out.push(r);
+      } catch { /* a helper that needs real arguments: not a plain sentence */ }
+    } else if (v && typeof v === 'object') Object.values(v).forEach((x) => strings(x, out));
+    return out;
+  };
+
+  it('every Hebrew slit-lamp sentence that states a magnification reads "16×", never "×16"', async () => {
+    const { SL } = await import('./strings');
+    const { HINT_HE, SLIT_TEXT_HE, FLUO_TEXT_HE } = await import('./he');
+    const all = [...strings(SL.he), ...strings(HINT_HE), ...strings(SLIT_TEXT_HE), ...strings(FLUO_TEXT_HE), ...strings(PEARL_HE), ...strings(KIND_HE)];
+    const withMag = all.filter((s) => /\d×(?![0-9A-Za-z])/.test(s));
+    expect(withMag.length).toBeGreaterThanOrEqual(12);
+    for (const s of withMag) expect(magnificationsIsolated(s), s).toBe(true);
+    expect(SL.he.regionGuide.cornea).toContain(`ב-${LRI}16×${PDI}:`);
+    expect(HINT_HE.lens).toContain(`${LRI}16×+${PDI}`);
+    // The technique hints the game speaks are the isolated ones.
+    const { techniqueHint } = await import('./model');
+    expect(techniqueHint('chamber/cells', 'he')).toContain(`${LRI}25×${PDI}`);
+    expect(techniqueHint('chamber/cells', 'en')).toContain('25×');
+  });
+});

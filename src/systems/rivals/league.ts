@@ -103,6 +103,99 @@ export function initialState(now: number): RivalsState {
   };
 }
 
+/* ── A save can be hand-edited, imported from elsewhere or damaged ───────────────────────────── */
+
+const GRADES: readonly ScoreBreakdown['grade'][] = ['S', 'A', 'B', 'C', 'D', 'F'];
+const isRec = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+/** A finite number ≥ 0 (anything else reads as `fallback`). */
+const amount = (v: unknown, fallback = 0): number => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : fallback);
+const whole = (v: unknown, fallback = 0): number => Math.floor(amount(v, fallback));
+const text = (v: unknown, fallback = ''): string => (typeof v === 'string' ? v : fallback);
+const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
+const isGrade = (v: unknown): v is ScoreBreakdown['grade'] => GRADES.includes(v as ScoreBreakdown['grade']);
+const isRival = (v: unknown): v is RivalId => typeof v === 'string' && ROSTER.some((r) => r.id === v);
+
+function cleanRivalResult(v: unknown): RivalCaseResult | null {
+  if (!isRec(v) || !isRival(v.rivalId) || !isGrade(v.grade)) return null;
+  const slip = isRec(v.slip) && typeof v.slip.kind === 'string' && typeof v.slip.text === 'string' && typeof v.slip.lesson === 'string'
+    ? ({ kind: v.slip.kind, text: v.slip.text, lesson: v.slip.lesson } as RivalCaseResult['slip'])
+    : undefined;
+  return {
+    rivalId: v.rivalId, total: amount(v.total), max: amount(v.max), grade: v.grade, timeSec: amount(v.timeSec),
+    diagnosisCorrect: v.diagnosisCorrect === true, urgencyCorrect: v.urgencyCorrect === true, chosenDiagnosisId: text(v.chosenDiagnosisId),
+    tests: strings(v.tests) as RivalCaseResult['tests'],
+    ...(slip ? { slip } : {}),
+  };
+}
+
+/** The last patient's comparison is only a display: if any of it cannot be read, there is none to show. */
+function cleanComparison(v: unknown): Comparison | null {
+  if (!isRec(v) || typeof v.caseId !== 'string' || !isRec(v.player) || !isGrade(v.player.grade) || !Array.isArray(v.rivals)) return null;
+  const rivals = v.rivals.map(cleanRivalResult);
+  if (rivals.some((r) => !r)) return null;
+  const p = v.player;
+  return {
+    caseId: v.caseId,
+    at: amount(v.at),
+    player: {
+      total: amount(p.total), max: amount(p.max), grade: p.grade as ScoreBreakdown['grade'], timeSec: amount(p.timeSec), diagnosisCorrect: p.diagnosisCorrect === true,
+      ...(typeof p.chosenDiagnosisId === 'string' ? { chosenDiagnosisId: p.chosenDiagnosisId } : {}),
+    },
+    points: amount(v.points),
+    rivals: rivals as RivalCaseResult[],
+  };
+}
+
+/**
+ * The rivals slice as loaded from the save, with every field the board, the sparkline, the results
+ * panel and the weekly reset read given the type and range they expect. Readable progress is kept
+ * (points, cases, head-to-heads, bests); what cannot be read falls back to a fresh week's value.
+ */
+export function sanitizeState(raw: unknown, now: number): RivalsState {
+  const init = initialState(now);
+  if (!isRec(raw)) return init;
+  const h2h: RivalsState['h2h'] = {};
+  if (isRec(raw.h2h)) {
+    for (const [id, v] of Object.entries(raw.h2h)) if (isRival(id) && isRec(v)) h2h[id] = { w: whole(v.w), l: whole(v.l) };
+  }
+  const trend = isRec(raw.trend) && (raw.trend.dir === 'up' || raw.trend.dir === 'down') ? { dir: raw.trend.dir as 'up' | 'down', at: amount(raw.trend.at) } : null;
+  const w = raw.lastWeek;
+  const lastWeek: WeekSummary | null = isRec(w) && typeof w.weekKey === 'string'
+    ? { weekKey: w.weekKey, rank: Math.max(1, whole(w.rank, 1)), field: Math.max(1, whole(w.field, ROSTER.length + 1)), points: amount(w.points), cases: whole(w.cases), delivered: w.delivered === true }
+    : null;
+  const r = raw.run;
+  const run: RunTally | null = isRec(r) && typeof r.modeId === 'string'
+    ? {
+      modeId: r.modeId, startedAt: amount(r.startedAt, now), points: amount(r.points), cases: whole(r.cases), best: whole(r.best),
+      passed: [...new Set((Array.isArray(r.passed) ? r.passed : []).filter(isRival))], rankBefore: whole(r.rankBefore),
+    }
+    : null;
+  const joined = amount(raw.joinedAt, now);
+  return {
+    weekKey: typeof raw.weekKey === 'string' && Number.isFinite(isoWeekStart(raw.weekKey)) ? raw.weekKey : init.weekKey,
+    joinedAt: joined > 0 ? joined : now,
+    // The field strength stays inside the range nextScale() can ever produce.
+    scale: Math.min(2.2, Math.max(0.45, amount(raw.scale, init.scale))),
+    points: amount(raw.points),
+    cases: whole(raw.cases),
+    correct: whole(raw.correct),
+    // A sparkline point is a moment in time (a positive clock reading) and a score.
+    log: (Array.isArray(raw.log) ? raw.log : []).flatMap((e) => (isRec(e) && typeof e.t === 'number' && Number.isFinite(e.t) && e.t > 0 ? [{ t: e.t, p: amount(e.p) }] : [])),
+    day: text(raw.day, init.day),
+    dayCases: whole(raw.dayCases),
+    h2h,
+    lastRank: whole(raw.lastRank),
+    trend,
+    lastNudgeAt: amount(raw.lastNudgeAt),
+    last: cleanComparison(raw.last),
+    lastWeek,
+    bestRank: typeof raw.bestRank === 'number' && Number.isFinite(raw.bestRank) && raw.bestRank >= 1 ? Math.floor(raw.bestRank) : null,
+    weeksPlayed: whole(raw.weeksPlayed),
+    achievements: [...new Set(strings(raw.achievements))],
+    run,
+  };
+}
+
 /**
  * League points for one case — learning quality only:
  * overall score ratio, plus bonuses for the right diagnosis, the right urgency,

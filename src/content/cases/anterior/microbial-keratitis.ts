@@ -38,7 +38,7 @@ const microbialKeratitisCase: ClinicalCase = {
       OD: { sphere: -3.0, cylinder: 0, axis: 180 },
       OS: { sphere: -3.0, cylinder: 0, axis: 180 },
     },
-    pupils: { sizeLightMm: { OD: 2.5 }, sizeDarkMm: { OD: 4 } },
+    pupils: { sizeLightMm: { OD: 2.5 }, sizeDarkMm: { OD: 4 }, reactivity: { OD: 'sluggish' } },
     anterior: {
       OD: {
         lids: ['lid-edema'],

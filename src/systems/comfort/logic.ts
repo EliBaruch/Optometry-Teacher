@@ -131,9 +131,17 @@ export const INITIAL: ComfortState = {
 export function sanitize(s: Partial<ComfortState> | null | undefined): ComfortState {
   const v = { ...INITIAL, ...(s ?? {}) };
   const num = (x: unknown, d: number) => (typeof x === 'number' && Number.isFinite(x) ? x : d);
+  // A saved moment in time is a positive clock reading. Anything else (a damaged or hand-edited value)
+  // reads as "never": a negative one used to count as an absence of 1e300 days and pay a welcome-back gift.
+  const stamp = (x: unknown): number | null => (typeof x === 'number' && Number.isFinite(x) && x > 0 ? x : null);
+  const w = v.welcome && typeof v.welcome === 'object' ? (v.welcome as Partial<WelcomeNote>) : null;
+  // A pending welcome note is shown as it was saved: every figure on it must be a sane number.
+  const welcome: WelcomeNote | null = w && stamp(w.at) !== null && typeof w.awayMs === 'number' && Number.isFinite(w.awayMs) && w.awayMs >= 0
+    ? { awayMs: w.awayMs, coins: Math.max(0, Math.floor(num(w.coins, 0))), comebackCoins: Math.max(0, Math.floor(num(w.comebackCoins, 0))), at: w.at as number }
+    : null;
   return {
-    lastSeenAt: v.lastSeenAt == null ? null : num(v.lastSeenAt, 0) || null,
-    latestSeenAt: v.latestSeenAt == null ? null : num(v.latestSeenAt, 0) || null,
+    lastSeenAt: stamp(v.lastSeenAt),
+    latestSeenAt: stamp(v.latestSeenAt),
     jar: Math.max(0, num(v.jar, 0)),
     bonus: Math.max(0, Math.floor(num(v.bonus, 0))),
     keptCoins: v.keptCoins == null ? null : Math.max(0, num(v.keptCoins, 0)),
@@ -143,8 +151,8 @@ export function sanitize(s: Partial<ComfortState> | null | undefined): ComfortSt
       next: Math.min(6, Math.max(0, Math.floor(num(v.gift?.next, 0)))),
       totalClaims: Math.max(0, Math.floor(num(v.gift?.totalClaims, 0))),
     },
-    comebackAt: v.comebackAt == null ? null : num(v.comebackAt, 0) || null,
-    welcome: v.welcome && typeof v.welcome === 'object' ? v.welcome : null,
+    comebackAt: stamp(v.comebackAt),
+    welcome,
     dailyDoneDay: typeof v.dailyDoneDay === 'string' ? v.dailyDoneDay : null,
     today: { day: typeof v.today?.day === 'string' ? v.today.day : null, cases: Math.max(0, num(v.today?.cases, 0)) },
     quiet: !!v.quiet,

@@ -33,6 +33,12 @@ node scripts/shot.cjs "?sandbox=minigame/tonometry" out.png   # screenshot one p
 
 `window.__lumen` (router, session, registries) is available in the running app for scripted play-tests.
 
+* While several agents are editing the tree, run scripted in-game checks against a scratch build served
+  with `vite preview` (`npx vite build --outDir <scratch>/dist`, then `npx vite preview --outDir <scratch>/dist --port <port>`):
+  the dev server hot-reloads on every save and resets the game under the script.
+* `npm run check:mod` can print a false "no type errors" when any file has a syntax error. Confirm with
+  `npx tsc --noEmit -p tsconfig.json`.
+
 ## Where things are
 
 Architecture and layer rules: `docs/ARCHITECTURE.md` (enforced by `npm run check:boundaries`).

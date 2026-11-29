@@ -187,3 +187,41 @@ describe('practice', () => {
     }
   });
 });
+
+describe('Hebrew edition wording', () => {
+  it('says macula-on / macula-off in Hebrew, with the chart\'s own terms', async () => {
+    const { S, fix } = await import('./strings');
+    const { reportFor } = await import('./report');
+    const rd = (off: boolean) => withPost({ detachment: { zones: ['superotemporal'], maculaOff: off }, lesions: [{ type: 'retinal-tear', zone: 'superotemporal', density: 1 }] });
+    const he = (off: boolean) => reportFor(rd(off), patient, 'he').filter((l) => l.eye === 'OD');
+    const det = (off: boolean) => he(off).find((l) => l.label === S.he.cLabels.detachment)!;
+    expect(det(true).value).toContain('המקולה מעורבת');
+    expect(det(false).value).toContain('המקולה צמודה');
+    expect(he(true).find((l) => l.label === S.he.cLabels.macula)!.value).toContain('המקולה מעורבת');
+    for (const l of [...he(true), ...he(false)]) expect(`${l.label} ${l.value}`).not.toMatch(/macula/i);
+    // No Hebrew string of the mini-game keeps the Latin term.
+    const all: string[] = [];
+    const walk = (v: unknown) => {
+      if (typeof v === 'string') all.push(v);
+      else if (typeof v === 'function') {
+        for (const arg of [true, false]) {
+          try {
+            const r = (v as (a: unknown, b?: unknown, c?: unknown) => unknown)(arg, 'x', 'y');
+            if (typeof r === 'string') all.push(r);
+          } catch { /* needs real arguments */ }
+        }
+      } else if (v && typeof v === 'object') Object.values(v).forEach(walk);
+    };
+    walk(S.he);
+    expect(all.length).toBeGreaterThan(100);
+    for (const s of all) expect(s, s).not.toMatch(/macula-o(n|ff)/i);
+    expect(S.he.vitText).toBeDefined();
+    // English keeps the clinical shorthand.
+    expect(S.en.detMacula(true)).toBe('macula-off');
+    // Magnifications read "15×" in Hebrew sentences, never "×15".
+    expect(S.he.teaches.some((t) => t.includes('⁦15×⁩') && t.includes('⁦3×⁩'))).toBe(true);
+    expect(fix('he', S.he.modeDirectMsg)).toContain('⁦15×⁩');
+    expect(fix('he', S.he.tipIndirect)).toContain('⁦3×⁩');
+    expect(fix('he', S.he.tipDirect('0'))).toContain('⁦15×⁩');
+  });
+});

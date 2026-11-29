@@ -64,6 +64,25 @@ describe('top-bar chip', () => {
   });
 });
 
+describe('top-bar chip: system Back', () => {
+  it('closes the standing popover first, so the exam room never asks "leave?" for it', () => {
+    // The exam room answers Back itself (it asks before leaving); the popover is opened later, so it is asked first.
+    const exam = vi.fn(() => true);
+    const off = services.router.intercept(exam);
+    mount(<MiniStanding services={services} />);
+    act(() => services.session.start(kase, 'shift'));
+    act(() => (host.querySelector('button.rv-mini') as HTMLButtonElement).click());
+    expect(host.querySelector('.rv-mini__pop')).not.toBeNull();
+    act(() => void expect(services.router.systemBack()).toBe(true));
+    expect(host.querySelector('.rv-mini__pop')).toBeNull();
+    expect(exam).not.toHaveBeenCalled();
+    // With the popover closed the gesture belongs to the exam room again.
+    act(() => void services.router.systemBack());
+    expect(exam).toHaveBeenCalled();
+    off();
+  });
+});
+
 describe('results-extra panel', () => {
   it('shows the per-patient comparison only for the finished patient, with the player’s call', () => {
     services.router.replace('results');

@@ -9,8 +9,8 @@ import {
 import { collectibleDiagnoses, newlyCompletedSets, wingOf } from './catalog';
 import { S, wingText } from './strings';
 import {
-  FRAME_TIERS, FRAME_XP, INITIAL_STATE, acquire, setReward, glimpse, markAllSeen, markSeen, newMilestones, oddsFor, rollRarity,
-  type CollectionState, type Pull,
+  DEFAULT_IRIS, FRAME_TIERS, FRAME_XP, INITIAL_STATE, acquire, setReward, glimpse, markAllSeen, markSeen, newMilestones, oddsFor, rollRarity,
+  sanitizeState, type CollectionState, type Pull,
 } from './model';
 
 export const SYSTEM_ID = 'collection';
@@ -19,7 +19,7 @@ export const SAVE_VERSION = 1;
 export const GALLERY_COLOR = '#ff6ec7';
 export const RARITY_HEX = { common: '#b6c2d9', rare: '#579bfc', epic: '#a25ddc', legendary: '#ffcb00' } as const;
 export const RARITY_NAME = { common: 'Common', rare: 'Rare', epic: 'Epic', legendary: 'Legendary' } as const;
-export const DEFAULT_IRIS = '#4a6b8a';
+export { DEFAULT_IRIS };
 
 export interface CollectionStore {
   services: GameServices;
@@ -40,6 +40,11 @@ export interface StoreOptions {
 
 export function createStore(services: GameServices): CollectionStore {
   const state = services.save.slot<CollectionState>(SAVE_KEY, INITIAL_STATE, { version: SAVE_VERSION });
+  // The save service only checks the top-level types; the cards themselves are checked here, once,
+  // so no Gallery view ever meets a wrong-typed field (a damaged save used to crash the Gallery).
+  const loaded = state.get();
+  const clean = sanitizeState(loaded);
+  if (JSON.stringify(clean) !== JSON.stringify(loaded)) state.set(clean);
   return {
     services,
     state,
@@ -53,7 +58,10 @@ export function createStore(services: GameServices): CollectionStore {
 
 const defaultRoll = (caseId: string, at: number) => createRng(hashString(`collection|${caseId}|${at}`)).next();
 
-/** Handle one completed case. Returns the pull (or null when the diagnosis was missed). */
+/**
+ * Handle one completed case. Returns the pull, or null when no card was earned: the diagnosis was
+ * missed, or it was a guess (right answer, no essential test done: no star, no trophy, no card).
+ */
 export function onCaseCompleted(store: CollectionStore, ev: GameEvents['case:completed'], opts: StoreOptions = {}): Pull | null {
   const { services } = store;
   const { bus, registries, clock } = services;
@@ -61,8 +69,9 @@ export function onCaseCompleted(store: CollectionStore, ev: GameEvents['case:com
   const { score, caseId } = ev;
   const dxId = score.correctDiagnosisId;
   const at = clock.now();
-  if (!score.diagnosisCorrect) {
-    store.state.update((s) => glimpse(s, dxId, caseId, at));
+  if (!score.diagnosisCorrect || score.guessed) {
+    // No card, no chip, no set progress: only the silhouette, and the results screen says why.
+    store.state.update((s) => glimpse(s, dxId, caseId, at, score.diagnosisCorrect && !!score.guessed));
     return null;
   }
   const kase = registries.cases.get(caseId);

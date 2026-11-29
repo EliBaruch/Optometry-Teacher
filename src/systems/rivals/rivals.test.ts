@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { createServices, scoreCase, type ClinicalCase, type GameEvents, type ScoreBreakdown } from '@core';
+import { createServices, memoryStorage, scoreCase, type ClinicalCase, type GameEvents, type ScoreBreakdown } from '@core';
 import rivals from './index';
 import { rivalsFor } from './controller';
 import {
   DAILY_FULL_CREDIT, PLAYER_ID, applyCase, basePoints, boardSeries, casePoints, checkSlipped, initialState, nextScale, overtaken,
-  playerRank, rollWeek, standings, startRun, weekReward,
+  playerRank, rollWeek, sanitizeState, standings, startRun, weekReward,
 } from './league';
 import { RIVAL_BY_ID, ROSTER } from './roster';
 import { formatTime, humanizeId, inClinicalOrder, pickQuip, simulateRival, simulateRivalGeneric } from './sim';
@@ -357,6 +357,102 @@ describe('system install', () => {
     expect(summary).toHaveLength(1);
     expect(grants).toHaveLength(1);
     expect(rivalsFor(services).state.get().weekKey).toBe('2026-W49');
+    uninstall();
+  });
+});
+
+describe('a damaged save is repaired on load', () => {
+  /** A week with real history: two patients, a run tally, a closed week behind it. */
+  const good = () => {
+    let s = startRun(initialState(at(2026, 11, 23, 8)), TUE - 5000, 'shift');
+    s = applyCase(s, TUE - 3000, 'k1', score(true, 1290), ROSTER.map((r) => simulateRivalGeneric(r, 'k1'))).state;
+    s = applyCase(s, TUE, 'k2', score(false, 300), ROSTER.map((r) => simulateRivalGeneric(r, 'k2'))).state;
+    return { ...s, lastWeek: { weekKey: '2026-W47', rank: 2, field: 6, points: 900, cases: 7, delivered: true }, bestRank: 2, weeksPlayed: 1, achievements: ['rivals:first'], trend: { dir: 'up' as const, at: TUE } };
+  };
+  const finite = (v: unknown): boolean =>
+    typeof v === 'number' ? Number.isFinite(v) : Array.isArray(v) ? v.every(finite) : v && typeof v === 'object' ? Object.values(v).every(finite) : true;
+
+  it('a healthy week comes through unchanged', () => {
+    const s = JSON.parse(JSON.stringify(good()));
+    expect(sanitizeState(s, TUE)).toEqual(s);
+    expect(JSON.stringify(sanitizeState(s, TUE))).toBe(JSON.stringify(s)); // same shape and order: nothing is rewritten at boot
+    const fresh = JSON.parse(JSON.stringify(initialState(TUE)));
+    expect(sanitizeState(fresh, TUE)).toEqual(fresh);
+  });
+
+  it('wrong-typed and out-of-range values become usable ones, and the board still adds up', () => {
+    const s = JSON.parse(JSON.stringify(good()));
+    Object.assign(s, {
+      scale: -1e308, joinedAt: { nope: true }, points: 'many', cases: -4, correct: null, dayCases: { a: 1 }, lastRank: 'x', lastNudgeAt: [],
+      weekKey: 7, day: 3, bestRank: { nope: true }, weeksPlayed: '2', achievements: [1, 'rivals:first', 'rivals:first'],
+      log: [{ t: 'x', p: 1 }, { t: -1e308, p: 3 }, { t: TUE, p: { nope: true } }, 5, { t: TUE + 1, p: 40 }],
+      h2h: { vex: { w: '3', l: 2 }, stranger: { w: 1, l: 1 }, mori: 4 },
+      trend: { dir: 'sideways', at: 1 },
+      lastWeek: { weekKey: '2026-W47', rank: { nope: true }, field: 'six', points: -5, cases: 2.9, delivered: 'yes' },
+    });
+    s.run.passed = ['vex', 'stranger', 4, 'vex'];
+    s.run.points = { nope: true };
+    const out = sanitizeState(s, TUE);
+    expect(out).toMatchObject({
+      scale: 0.55, joinedAt: TUE, points: 0, cases: 0, correct: 0, dayCases: 0, lastRank: 0, lastNudgeAt: 0,
+      weekKey: weekKey(TUE), day: dayKey(TUE), bestRank: null, weeksPlayed: 0, achievements: ['rivals:first'],
+      log: [{ t: TUE, p: 0 }, { t: TUE + 1, p: 40 }], h2h: { vex: { w: 0, l: 2 } }, trend: null,
+      lastWeek: { weekKey: '2026-W47', rank: 1, field: 6, points: 0, cases: 2, delivered: false },
+      run: { modeId: 'shift', points: 0, passed: ['vex'] },
+    });
+    expect(sanitizeState({ ...s, scale: 50 }, TUE).scale).toBe(2.2); // a readable but impossible field strength is clamped
+    expect(sanitizeState({ ...s, scale: 0.01 }, TUE).scale).toBe(0.45);
+    expect(out.last?.rivals).toHaveLength(ROSTER.length); // untouched parts are kept
+    // Nothing the board draws is NaN / Infinity any more (a huge negative scale drew "NaN" sparklines).
+    expect(finite(standings(out, TUE))).toBe(true);
+    expect(finite(boardSeries(out, TUE).map((x) => x.points))).toBe(true);
+    expect(playerRank(standings(out, TUE))).toBeGreaterThanOrEqual(1);
+    expect(() => rollWeek(out, TUE + 8 * 86_400_000)).not.toThrow();
+    expect(() => applyCase(out, TUE, 'k3', score(), ROSTER.map((r) => simulateRivalGeneric(r, 'k3')))).not.toThrow();
+  });
+
+  it('a last comparison that cannot be read is dropped; nonsense becomes a fresh week', () => {
+    const s = JSON.parse(JSON.stringify(good()));
+    for (const damage of [
+      (c: any) => { c.player.grade = 7; },
+      (c: any) => { c.rivals[0].rivalId = 'stranger'; },
+      (c: any) => { c.rivals = 'none'; },
+      (c: any) => { c.caseId = { nope: true }; },
+      (c: any) => { c.rivals[1] = { nope: true }; },
+    ]) {
+      const bad = JSON.parse(JSON.stringify(s));
+      damage(bad.last);
+      expect(sanitizeState(bad, TUE).last).toBeNull();
+    }
+    // Numbers inside it that turned into objects (this crashed the results panel) become zeros.
+    const odd = JSON.parse(JSON.stringify(s));
+    odd.last.player.total = { nope: true };
+    odd.last.rivals[0].timeSec = { nope: true };
+    odd.last.rivals[0].tests = [1, 'tonometry'];
+    odd.last.rivals[0].slip = { kind: 4 };
+    const out = sanitizeState(odd, TUE).last!;
+    expect(out.player.total).toBe(0);
+    expect(out.rivals[0]).toMatchObject({ timeSec: 0, tests: ['tonometry'] });
+    expect(out.rivals[0]).not.toHaveProperty('slip');
+    for (const junk of [null, 7, 'x', []]) expect(sanitizeState(junk, TUE)).toEqual(initialState(TUE));
+  });
+
+  it('the system loads a damaged slice clean and keeps working', () => {
+    const storage = memoryStorage();
+    const bad = JSON.parse(JSON.stringify(good()));
+    bad.scale = { nope: true };
+    bad.last.player.total = { nope: true };
+    bad.log = 'none';
+    storage.setItem('lumen:sys:rivals', JSON.stringify({ v: 1, data: bad }));
+    const services = createServices({ storage, now: () => TUE });
+    const uninstall = rivals.install(services);
+    const st = rivalsFor(services).state.get();
+    expect(st.scale).toBe(0.55);
+    expect(st.last?.player.total).toBe(0);
+    expect(st.log).toEqual([]);
+    expect(st.cases).toBe(2); // the week's progress is not lost
+    services.bus.emit('case:completed', { caseId: 'k9', modeId: 'shift', score: score(true, 1200) });
+    expect(rivalsFor(services).state.get().cases).toBe(3);
     uninstall();
   });
 });

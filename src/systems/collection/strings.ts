@@ -150,6 +150,8 @@ export const S = defineStrings({
     silhouette: 'A silhouette appears',
     glimpseA: 'The Gallery holds a card for ',
     glimpseB: ". Diagnose it correctly next time and this patient's iris is yours — nothing lost, just one to come back for.",
+    // A right answer with none of the essential tests done collects no card (it earns no star or trophy either).
+    glimpseGuess: ". You named it, but with no essential test behind the answer the card stays in the Gallery. Work the case up next time and this patient's iris is yours.",
   },
   he: {
     name: 'הגלריה',
@@ -285,6 +287,7 @@ export const S = defineStrings({
     silhouette: 'מופיעה צללית',
     glimpseA: 'בגלריה מחכה כרטיס של ',
     glimpseB: '. אבחנו נכון בפעם הבאה, והקשתית של המטופל תצטרף לאוסף שלכם. לא הפסדתם כלום, רק סיבה לחזור.',
+    glimpseGuess: '. האבחנה נכונה, אבל בלי אף בדיקה חיונית הכרטיס נשאר בגלריה. בפעם הבאה בצעו את הבירור, והקשתית של המטופל תצטרף לאוסף שלכם.',
   },
 });
 

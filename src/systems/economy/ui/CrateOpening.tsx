@@ -2,7 +2,7 @@ import type { ComponentChild } from 'preact';
 import { createPortal } from 'preact/compat';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { GameServices, SfxId } from '@core';
-import { Button, CountUp, Icon, overlayRoot, RARITY_COLOR, useFocusTrap, useLocale, useReducedMotion, useSignal, useStrings } from '@ui-kit';
+import { Button, CountUp, Icon, overlayRoot, RARITY_COLOR, useBackClose, useFocusTrap, useLocale, useReducedMotion, useSignal, useStrings } from '@ui-kit';
 import { pickStrings } from '@core';
 import { CRATES, PITY_LIMIT, itemById, type Rarity } from '../catalog';
 import { S } from '../strings';
@@ -175,6 +175,8 @@ export function CrateOpening({ services, store, crateId, onClose }: CrateOpening
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
   }, []);
+  // The browser / Android Back button does what Escape does: skip the shake, otherwise leave the theatre.
+  useBackClose(true, () => keys.current.close());
 
   const shown = foreshadow && drop ? drop.rarity : null;
   const remaining = state.crates.length;

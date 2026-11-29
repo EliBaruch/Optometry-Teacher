@@ -468,8 +468,9 @@ describe('a shift in progress survives a reload', () => {
     expect(events).not.toContain('case:started');
   });
 
+  const stored = (storage: StorageAdapter) => (JSON.parse(storage.getItem(`lumen:${PLAY_SLOT}`) ?? 'null') as { data: SavedPlay | null } | null)?.data ?? null;
+
   it('leaving the exam room, finishing the run, or closing a single case clears the saved shift', () => {
-    const stored = (storage: StorageAdapter) => (JSON.parse(storage.getItem(`lumen:${PLAY_SLOT}`) ?? 'null') as { data: SavedPlay | null } | null)?.data ?? null;
     const a = playing();
     a.s.save.flush();
     expect(stored(a.storage)?.session?.caseId).toBe('aac');
@@ -487,6 +488,10 @@ describe('a shift in progress survives a reload', () => {
     }
     expect(b.s.run.state.get()).toBeNull(); // three patients: the run ended by itself
     b.s.save.flush();
+    // No shift is saved any more: only the report that is on screen (see the report test below)...
+    expect(stored(b.storage)).toMatchObject({ run: null, session: null });
+    b.s.router.go('hub'); // ...and nothing at all once the player has left it.
+    b.s.save.flush();
     expect(stored(b.storage)).toBeNull();
 
     const c = { storage: memoryStorage(), clock: { t: 5_000_000 } };
@@ -498,6 +503,61 @@ describe('a shift in progress survives a reload', () => {
     single.session.clear();
     single.save.flush();
     expect(stored(c.storage)).toBeNull();
+  });
+
+  it('a reload on the end-of-run report shows the report again (not the title), and grants nothing', () => {
+    const { storage, clock, s } = playing(); // a three-patient run
+    for (let i = 0; i < 3; i++) {
+      const cur = s.session.state.get()!;
+      s.run.report(cur.caseId, s.session.submit(kase.diagnosis, 'emergency'));
+      advanceRun(s);
+    }
+    expect(s.router.current.get().id).toBe('run-summary');
+    const snapshot = s.router.current.get().params.snapshot;
+    expect(snapshot).toMatchObject({ modeId: 'mini', completed: ['aac', 'aac-2', 'aac-3'] });
+    s.save.flush();
+    expect(stored(storage)).toMatchObject({ run: null, session: null, summary: snapshot });
+
+    const s2 = page(storage, clock, { track: false });
+    const events: string[] = [];
+    s2.bus.onAny((e) => events.push(e));
+    const restored = restorePlay(s2);
+    trackPlay(s2);
+    expect(restored).toEqual({ kind: 'summary', modeId: 'mini', snapshot });
+    expect(s2.run.state.get()).toBeNull(); // the run is over: nothing is resumed, started or ended again
+    expect(s2.session.state.get()).toBeNull();
+    expect(events).toEqual([]);
+    s2.router.replace('run-summary', { modeId: 'mini', snapshot }); // where the app sends the player
+    s2.save.flush();
+    expect(stored(storage)?.summary).toEqual(snapshot);
+    // Leaving the report forgets it: the next visit starts at the front door as usual.
+    s2.router.go('hub');
+    s2.save.flush();
+    expect(stored(storage)).toBeNull();
+    expect(restorePlay(page(storage, clock, { track: false }))).toBeNull();
+  });
+
+  it('a report that cannot be shown again is dropped quietly', () => {
+    const { storage, clock, s } = playing();
+    s.save.flush();
+    const raw = JSON.parse(storage.getItem(`lumen:${PLAY_SLOT}`)!) as { v: number; data: SavedPlay };
+    const put = (data: unknown) => storage.setItem(`lumen:${PLAY_SLOT}`, JSON.stringify({ v: raw.v, data }));
+    const run = raw.data.run!;
+    put({ at: 1, run: null, session: null, summary: { ...run, modeId: 'gone' } }); // the mode was removed
+    expect(restorePlay(page(storage, clock, { track: false }))).toBeNull();
+    put({ at: 1, run: null, session: null, summary: { ...run, completed: 'all' } }); // hand-edited
+    expect(restorePlay(page(storage, clock, { track: false }))).toBeNull();
+    put({ at: 1, run: null, session: null, summary: run });
+    expect(restorePlay(page(storage, clock, { track: false }))).toEqual({ kind: 'summary', modeId: 'mini', snapshot: run });
+    // A run in progress always wins over a stale report.
+    put({ ...raw.data, summary: { ...run, seed: 'old' } });
+    expect(restorePlay(page(storage, clock, { track: false }))?.kind).toBe('exam');
+    // Starting another run from the report replaces it in the save.
+    const live = page(storage, clock);
+    live.router.replace('run-summary', { modeId: 'mini', snapshot: run });
+    expect(beginRun(live, 'mini')).toBe(true);
+    live.save.flush();
+    expect(JSON.parse(storage.getItem(`lumen:${PLAY_SLOT}`)!).data.summary).toBeUndefined();
   });
 
   it('drops a saved shift that no longer fits the game instead of failing', () => {

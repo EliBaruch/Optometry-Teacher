@@ -150,3 +150,18 @@ describe('codex scene', () => {
     expect(chip?.textContent).not.toContain('Hyperopia');
   });
 });
+
+describe('codex: system Back', () => {
+  it('closes the open page and stays in the codex; with no page open Back is not taken', () => {
+    services.router.go('hub');
+    services.router.go('codex');
+    mount({ diagnosisId: 'myopia' });
+    expect(document.querySelector('.codex-modal.is-open')).not.toBeNull();
+    act(() => void expect(services.router.systemBack()).toBe(true));
+    act(() => void vi.advanceTimersByTime(400));
+    expect(document.querySelector('.codex-modal.is-open')).toBeNull();
+    expect(services.router.current.get().id).toBe('codex');
+    act(() => void services.router.systemBack());
+    expect(services.router.current.get().id).toBe('hub');
+  });
+});

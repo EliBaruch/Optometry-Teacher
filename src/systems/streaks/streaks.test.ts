@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { createServices, dayKey, type GameServices, type RewardGrant, type ScoreBreakdown } from '@core';
+import {
+  advanceRun, beginRun, buildFindings, createServices, dayKey, memoryStorage, restorePlay, trackPlay,
+  type ClinicalCase, type GameServices, type ModeModule, type RewardGrant, type ScoreBreakdown, type StorageAdapter,
+} from '@core';
 import streaks, { isStreaksActive, streaksOf } from './index';
-import { SLOT } from './state';
+import { EMPTY_COMBO, freshCombo, resumeCombo } from './combo';
+import { SLOT, sanitize } from './state';
 
 const DAY = 86_400_000;
 const T0 = new Date(2026, 2, 2, 10).getTime();
@@ -183,5 +187,123 @@ describe('streaks system', () => {
     services.bus.emit('mode:ended', { modeId: 'shift', casesCompleted: 3, totalScore: 99999 });
     const text = [...log.rewards.map((r) => `${r.label} ${r.value}`), ...log.toasts, streaks.name].join(' ').toLowerCase();
     expect(text).not.toMatch(/\b(sins?|deadly|vice|pride|greed|envy|gluttony|lust|wrath|sloth)\b/);
+  });
+});
+
+describe('streaks: a reload mid-shift changes nothing', () => {
+  const mkCase = (id: string): ClinicalCase => ({
+    id, difficulty: 2, tags: [], chiefComplaint: 'Blur',
+    patient: { name: 'Tal Levi', age: 50, sex: 'F', avatar: { skin: 2, hair: 'bob', hairColor: '#999', irisColor: '#553', outfit: '#345' } },
+    history: [], findings: buildFindings(50), essentialTests: [], helpfulTests: [],
+    diagnosis: 'poag', differentials: ['cataract'], urgency: 'routine', management: '', teachingPoints: [],
+  });
+  const mode: ModeModule = {
+    id: 'rush', title: 'Rush', tagline: '', icon: '', accent: '', order: 1, rules: { length: 'endless', lives: 3 },
+    pickNext: (svc, run) => svc.registries.cases.all().find((c) => !run.completed.includes(c.id) && !run.failed.includes(c.id)) ?? null,
+  };
+  /** One "page" over shared storage, with the plugins a real boot registers before it restores the shift. */
+  function page(storage: StorageAdapter) {
+    const services = createServices({ storage, now: () => T0 });
+    ['a', 'b', 'c', 'd', 'e'].forEach((id) => services.registries.cases.register(mkCase(id)));
+    services.registries.modes.register(mode);
+    ['hub', 'exam', 'results', 'run-summary'].forEach((id) => services.registries.scenes.register({ id, component: () => null as never }));
+    const log = { rewards: [] as RewardGrant[], xp: [] as number[] };
+    services.bus.on('reward:granted', (r) => log.rewards.push(r));
+    services.bus.on('xp:grant', (e) => log.xp.push(e.amount));
+    streaks.install(services);
+    return { services, log };
+  }
+  /** What the results screen does for the patient on the chair, then on to the next one. */
+  const signOff = (s: GameServices, correct = true) => s.session.submit(correct ? 'poag' : 'cataract', 'routine');
+  const reportAndNext = (s: GameServices) => {
+    const cur = s.session.state.get()!;
+    s.run.report(cur.caseId, cur.submitted?.score ?? null);
+    return advanceRun(s);
+  };
+  function reload(prev: GameServices, storage: StorageAdapter) {
+    prev.session.hold('hidden');
+    prev.save.flush();
+    const next = page(storage);
+    const restored = restorePlay(next.services);
+    trackPlay(next.services);
+    return { ...next, restored };
+  }
+
+  it('the combo HUD still shows the combo after a reload in the exam room, and the next patient builds on it', () => {
+    const storage = memoryStorage();
+    const p1 = page(storage);
+    trackPlay(p1.services);
+    expect(beginRun(p1.services, 'rush')).toBe(true);
+    signOff(p1.services);
+    reportAndNext(p1.services);
+    signOff(p1.services);
+    reportAndNext(p1.services); // the third patient is on the chair, combo of 2
+    expect(ctlOf(p1.services).combo.get()).toMatchObject({ modeId: 'rush', count: 2, cases: 2 });
+    expect(p1.log.rewards.map((r) => r.label)).toEqual(['Combo ×1.5 · 2 in a row']);
+
+    const p2 = reload(p1.services, storage);
+    expect(p2.restored).toMatchObject({ kind: 'exam', caseId: 'c' });
+    expect(ctlOf(p2.services).combo.get()).toEqual(ctlOf(p1.services).combo.get());
+    expect(p2.log).toEqual({ rewards: [], xp: [] }); // re-arming pays and announces nothing
+    p2.services.session.release('hidden');
+    p2.services.session.release('away'); // the player carries on
+    expect(p2.log).toEqual({ rewards: [], xp: [] });
+    signOff(p2.services);
+    expect(ctlOf(p2.services).combo.get()).toMatchObject({ count: 3, best: 3, cases: 3 });
+    expect(p2.log.rewards.map((r) => r.label)).toEqual(['Combo ×2 · 3 in a row']); // exactly what an unbroken shift pays
+  });
+
+  it('a reload on a patient\'s results never counts that patient twice, and the grace already spent stays spent', () => {
+    const storage = memoryStorage();
+    const p1 = page(storage);
+    trackPlay(p1.services);
+    beginRun(p1.services, 'rush');
+    signOff(p1.services);
+    reportAndNext(p1.services);
+    signOff(p1.services);
+    reportAndNext(p1.services);
+    // A thorough, safely triaged miss: the once-per-run "combo saved".
+    p1.services.session.submit('cataract', 'routine');
+    expect(ctlOf(p1.services).combo.get()).toMatchObject({ count: 2, graceUsed: true, cases: 3 });
+    const cur = p1.services.session.state.get()!;
+    p1.services.run.report(cur.caseId, cur.submitted!.score); // the results screen is open
+
+    const p2 = reload(p1.services, storage);
+    expect(p2.restored).toMatchObject({ kind: 'results', caseId: 'c' });
+    expect(ctlOf(p2.services).combo.get()).toEqual({ modeId: 'rush', count: 2, best: 2, graceUsed: true, cases: 3 });
+    reportAndNext(p2.services); // the results screen reports the same patient again and moves on
+    expect(ctlOf(p2.services).combo.get()).toMatchObject({ count: 2, cases: 3 });
+    expect(p2.log).toEqual({ rewards: [], xp: [] });
+    p2.services.session.submit('cataract', 'routine'); // a second miss: no second grace after the reload
+    expect(ctlOf(p2.services).combo.get()).toMatchObject({ count: 0, graceUsed: true, cases: 4 });
+  });
+
+  it('a page with no shift to restore shows no combo, and the saved combo is cleared when the run ends', () => {
+    const storage = memoryStorage();
+    const p1 = page(storage);
+    trackPlay(p1.services);
+    beginRun(p1.services, 'rush');
+    signOff(p1.services);
+    expect(p1.services.save.slot(SLOT, null as never).get()).toMatchObject({ combo: { modeId: 'rush', count: 1 } });
+    p1.services.run.end();
+    p1.services.session.clear();
+    expect((p1.services.save.slot(SLOT, null as never).get() as { combo?: unknown }).combo).toBeUndefined();
+    const p2 = reload(p1.services, storage);
+    expect(p2.restored).toBeNull();
+    expect(ctlOf(p2.services).combo.get()).toEqual(EMPTY_COMBO);
+  });
+
+  it('only a combo that belongs to the restored run is put back, and a damaged one is read safely', () => {
+    const saved = { modeId: 'rush', count: 2, best: 3, graceUsed: true, cases: 4 };
+    expect(resumeCombo(saved, 'rush', 4)).toBe(saved);
+    expect(resumeCombo(saved, 'rush', 3)).toBe(saved); // closed on the results of patient 4
+    expect(resumeCombo(saved, 'shift', 4)).toEqual({ ...freshCombo('shift'), cases: 4 });
+    expect(resumeCombo(saved, 'rush', 1)).toEqual({ ...freshCombo('rush'), cases: 1 });
+    expect(resumeCombo(undefined, 'rush', 2)).toEqual({ ...freshCombo('rush'), cases: 2 });
+    expect(sanitize({ combo: { modeId: 'rush', count: '2', best: null, graceUsed: 'yes', cases: 2.7 } }).combo)
+      .toEqual({ modeId: 'rush', count: 0, best: 0, graceUsed: false, cases: 2 });
+    expect(sanitize({ combo: { modeId: 7 } }).combo).toBeUndefined();
+    expect(sanitize({ combo: 'x' }).combo).toBeUndefined();
+    expect(sanitize({ combo: { modeId: 'rush', count: 4, best: 1 } }).combo).toMatchObject({ count: 4, best: 4 });
   });
 });

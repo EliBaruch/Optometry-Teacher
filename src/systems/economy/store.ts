@@ -5,10 +5,10 @@
  */
 import { SINGLE_MODE, pickStrings, signal, type GameServices, type Rng, type ScoreBreakdown, type Signal } from '@core';
 import {
-  CRATES, DAILY_PRACTICE_CAP, DEFAULT_EQUIPPED, ECONOMY_COLOR, COIN, MAX_UNOPENED, STARTER_ITEMS, isMomentumMilestone,
+  CRATES, DAILY_PRACTICE_CAP, DEFAULT_EQUIPPED, ECONOMY_COLOR, COIN, MAX_UNOPENED, RARITY_ORDER, STARTER_ITEMS, isMomentumMilestone,
   itemById, type CrateKind, type ItemKind, type Rarity,
 } from './catalog';
-import { caseFee, dayKey, lateShiftAdjust, practiceFee, rollCrate, type CrateDrop, type FeeResult } from './logic';
+import { caseFee, dayKey, lateShiftAdjust, practiceFee, rollCrate, type CrateContent, type CrateDrop, type FeeResult } from './logic';
 import { applyTheme, removeThemeLayer } from './theme';
 import { S } from './strings';
 import { crateText, itemText } from './text';
@@ -102,6 +102,75 @@ export const initialState = (): EconomyState => ({
   maxRank: 1,
 });
 
+/* ── A save can be hand-edited, imported from elsewhere or damaged ───────────────────────────── */
+
+const isRec = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const strings = (v: unknown): string[] => (Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string' && x !== ''))] : []);
+const isCrateKind = (v: unknown): v is CrateKind => typeof v === 'string' && Object.prototype.hasOwnProperty.call(CRATES, v);
+const isRarity = (v: unknown): v is Rarity => RARITY_ORDER.includes(v as Rarity);
+
+function cleanContent(v: unknown): CrateContent | null {
+  if (!isRec(v)) return null;
+  if (v.type === 'coins') return { type: 'coins', amount: count(v.amount), ...(typeof v.converted === 'string' ? { converted: v.converted } : {}) };
+  if (v.type === 'hints') return { type: 'hints', amount: count(v.amount) };
+  if (v.type === 'cosmetic' && typeof v.itemId === 'string') return { type: 'cosmetic', itemId: v.itemId };
+  return null;
+}
+
+/**
+ * The economy slice as loaded from the save, with every field the wallet, the boutique, the crate
+ * theatre and the fee maths read given the type they expect. What can be read is kept (lumens,
+ * crates, wardrobe); what cannot falls back to the value a new save has. Starter items are always
+ * owned and nothing unowned or unknown stays equipped.
+ */
+export function sanitizeState(raw: unknown): EconomyState {
+  const init = initialState();
+  if (!isRec(raw)) return init;
+  const crates: StoredCrate[] = [];
+  for (const c of Array.isArray(raw.crates) ? raw.crates : []) {
+    if (!isRec(c) || typeof c.id !== 'string' || !c.id || !isCrateKind(c.kind) || crates.some((x) => x.id === c.id)) continue;
+    crates.push({ id: c.id, kind: c.kind, seed: count(c.seed) || 1, earnedAt: count(c.earnedAt), reason: typeof c.reason === 'string' ? c.reason : '' });
+  }
+  // New crates are named c<crateSeq + 1>: never hand out an id that is already on the shelf.
+  const highest = crates.reduce((m, c) => Math.max(m, /^c\d+$/.test(c.id) ? Number(c.id.slice(1)) : 0), 0);
+  const owned = [...new Set([...STARTER_ITEMS, ...strings(raw.owned)])];
+  const equipped = { ...DEFAULT_EQUIPPED } as Record<ItemKind, string>;
+  if (isRec(raw.equipped)) {
+    for (const k of Object.keys(equipped) as ItemKind[]) {
+      const id = raw.equipped[k];
+      if (typeof id === 'string' && owned.includes(id) && itemById(id)?.kind === k) equipped[k] = id;
+    }
+  }
+  const d = isRec(raw.day) ? raw.day : {};
+  const seen: Record<string, number> = {};
+  if (isRec(d.seen)) for (const [k, n] of Object.entries(d.seen)) if (count(n) > 0) seen[k] = count(n);
+  const day: DayLedger = { key: typeof d.key === 'string' ? d.key : '', caseCoins: count(d.caseCoins), practiceCoins: count(d.practiceCoins) };
+  if (d.seen !== undefined) day.seen = seen;
+  if (d.crated !== undefined) day.crated = strings(d.crated);
+  const drops: DropRecord[] = [];
+  for (const r of Array.isArray(raw.drops) ? raw.drops : []) {
+    const content = isRec(r) ? cleanContent(r.content) : null;
+    if (isRec(r) && content && isCrateKind(r.kind) && isRarity(r.rarity)) drops.push({ kind: r.kind, rarity: r.rarity, content, at: count(r.at) });
+  }
+  return {
+    balance: count(raw.balance),
+    lifetimeEarned: count(raw.lifetimeEarned),
+    lifetimeSpent: count(raw.lifetimeSpent),
+    crates,
+    crateSeq: Math.max(count(raw.crateSeq), highest),
+    cratesOpened: count(raw.cratesOpened),
+    pity: count(raw.pity),
+    hintTokens: count(raw.hintTokens),
+    owned,
+    equipped,
+    day,
+    drops: drops.slice(0, 12),
+    flags: strings(raw.flags),
+    maxRank: Math.max(1, count(raw.maxRank)),
+    ...(raw.live !== undefined ? { live: readLive(raw.live) } : {}),
+  };
+}
+
 /** What the results screen shows for the case just finished. */
 export interface CaseReceipt {
   caseId: string;
@@ -139,12 +208,9 @@ export class Economy {
   constructor(readonly services: GameServices) {
     this.state = services.save.slot<EconomyState>(SLOT, initialState(), { version: SLOT_VERSION });
     this.seeds = services.rng.fork('economy:crates');
-    // Repair a save that lost starter items or has an unowned item equipped.
-    const s = this.state.get();
-    const owned = [...new Set([...STARTER_ITEMS, ...(s.owned ?? [])])];
-    const equipped = { ...DEFAULT_EQUIPPED, ...s.equipped };
-    for (const k of Object.keys(equipped) as ItemKind[]) if (!owned.includes(equipped[k])) equipped[k] = DEFAULT_EQUIPPED[k];
-    this.state.set({ ...s, owned, equipped });
+    // Repair a save that lost starter items, has an unowned item equipped, or holds wrong-typed
+    // fields (the save service only checks the top-level types).
+    this.state.set(sanitizeState(this.state.get()));
   }
 
   /* ── lifecycle ──────────────────────────────────────────────────────── */

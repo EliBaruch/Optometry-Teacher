@@ -44,8 +44,91 @@ Third-party packages outside `app/`: `preact` only.
   into slots. The hub renders every registered `HubEntry` + every `ModeModule`.
 * **Persistence**: `services.save.slot(namespace, initial, {version, migrate})` — each module owns a
   namespaced, versioned slice. No shared save blob to corrupt.
+  See "Saving" below for `flush`, `sync` and the rule that a system sanitises its own slice.
 * **Clinical model** (`core/clinical.ts`): content *produces* `PatientFindings`; mini-games
   *consume* the slices they need. `buildFindings(age, sparsePatch)` gives a normal exam + overrides.
+
+## Runtime behaviour a builder must know
+
+These were added in the reliability round. The code comments in the named files are the source of truth.
+
+### The case clock (`core/session.ts`)
+
+One clock per case, read through the session, never from `startedAt` and the wall clock.
+
+| reading | meaning |
+|---|---|
+| `elapsedSec()` | Time the case clock has run: real time since the case started, minus every **hold**. |
+| holds: `hold(reason)` / `release(reason)` | `'hidden'` (tab or app in the background; wired in `app/lifecycle.ts`), `'tutorial'` (a mini-game's how-to overlay is open), `'away'` (the exam room is not on screen, or a restored case is waiting for the player). The clock runs only while no hold is active. Held time is not part of the case at all. |
+| `stageSec()` | Time inside hand-played instruments (`beginStage()` / `endStage()`, called by the exam room around the instrument stage). |
+| `decisionSec()` | `elapsedSec − stageSec`: talking to the patient, reading the chart, deciding. **Speed** is graded on it against `parTimeSec` (`core/scoring.ts`). |
+| `countdown()` | The emergency countdown, or `null` when the case has no time limit: `{ limitSec, usedSec, remainingSec, paused }`. |
+
+The emergency countdown is a **decision clock**: it runs on decision time, so it stands still while the
+player is hands-on inside an instrument (`paused: 'examining'`) and during any hold (`paused: 'held'`).
+`session.countdown()` is the **one source** for every countdown on screen (exam bar, diagnosis board,
+instrument stage, Code Red widget), for the heartbeat, and for the timeout (the exam room fails the case
+when `remainingSec` reaches 0). Anything that shows a paused countdown must say that it is paused.
+The rule lives in one function, `countdownUsedSec`, behind one switch, `COUNTDOWN_PAUSES_IN_INSTRUMENTS`.
+Countdown lengths are `emergencyCountdownSec(difficulty)` in `core/scoring.ts` (150 s up to difficulty 3,
+180 s above); each timed case states its own `emergency.timeLimitSec`, and `src/app/countdown.test.tsx`
+keeps the two in step. Emergency par is 60% of the countdown.
+
+Mini-games report their how-to overlay with `useTutorialPause(ctx, open)` (ui-kit), which calls
+`ctx.onTutorial(open)`; the exam room turns that into the `'tutorial'` hold. Every mini-game with a
+tutorial must call it.
+
+### A shift survives a reload (`core/play-state.ts`)
+
+`trackPlay(services)` mirrors the run and the case on the chair into the save slot `core:play` as they
+change. `restorePlay(services)` is called at boot (`app/main.tsx`), after plugins are registered, and
+returns where the player lands: the exam room, a case's results, the hub between patients, or the
+end-of-run report. What a system must know:
+
+* A restored run is announced as **`mode:resumed`** `{ modeId, seen }`, never `mode:started`.
+* A restored case is put back with the clock held (`'away'`). When the player carries on, it is
+  announced as **`case:started` with `resumed: true`**. Nothing else is re-emitted: a case that was
+  signed off before the reload is never completed again, so nothing is paid twice.
+* `mode:ended` carries **`finished`**: true only when the run reached its natural end (every patient
+  seen, lives spent, or no patient left), false when the player left.
+* A system that keeps in-run state in memory (a combo, fee momentum, hints covered) must mirror it into
+  its own save slice and re-arm it from `mode:resumed` / `case:started.resumed`, without counting or
+  paying anything. `systems/streaks` and `systems/economy` show the pattern.
+
+### Saving (`core/save.ts`)
+
+Slots write after a short debounce. `save.flush()` writes everything pending now (the app calls it when
+the page is hidden or closed, and core calls it after a case is signed off). `save.sync(key)` re-reads
+slots another tab has written. The save service repairs only top-level types against a slot's
+defaults: a system whose slice holds records or lists must **sanitise its own slice on load**, so a
+damaged or hand-edited save can never crash a scene (`sanitizeState` in `systems/collection/model.ts`,
+`systems/economy/store.ts`, `systems/rivals/league.ts`; `sanitize` in streaks and comfort).
+
+### System Back (`core/router.ts`, `app/history.ts`)
+
+The browser / Android Back button stays inside the game. `router.systemBack(dismiss)` asks, in order:
+the `'overlay'` interceptors, the host's `dismiss` (closes the top-most ui-kit `Modal`), the `'scene'`
+interceptors, then goes to the previous scene. `router.intercept(handler)` registers an interceptor;
+the most recently added is asked first.
+
+* A ui-kit `Modal` needs nothing: the host closes it.
+* Any other overlay (a full-screen theatre, a ceremony, a popover) must close on Back: call
+  **`useBackClose(active, onBack)`** (ui-kit).
+* A scene that must not be walked out of (the exam room) answers the `'scene'` stage itself.
+
+### Shared progress rules (`core/progress.ts`)
+
+Pure rules several systems share, so they agree without importing each other: `diagnosesWithCases` /
+`playableDiagnosisIds` (completion totals count only diagnoses that have a patient), `repeatsToday` /
+`noteRepeat` / `repeatFactor` (the Nth same-day replay of a case pays × 0.5^(N−1)), `noteMet` /
+`leastRecentlyMet` (which patient of a diagnosis to bring back), and `masteryStars` (how many stars a
+diagnosis shows, the same in the Career map, the codex and the results).
+
+### Scene error boundary (`app/SceneBoundary.tsx`)
+
+The shell wraps the current scene in a boundary. A scene that throws while rendering shows a plain
+recovery screen (back to the clinic; reset the saved data, keeping settings) instead of a blank page.
+It is a last resort, not a substitute for sanitising a save slice.
 
 ## Plugin contracts (see `core/*.ts` for the source of truth)
 

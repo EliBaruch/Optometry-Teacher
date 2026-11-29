@@ -60,7 +60,13 @@ const PDI = '\u2069';
 /** A left-to-right run inside RTL text: measurements, signs, units, Latin terms ("−6.00 D", "40–80 mmHg", "RAPD"). */
 // A leading sign belongs to the number only when it is not a Hebrew prefix hyphen ("ל-40").
 const SIGN = '(?:(?<![\\u0590-\\u05FF])[+\\-−±≈~<>≤≥])?';
-const LTR_RUN = new RegExp(`${SIGN}[0-9A-Za-z][0-9A-Za-z.,:/%°×–\\-−+±'’Δ²³µ ]*[0-9A-Za-z%°Δ²³µ](?:\\+(?![0-9A-Za-z]))?|${SIGN}[0-9A-Za-z]\\+?`, 'g');
+// A magnification keeps its sign ("16×", "25×+"): isolated with its number it reads "16×", as engraved
+// on the instrument; left outside, the × jumps to the other side of the number in RTL text ("×16").
+const MAGNIFICATION = '(?:(?<=[0-9])×(?![0-9A-Za-z]))?';
+const LTR_RUN = new RegExp(
+  `(?:${SIGN}[0-9A-Za-z][0-9A-Za-z.,:/%°×–\\-−+±'’Δ²³µ ]*[0-9A-Za-z%°Δ²³µ]|${SIGN}[0-9A-Za-z])${MAGNIFICATION}(?:\\+(?![0-9A-Za-z]))?`,
+  'g',
+);
 
 /**
  * Wrap each left-to-right run of a right-to-left string in Unicode isolates (LRI…PDI) so signs,

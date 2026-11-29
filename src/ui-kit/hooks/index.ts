@@ -5,3 +5,4 @@ export { useFocusTrap } from './useFocusTrap';
 export { useLiteRendering } from './useLiteRendering';
 export { useInView } from './useInView';
 export { useTutorialPause } from './useTutorialPause';
+export { useBackClose } from './useBackClose';

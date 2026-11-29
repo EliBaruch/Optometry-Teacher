@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import {
-  TEST_CATALOG, defineStrings, pickStrings, scoreCase, type ClinicalCase, type GameServices, type MiniGameResult, type RewardGrant, type ScoreBreakdown, type TestId,
+  TEST_CATALOG, defineStrings, parTimeSec, pickStrings, scoreCase, type ClinicalCase, type GameServices, type MiniGameResult, type RewardGrant, type ScoreBreakdown, type TestId,
 } from '@core';
 import { Button, HudSlot, ToastHost, asComponent, useRegistry, useSignal } from '@ui-kit';
 import rivals, { rivalsFor } from '../../../systems/rivals';
@@ -17,7 +17,7 @@ import type { SandboxPage } from '../Sandbox';
 
 type Quality = 'great' | 'average' | 'wrong';
 
-function fakeWorkup(kase: ClinicalCase, q: Quality, elapsedScale = 1): { score: ScoreBreakdown; tests: TestId[]; asked: string[]; elapsedSec: number; diagnosisId: string; urgency: ClinicalCase['urgency'] } {
+export function fakeWorkup(kase: ClinicalCase, q: Quality, elapsedScale = 1): { score: ScoreBreakdown; tests: TestId[]; asked: string[]; elapsedSec: number; diagnosisId: string; urgency: ClinicalCase['urgency'] } {
   const essentials = q === 'average' ? kase.essentialTests.slice(0, Math.max(0, kase.essentialTests.length - 1)) : kase.essentialTests;
   const testsDone: Partial<Record<TestId, MiniGameResult>> = {};
   for (const t of [...essentials, ...(q === 'great' ? kase.helpfulTests.slice(0, 1) : [])]) {
@@ -27,7 +27,8 @@ function fakeWorkup(kase: ClinicalCase, q: Quality, elapsedScale = 1): { score: 
   const asked = q === 'great' ? keyQs : keyQs.slice(0, Math.ceil(keyQs.length / 2));
   const diagnosisId = q === 'wrong' ? kase.differentials[0] ?? 'healthy-eyes' : kase.diagnosis;
   const urgency = q === 'wrong' ? 'routine' : kase.urgency;
-  const elapsedSec = Math.round((60 + kase.difficulty * 30) * (q === 'great' ? 0.7 : 1.3) * elapsedScale);
+  // Around the game's own par (core parTimeSec: emergencies use 60% of their countdown), so the preview's Speed is believable.
+  const elapsedSec = Math.round(parTimeSec(kase) * (q === 'great' ? 0.7 : 1.3) * elapsedScale);
   const score = scoreCase({ kase, diagnosisId, urgency, testsDone, askedQuestions: asked, elapsedSec, hintsUsed: 0 });
   return { score, tests: Object.keys(testsDone) as TestId[], asked, elapsedSec, diagnosisId, urgency };
 }

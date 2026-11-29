@@ -5,11 +5,29 @@
 import { createRng, type StainPattern } from '@core';
 import { drawEye, eyeGeometry, eyeState, type EyeState } from '@render';
 import { BLINK_SECONDS, SPREAD_SECONDS } from './fluo-model';
-import { mmToScreen, type Pan } from './geo';
+import { cropBlits, mmToScreen, skinAreaOf, type Blit, type Pan } from './geo';
 import { ZOOM, type Mag } from './model';
 
 const WS = 1200;
+/** Scale of the small copy of each world from which the skin beyond its painted edge is stretched (as in painter.ts). */
+const EDGE_K = 16;
+const EDGE = { inset: EDGE_K, size: EDGE_K };
 const TAU = Math.PI * 2;
+
+/** Geometry of the world bitmap (the eye sits at the same place whatever its state). */
+let worldGeo: ReturnType<typeof eyeGeometry> | null = null;
+
+/**
+ * Draw list that fills the d×d fluorescein view for a pan and magnification: the crop of the world
+ * bitmap, with the lid skin continued wherever the view reaches past the painted part of the bitmap
+ * (see geo.cropBlits). The same crop the slit lamp uses, so panning to the edge never shows a black
+ * strip here either. The first `outer` blits are drawn from the 1/EDGE_K copy. Pure.
+ */
+export function fluoWorldBlits(pan: Pan, mag: Mag, d: number): { blits: Blit[]; outer: number } {
+  const g = (worldGeo ??= eyeGeometry(WS, WS, eyeState()));
+  const side = WS / ZOOM[mag];
+  return cropBlits(g.ix + pan.x * g.pxmm - side / 2, g.iy + pan.y * g.pxmm - side / 2, side, skinAreaOf(g.cy, g.pxmm, WS), d, EDGE);
+}
 const ease = (u: number) => 1 - (1 - Math.max(0, Math.min(1, u))) ** 3;
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 
@@ -40,8 +58,24 @@ export function createFluoPainter(canvas: HTMLCanvasElement): FluoPainter {
   const mk = () => { const c = document.createElement('canvas'); c.width = WS; c.height = WS; return c; };
   const w0 = mk();
   const wb = mk();
-  const g0 = eyeGeometry(WS, WS, eyeState());
-  const pxmm = g0.pxmm;
+  // A 1/16-scale copy of each world: skin continued past the bitmap's edge is stretched from it, so
+  // the film grain of a single row does not smear into streaks.
+  const mkSmall = () => { const c = document.createElement('canvas'); c.width = WS / EDGE_K; c.height = WS / EDGE_K; return c; };
+  const s0 = mkSmall();
+  const sb = mkSmall();
+  const shrink = (world: HTMLCanvasElement, small: HTMLCanvasElement) => {
+    const sc = small.getContext('2d')!;
+    sc.clearRect(0, 0, small.width, small.height);
+    sc.imageSmoothingQuality = 'high';
+    sc.drawImage(world, 0, 0, WS, WS, 0, 0, small.width, small.height);
+  };
+  /** Fill the view with a world bitmap for the current pan and zoom (never a black strip at the edge). */
+  const drawWorld = (c: CanvasRenderingContext2D, world: HTMLCanvasElement, small: HTMLCanvasElement, crop: { blits: Blit[]; outer: number }) => {
+    crop.blits.forEach((b, i) => {
+      if (i < crop.outer) c.drawImage(small, b.sx / EDGE_K, b.sy / EDGE_K, b.sw / EDGE_K, b.sh / EDGE_K, b.dx, b.dy, b.dw, b.dh);
+      else c.drawImage(world, b.sx, b.sy, b.sw, b.sh, b.dx, b.dy, b.dw, b.dh);
+    });
+  };
   const keys = { w0: '', wb: '' };
   let lower: { x: number; y: number }[] = [];
   const vctx = canvas.getContext('2d')!;
@@ -68,6 +102,7 @@ export function createFluoPainter(canvas: HTMLCanvasElement): FluoPainter {
       const c = w0.getContext('2d')!;
       c.clearRect(0, 0, WS, WS);
       drawEye(c, WS, WS, { ...st, lighting: 'room' }, 0);
+      shrink(w0, s0);
       const g = eyeGeometry(WS, WS, st);
       lower = g.lower.map(([x, y]) => ({ x: (x - g.ix) / g.pxmm, y: (y - g.iy) / g.pxmm }));
     }
@@ -78,6 +113,7 @@ export function createFluoPainter(canvas: HTMLCanvasElement): FluoPainter {
       const c = wb.getContext('2d')!;
       c.clearRect(0, 0, WS, WS);
       drawEye(c, WS, WS, { ...sanitize(f.base, lid, f.stain), lighting: 'cobalt' }, 0);
+      shrink(wb, sb);
     }
 
     const c = vctx;
@@ -90,15 +126,13 @@ export function createFluoPainter(canvas: HTMLCanvasElement): FluoPainter {
     c.fillStyle = '#030208';
     c.fillRect(0, 0, d, d);
     const z = ZOOM[mag];
-    const side = WS / z;
-    const cx = g0.ix + pan.x * pxmm;
-    const cy = g0.iy + pan.y * pxmm;
+    const crop = fluoWorldBlits(pan, mag, d);
     const sc = (d / 34) * z;
     const toS = (x: number, y: number) => mmToScreen(x, y, pan, d, mag);
     c.imageSmoothingQuality = 'high';
 
     // ── base image
-    c.drawImage(w0, cx - side / 2, cy - side / 2, side, side, 0, 0, d, d);
+    drawWorld(c, w0, s0, crop);
     if (f.cobalt) {
       c.save();
       c.globalCompositeOperation = 'multiply';
@@ -108,7 +142,7 @@ export function createFluoPainter(canvas: HTMLCanvasElement): FluoPainter {
       if (needB) {
         c.save();
         c.globalAlpha = spread;
-        c.drawImage(wb, cx - side / 2, cy - side / 2, side, side, 0, 0, d, d);
+        drawWorld(c, wb, sb, crop);
         c.restore();
       }
     }

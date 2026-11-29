@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { createServices, type ClinicalCase, type Diagnosis, type GameServices, type Grade, type RewardGrant, type ScoreBreakdown } from '@core';
+import { createServices, memoryStorage, type ClinicalCase, type Diagnosis, type GameServices, type Grade, type RewardGrant, type ScoreBreakdown } from '@core';
 import { WINGS, cardNumber, collectibleDiagnoses, formatCardDate, newlyCompletedSets, orderedDiagnoses, setProgress } from './catalog';
 import {
   BASE_ODDS, CARD_RARITIES, FRAME_LABEL, INITIAL_STATE, MILESTONES, acquire, finestCards, frameFor, glimpse, markAllSeen, newMilestones, nextFrame,
-  oddsFor, pickPearl, rollRarity, shineFor, unseenCount, type Acquisition, type CardRarity,
+  oddsFor, pickPearl, rollRarity, sanitizeState, shineFor, unseenCount, DEFAULT_IRIS, type Acquisition, type CardRarity,
 } from './model';
 import { cardPalette, cardPaletteInfo, hexToHsl, hslToHex, hueDelta, irisHue } from './palette';
-import { createStore, onCaseCompleted, wireStore } from './store';
+import { SAVE_KEY, SAVE_VERSION, createStore, onCaseCompleted, wireStore } from './store';
 import collection from './index';
 
 const acq = (over: Partial<Acquisition> = {}): Acquisition => ({
@@ -279,6 +279,47 @@ describe('store wiring', () => {
     expect(rewards).toEqual([]);
   });
 
+  it('a guess (right answer, no essential test done) collects nothing either: no card, no chip, no set', () => {
+    const { services, rewards, xp, coins, events } = setup();
+    const store = createStore(services);
+    const guess = score({ grade: 'C', guessed: true, essentialMissed: ['tonometry'] });
+    // 'lens-a' is the only card of its wing: a real work-up would collect it AND complete the set.
+    expect(onCaseCompleted(store, { caseId: 'case-1', modeId: 'shift', score: guess }, { roll: () => 0.99 })).toBeNull();
+    const st = store.state.get();
+    expect(st.cards).toEqual({});
+    expect(st.pulls).toBe(0);
+    expect(st.lastPull).toBeNull();
+    expect(st.completedSets).toEqual([]);
+    expect(st.achievements).toEqual([]);
+    expect(st.glimpsed).toEqual(['lens-a']); // a named silhouette, like a missed diagnosis...
+    expect(st.lastGlimpse).toMatchObject({ caseId: 'case-1', dx: 'lens-a', guessed: true }); // ...but the results screen says it was a guess
+    expect(rewards).toEqual([]); // no "Iris card" chip, no "Set complete" chip
+    expect(xp).toEqual([]);
+    expect(coins).toEqual([]);
+    expect(events).not.toContain('achievement:unlocked');
+    // A missed diagnosis is not marked as a guess.
+    onCaseCompleted(store, { caseId: 'case-1', modeId: 'shift', score: score({ diagnosisCorrect: false, grade: 'F', guessed: false }) });
+    expect(store.state.get().lastGlimpse).not.toHaveProperty('guessed');
+    // Worked up properly the next time, the card and its set are earned as usual.
+    const pull = onCaseCompleted(store, { caseId: 'case-1', modeId: 'shift', score: score() }, { roll: () => 0.5 });
+    expect(pull).toMatchObject({ isNew: true, dx: 'lens-a', setCompleted: 'lens' });
+    expect(store.state.get().glimpsed).toEqual([]);
+    expect(rewards.some((r) => r.label.startsWith('Set complete'))).toBe(true);
+  });
+
+  it('a guess on a card already owned adds no copy and no shine', () => {
+    const { services, rewards, xp } = setup();
+    const store = createStore(services);
+    onCaseCompleted(store, { caseId: 'case-1', modeId: 'shift', score: score() }, { roll: () => 0 });
+    const before = store.state.get().cards['lens-a']!;
+    rewards.length = 0;
+    xp.length = 0;
+    for (let i = 0; i < 5; i++) onCaseCompleted(store, { caseId: 'case-1', modeId: 'shift', score: score({ grade: 'C', guessed: true }) }, { roll: () => 0.99 });
+    expect(store.state.get().cards['lens-a']).toEqual(before);
+    expect(rewards).toEqual([]);
+    expect(xp).toEqual([]);
+  });
+
   it('the catalogue holds only cards that can be collected: diagnoses with a patient', () => {
     const { services } = setup();
     const store = createStore(services);
@@ -382,5 +423,87 @@ describe('player-facing copy', () => {
   it('never uses the internal design-lens vocabulary', () => {
     const text = JSON.stringify([MILESTONES.map((m) => [m.title, m.description]), WINGS, FRAME_LABEL, collection.name]);
     expect(text).not.toMatch(/\b(sins?|deadly|vice|pride|greed|envy|gluttony|lust|wrath|sloth)\b/i);
+  });
+});
+
+describe('a damaged save is repaired on load', () => {
+  const good = () => {
+    let s = acquire(INITIAL_STATE, 'lens-a', acq({ rarity: 'epic', grade: 'S' })).state;
+    s = acquire(s, 'lens-a', acq({ caseId: 'c2', patient: 'Hal Brennan', at: 2000, grade: 'A' })).state;
+    s = acquire(s, 'retina-a', acq({ caseId: 'c3', irisColor: '#4f86b3', at: 3000 })).state;
+    return glimpse({ ...s, completedSets: ['lens'], achievements: ['first-light'] }, 'retina-b', 'c4', 4000);
+  };
+
+  it('a healthy collection comes through unchanged', () => {
+    const s = JSON.parse(JSON.stringify(good()));
+    expect(sanitizeState(s)).toEqual(s);
+    expect(JSON.stringify(sanitizeState(s))).toBe(JSON.stringify(s)); // same shape and order: nothing is rewritten at boot
+    expect(sanitizeState(INITIAL_STATE)).toEqual(INITIAL_STATE);
+  });
+
+  it('wrong-typed card fields get usable values and the card keeps its place', () => {
+    const s = JSON.parse(JSON.stringify(good()));
+    // What a "strings → numbers" damaged save looks like (this crashed the Gallery: irisColor.trim()).
+    s.cards['lens-a'].featured.irisColor = 7;
+    s.cards['lens-a'].featured.patient = 7;
+    s.cards['lens-a'].rarity = 7;
+    s.cards['lens-a'].bestGrade = 7;
+    s.cards['lens-a'].history = 'none';
+    s.cards['lens-a'].shine = '4';
+    s.cards['lens-a'].copies = null;
+    s.cards['lens-a'].seen = 'yes';
+    s.cards['retina-a'].featured = null; // rebuilt from its history
+    s.cards['broken'] = 12; // not a card at all
+    s.cards['bare'] = {}; // a card with nothing readable still counts as collected
+    const out = sanitizeState(s);
+    const a = out.cards['lens-a']!;
+    expect(a.featured).toMatchObject({ irisColor: DEFAULT_IRIS, patient: '', rarity: 'epic', grade: 'S' });
+    expect(a).toMatchObject({ dx: 'lens-a', rarity: 'epic', bestGrade: 'S', shine: 0, copies: 1, seen: false });
+    expect(a.history).toEqual([a.featured]);
+    expect(out.cards['retina-a']!.featured).toMatchObject({ caseId: 'c3', irisColor: '#4f86b3' });
+    expect(out.cards.broken).toBeUndefined();
+    expect(out.cards.bare).toMatchObject({ dx: 'bare', rarity: 'common', bestGrade: 'C', copies: 1, shine: 0, featured: { irisColor: DEFAULT_IRIS } });
+    // Everything the Gallery calculates with still works.
+    expect(() => finestCards(out, 5)).not.toThrow();
+    expect(unseenCount(out)).toBe(3);
+    for (const c of Object.values(out.cards)) expect(() => cardPalette(c.featured.irisColor, c.rarity, c.featured.seed)).not.toThrow();
+  });
+
+  it('lists, the last pull and the last glimpse are checked too, and nonsense becomes an empty collection', () => {
+    const s = JSON.parse(JSON.stringify(good()));
+    s.glimpsed = ['retina-b', 5, null, 'retina-b', 'lens-a'];
+    s.completedSets = { a: 1 };
+    s.achievements = [1, 'first-light'];
+    s.pulls = 'many';
+    s.lastPull = { ...s.lastPull, rarity: 3, frameAfter: 'wood', shineGained: 'x', setCompleted: 9 };
+    s.lastGlimpse = { caseId: 4, dx: 'retina-b', at: 1 };
+    const out = sanitizeState(s);
+    expect(out.glimpsed).toEqual(['retina-b']); // unique strings, never a card that is owned
+    expect(out.completedSets).toEqual([]);
+    expect(out.achievements).toEqual(['first-light']);
+    expect(out.pulls).toBe(2);
+    expect(out.lastPull).toMatchObject({ dx: 'retina-a', rarity: 'common', frameAfter: 'bronze', shineGained: 0 });
+    expect(out.lastPull).not.toHaveProperty('setCompleted');
+    expect(out.lastGlimpse).toBeNull();
+    expect(sanitizeState({ ...s, lastPull: { ...s.lastPull, dx: 'gone' } }).lastPull).toBeNull(); // its card does not exist
+    for (const junk of [null, 7, 'x', [], { cards: [] }, { cards: 'x', glimpsed: 3 }]) expect(sanitizeState(junk)).toEqual(INITIAL_STATE);
+  });
+
+  it('the store loads a damaged slice clean and writes the repair back', () => {
+    const storage = memoryStorage();
+    const bad = JSON.parse(JSON.stringify(good()));
+    bad.cards['lens-a'].featured.irisColor = 7;
+    bad.lastPull = 'x';
+    storage.setItem(`lumen:${SAVE_KEY}`, JSON.stringify({ v: SAVE_VERSION, data: bad }));
+    const services = createServices({ storage });
+    const store = createStore(services);
+    expect(store.state.get().cards['lens-a']!.featured.irisColor).toBe(DEFAULT_IRIS);
+    expect(store.state.get().lastPull).toBeNull();
+    expect(Object.keys(store.state.get().cards)).toEqual(['lens-a', 'retina-a']); // nothing the player collected is lost
+    services.save.flush();
+    expect(JSON.parse(storage.getItem(`lumen:${SAVE_KEY}`)!).data.cards['lens-a'].featured.irisColor).toBe(DEFAULT_IRIS);
+    // ...and the next correct case still polishes the repaired card.
+    services.registries.cases.register(kase('case-1', 'lens-a'));
+    expect(onCaseCompleted(store, { caseId: 'case-1', modeId: 'shift', score: score() }, { roll: () => 0 })).toMatchObject({ isNew: false, dx: 'lens-a' });
   });
 });

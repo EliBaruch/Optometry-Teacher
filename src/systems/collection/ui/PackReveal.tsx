@@ -34,7 +34,7 @@ export function PackReveal({ store }: { store: CollectionStore }) {
   const glimpse = !pull && state.lastGlimpse && session && state.lastGlimpse.caseId === session.caseId && state.lastGlimpse.at >= session.startedAt ? state.lastGlimpse : null;
 
   if (pull) return <Reveal key={`${pull.caseId}:${pull.at}`} store={store} pull={pull} />;
-  if (glimpse) return <Glimpse store={store} dx={glimpse.dx} />;
+  if (glimpse) return <Glimpse store={store} dx={glimpse.dx} guessed={!!glimpse.guessed} />;
   return null;
 }
 
@@ -163,7 +163,7 @@ function Reveal({ store, pull }: { store: CollectionStore; pull: Pull }) {
   );
 }
 
-function Glimpse({ store, dx }: { store: CollectionStore; dx: string }) {
+function Glimpse({ store, dx, guessed }: { store: CollectionStore; dx: string; guessed?: boolean }) {
   const t = useStrings(S);
   const catalog = store.catalog();
   const d = catalog.find((x) => x.id === dx);
@@ -177,7 +177,7 @@ function Glimpse({ store, dx }: { store: CollectionStore; dx: string }) {
         <div class="lm-eyebrow gp-eyebrow">{t.hubTitle}</div>
         <h3 class="gp-title">{t.silhouette}</h3>
         <p class="gp-hint">
-          {t.glimpseA}<strong>{d?.name ?? dx}</strong>{t.glimpseB}
+          {t.glimpseA}<strong>{d?.name ?? dx}</strong>{guessed ? t.glimpseGuess : t.glimpseB}
         </p>
       </div>
     </section>

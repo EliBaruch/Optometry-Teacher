@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { SceneProps } from '@core';
-import { Button, Icon, IconButton, Kbd, Modal, ProgressBar, Screen, cx, useReducedMotion, useRegistry, useSignal, useStrings } from '@ui-kit';
+import { Button, Icon, IconButton, Kbd, Modal, ProgressBar, Screen, cx, useBackClose, useReducedMotion, useRegistry, useSignal, useStrings } from '@ui-kit';
 import { EntryDetail } from './EntryDetail';
 import { playableDiagnosisIds } from '@core';
 import { CATEGORY_ORDER, categoryMeta, discoveryProgress, groupDiagnoses, neighbour, toRoman } from './logic';
@@ -86,6 +86,8 @@ export function CodexScene({ services, params }: SceneProps) {
   };
 
   const current = openId ? services.registries.diagnoses.get(openId) : undefined;
+  // The browser / Android Back button closes the open page, never the whole codex.
+  useBackClose(!!current, () => setOpenId(null));
   const lockedDx = lockedId ? services.registries.diagnoses.get(lockedId) : undefined;
   const ratio = discoverable ? discovered / discoverable : 0;
   /** Category metadata with this edition's words. */

@@ -71,3 +71,37 @@ describe('slit-lamp view crop', () => {
     expect(blits.slice(0, outer).some((b) => b.dy + b.dh >= D)).toBe(true);
   });
 });
+
+describe('fluorescein view crop', () => {
+  it('uses the slit lamp crop: the whole view is covered at every magnification and pan extreme, from painted skin only', async () => {
+    const { fluoWorldBlits } = await import('./fluo-paint');
+    const pans: [number, number][] = [];
+    for (const x of [-PAN_LIMIT.x, 0, PAN_LIMIT.x]) for (const y of [-PAN_LIMIT.y, 0, 1.2, PAN_LIMIT.y]) pans.push([x, y]);
+    for (const mag of MAGS) {
+      for (const [px, py] of pans) {
+        const { blits, outer } = fluoWorldBlits({ x: px, y: py }, mag, D);
+        // Exactly the draw list the slit lamp builds for the same view.
+        expect(blits).toEqual(blitsFor(mag, px, py).blits);
+        expect(outer).toBe(blitsFor(mag, px, py).outer);
+        for (let i = 0; i <= 24; i++) {
+          for (let j = 0; j <= 24; j++) {
+            const x = (i / 24) * D;
+            const y = (j / 24) * D;
+            if (!blits.some((b) => covers(b, x, y))) throw new Error(`fluorescein ${mag}× pan ${px},${py}: (${x},${y}) is uncovered`);
+          }
+        }
+        // No blit reads the transparent rows above and below the painted skin (that was the black strip).
+        for (const b of blits) {
+          expect(b.sy).toBeGreaterThanOrEqual(area.y - 1e-9);
+          expect(b.sy + b.sh).toBeLessThanOrEqual(area.y + area.h + 1e-9);
+          expect(b.sx).toBeGreaterThanOrEqual(-1e-9);
+          expect(b.sx + b.sw).toBeLessThanOrEqual(WS + 1e-9);
+        }
+      }
+    }
+    // Panned right down at 10× the view reaches past the bitmap: the skin is continued to the rim.
+    const low = fluoWorldBlits({ x: 0, y: PAN_LIMIT.y }, 10, D);
+    expect(low.outer).toBeGreaterThan(0);
+    expect(low.blits.slice(0, low.outer).some((b) => b.dy + b.dh >= D)).toBe(true);
+  });
+});

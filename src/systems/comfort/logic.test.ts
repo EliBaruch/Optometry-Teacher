@@ -289,6 +289,31 @@ describe('sanitize & copy', () => {
     expect(sanitize({ bonus: -3, keptCoins: 'x' as unknown as number }).bonus).toBe(0);
   });
 
+  it('a damaged "last seen" time is never an absence: no 1e300 days away, no welcome-back gift', () => {
+    const NOW = new Date(2026, 10, 24, 10).getTime();
+    for (const bad of [-1e308, -5, 0, Number.NaN, Infinity, '2026' as unknown as number, { nope: true } as unknown as number]) {
+      const s = sanitize({ lastSeenAt: bad, latestSeenAt: bad, comebackAt: bad });
+      expect([s.lastSeenAt, s.latestSeenAt, s.comebackAt]).toEqual([null, null, null]);
+      const next = arrive(s, NOW);
+      expect(next.welcome).toBeNull(); // first sighting, not a return
+      expect(next.jar).toBe(0);
+      expect(next.lastSeenAt).toBe(NOW);
+    }
+    // A real time stamp is kept, and a real absence still earns its welcome.
+    const real = arrive(sanitize({ lastSeenAt: NOW - 5 * 3_600_000, latestSeenAt: NOW - 5 * 3_600_000, recent: [0.9] }), NOW);
+    expect(real.welcome?.awayMs).toBe(5 * 3_600_000);
+  });
+
+  it('a pending welcome note with damaged figures is dropped instead of shown', () => {
+    const at = 1_800_000_000_000;
+    const good = { awayMs: 3_600_000, coins: 12, comebackCoins: 150, at };
+    expect(sanitize({ welcome: good }).welcome).toEqual(good);
+    for (const bad of [{ ...good, awayMs: -1e308 }, { ...good, awayMs: { nope: true } }, { ...good, at: 'x' }, { ...good, at: -4 }, 'note', []]) {
+      expect(sanitize({ welcome: bad as never }).welcome).toBeNull();
+    }
+    expect(sanitize({ welcome: { ...good, coins: { nope: true }, comebackCoins: -9 } as never }).welcome).toEqual({ ...good, coins: 0, comebackCoins: 0 });
+  });
+
   it('formats durations and never uses guilt in greetings', () => {
     expect(formatDuration(25 * 60_000)).toBe('25 min');
     expect(formatDuration(3 * H + 20 * 60_000)).toBe('3h 20m');

@@ -152,8 +152,11 @@ export interface CollectionState {
   completedSets: string[];
   achievements: string[];
   lastPull: Pull | null;
-  /** Most recent glimpse (incorrect diagnosis) for the results screen. */
-  lastGlimpse: { caseId: string; dx: DiagnosisId; at: number } | null;
+  /**
+   * Most recent glimpse for the results screen: a missed diagnosis, or (`guessed`) a right answer
+   * with none of the essential work-up behind it. Neither collects the card.
+   */
+  lastGlimpse: { caseId: string; dx: DiagnosisId; at: number; guessed?: boolean } | null;
   pulls: number;
 }
 
@@ -168,6 +171,87 @@ export const INITIAL_STATE: CollectionState = {
 };
 
 export const HISTORY_CAP = 8;
+
+/* ── A save can be hand-edited, imported from elsewhere or damaged ───────────────────────────── */
+
+/** Iris colour of a card whose own colour is unknown (the Gallery's slate blue). */
+export const DEFAULT_IRIS = '#4a6b8a';
+const GRADES: readonly Grade[] = ['S', 'A', 'B', 'C', 'D', 'F'];
+const HEX = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
+const isRec = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const text = (v: unknown, fallback = ''): string => (typeof v === 'string' ? v : fallback);
+const count = (v: unknown, fallback = 0): number => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : fallback);
+const ids = (v: unknown): string[] => (Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string' && x !== ''))] : []);
+const oneOf = <T extends string>(list: readonly T[], v: unknown, fallback: T): T => (list.includes(v as T) ? (v as T) : fallback);
+
+function cleanAcquisition(v: unknown): Acquisition | null {
+  if (!isRec(v)) return null;
+  return {
+    caseId: text(v.caseId), patient: text(v.patient), irisColor: typeof v.irisColor === 'string' && HEX.test(v.irisColor.trim()) ? v.irisColor.trim() : DEFAULT_IRIS,
+    grade: oneOf(GRADES, v.grade, 'C'), rarity: oneOf(CARD_RARITIES, v.rarity, 'common'), at: count(v.at), seed: count(v.seed),
+  };
+}
+
+/** A card is kept whenever it is recognisably a card: every field the Gallery draws is given a usable value. */
+function cleanCard(dx: string, v: unknown): OwnedCard | null {
+  if (!isRec(v)) return null;
+  const history = (Array.isArray(v.history) ? v.history : []).map(cleanAcquisition).filter((a): a is Acquisition => !!a).slice(0, HISTORY_CAP);
+  const featured = cleanAcquisition(v.featured) ?? history[0]
+    ?? { caseId: '', patient: '', irisColor: DEFAULT_IRIS, grade: oneOf(GRADES, v.bestGrade, 'C'), rarity: oneOf(CARD_RARITIES, v.rarity, 'common'), at: count(v.firstAt), seed: 0 };
+  const firstAt = count(v.firstAt, featured.at);
+  return {
+    dx,
+    rarity: oneOf(CARD_RARITIES, v.rarity, featured.rarity),
+    featured,
+    copies: Math.max(1, Math.floor(count(v.copies, 1))),
+    shine: Math.floor(count(v.shine)),
+    bestGrade: oneOf(GRADES, v.bestGrade, featured.grade),
+    firstAt,
+    lastAt: count(v.lastAt, firstAt),
+    history: history.length ? history : [featured],
+    seen: v.seen === true,
+  };
+}
+
+function cleanPull(v: unknown): Pull | null {
+  if (!isRec(v) || typeof v.caseId !== 'string' || typeof v.dx !== 'string' || !v.dx) return null;
+  return {
+    caseId: v.caseId, dx: v.dx, rarity: oneOf(CARD_RARITIES, v.rarity, 'common'), isNew: v.isNew === true, rarityUp: v.rarityUp === true,
+    frameBefore: oneOf(FRAME_TIERS, v.frameBefore, 'bronze'), frameAfter: oneOf(FRAME_TIERS, v.frameAfter, 'bronze'),
+    shineGained: Math.floor(count(v.shineGained)), at: count(v.at),
+    ...(typeof v.setCompleted === 'string' ? { setCompleted: v.setCompleted } : {}),
+  };
+}
+
+/**
+ * The collection as loaded from the save, with every field the Gallery, the results reveal and the
+ * profile read given the type they expect. Nothing readable is thrown away: a card with a damaged
+ * field keeps its place (so sets stay complete) and shows defaults for what could not be read.
+ */
+export function sanitizeState(raw: unknown): CollectionState {
+  if (!isRec(raw)) return INITIAL_STATE;
+  const cards: Record<DiagnosisId, OwnedCard> = {};
+  if (isRec(raw.cards)) {
+    for (const [dx, v] of Object.entries(raw.cards)) {
+      const card = cleanCard(dx, v);
+      if (card) cards[dx] = card;
+    }
+  }
+  const lastPull = cleanPull(raw.lastPull);
+  const g = raw.lastGlimpse;
+  return {
+    cards,
+    glimpsed: ids(raw.glimpsed).filter((dx) => !cards[dx]),
+    completedSets: ids(raw.completedSets),
+    achievements: ids(raw.achievements),
+    // The reveal draws the pulled card: a pull whose card is gone has nothing to show.
+    lastPull: lastPull && cards[lastPull.dx] ? lastPull : null,
+    lastGlimpse: isRec(g) && typeof g.caseId === 'string' && typeof g.dx === 'string' && g.dx
+      ? { caseId: g.caseId, dx: g.dx, at: count(g.at), ...(g.guessed === true ? { guessed: true } : {}) }
+      : null,
+    pulls: Math.floor(count(raw.pulls, Object.keys(cards).length)),
+  };
+}
 
 /** Fold one correct diagnosis into the collection. Pure. */
 export function acquire(state: CollectionState, dx: DiagnosisId, acq: Acquisition): { state: CollectionState; pull: Pull } {
@@ -215,13 +299,16 @@ export function acquire(state: CollectionState, dx: DiagnosisId, acq: Acquisitio
   };
 }
 
-/** Record a diagnosis met but missed (no penalty — it becomes a named silhouette). */
-export function glimpse(state: CollectionState, dx: DiagnosisId, caseId: string, at: number): CollectionState {
+/**
+ * Record a diagnosis met but not earned: missed, or `guessed` (named correctly with no essential test
+ * done). No penalty: it becomes a named silhouette, collectable next time.
+ */
+export function glimpse(state: CollectionState, dx: DiagnosisId, caseId: string, at: number, guessed = false): CollectionState {
   const owned = !!state.cards[dx];
   return {
     ...state,
     glimpsed: owned || state.glimpsed.includes(dx) ? state.glimpsed : [...state.glimpsed, dx],
-    lastGlimpse: { caseId, dx, at },
+    lastGlimpse: { caseId, dx, at, ...(guessed ? { guessed: true } : {}) },
   };
 }
 

@@ -4,7 +4,7 @@
  */
 import { type GameServices, type Signal } from '@core';
 import {
-  PLAYER_ID, STATE_VERSION, applyCase, checkSlipped, initialState, playerRank, rollWeek, standings, startRun, weekReward,
+  PLAYER_ID, STATE_VERSION, applyCase, checkSlipped, initialState, playerRank, rollWeek, sanitizeState, standings, startRun, weekReward,
   type RivalsState, type Standing,
 } from './league';
 import { isoWeekStart } from './week';
@@ -37,6 +37,10 @@ const controllers = new WeakMap<GameServices, RivalsController>();
 export function createController(services: GameServices): RivalsController {
   const clock = () => services.clock.now();
   const state = services.save.slot<RivalsState>(SLOT, initialState(clock()), { version: STATE_VERSION });
+  // The save service only checks the top-level types; everything the board reads is checked here, once.
+  const loaded = state.get();
+  const clean = sanitizeState(loaded, clock());
+  if (JSON.stringify(clean) !== JSON.stringify(loaded)) state.set(clean);
   const now = () => Math.max(clock(), isoWeekStart(state.get().weekKey));
   const view = (at = now()) => rollWeek(state.get(), at);
   const diagnosisName = (id: string) => services.registries.diagnoses.get(id)?.name ?? humanizeId(id);

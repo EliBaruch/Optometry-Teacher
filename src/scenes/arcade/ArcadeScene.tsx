@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { TEST_CATALOG, miniGameText, testText, type TestId, type MiniGameModule, type MiniGameResult, type PracticeScenario, type SceneProps, type Locale } from '@core';
 import {
-  Icon, IconOrText, Modal, Screen, Tabs, cx, isIconName, useReducedMotion, useRegistry, useSignal, useStrings,
+  Icon, IconOrText, Modal, Screen, Tabs, cx, isIconName, useBackClose, useReducedMotion, useRegistry, useSignal, useStrings,
 } from '@ui-kit';
 import {
   ARCADE_INITIAL, CATEGORY_ACCENT, DIFFICULTIES, MEDAL_COLOR, difficultyById, medalFor, migrateArcade,
@@ -63,6 +63,8 @@ export function ArcadeScene({ services, params }: SceneProps) {
     setPlaying(null);
     setOutcome(null);
   };
+  // The browser / Android Back button closes the game being played, never the whole arcade.
+  useBackClose(!!mg, exit);
 
   const onDone = (result: MiniGameResult, scenario: PracticeScenario) => {
     if (!mg) return;

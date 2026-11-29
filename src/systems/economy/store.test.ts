@@ -1,8 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createServices, memoryStorage, type EventName, type GameServices, type Grade, type ScoreBreakdown } from '@core';
+import {
+  advanceRun, beginRun, buildFindings, createServices, memoryStorage, restorePlay, trackPlay,
+  type ClinicalCase, type EventName, type GameServices, type Grade, type ModeModule, type ScoreBreakdown, type StorageAdapter,
+} from '@core';
 import economy from './index';
 import { DAILY_FULL_RATE, DAILY_PRACTICE_CAP, MAX_UNOPENED } from './catalog';
-import { STORAGE_FULL_PAYOUT, activeEconomy, economyFor } from './store';
+import { SLOT, STORAGE_FULL_PAYOUT, activeEconomy, economyFor, initialState, readLive, sanitizeState } from './store';
+import { DEFAULT_EQUIPPED, STARTER_ITEMS, CATALOG, itemById } from './catalog';
 
 function score(grade: Grade, correct = true, perfect = false): ScoreBreakdown {
   const total = { S: 1250, A: 1080, B: 900, C: 700, D: 400, F: 150 }[grade];
@@ -357,5 +361,234 @@ describe('economy system', () => {
     expect(economyFor(s2).balance).toBe(77);
     u2();
     vi.useRealTimers();
+  });
+});
+
+describe('economy: a reload mid-shift earns exactly what the shift would have earned', () => {
+  const mkCase = (id: string): ClinicalCase => ({
+    id, difficulty: 2, tags: [], chiefComplaint: 'Blur',
+    patient: { name: 'Tal Levi', age: 50, sex: 'F', avatar: { skin: 2, hair: 'bob', hairColor: '#999', irisColor: '#553', outfit: '#345' } },
+    history: [], findings: buildFindings(50), essentialTests: [], helpfulTests: [],
+    diagnosis: 'poag', differentials: ['cataract'], urgency: 'routine', management: '', teachingPoints: [],
+  });
+  const mode: ModeModule = {
+    id: 'rush', title: 'Rush', tagline: '', icon: '', accent: '', order: 1, rules: { length: 'endless', lives: 3 },
+    pickNext: (svc, run) => svc.registries.cases.all().find((c) => !run.completed.includes(c.id) && !run.failed.includes(c.id)) ?? null,
+  };
+  const T = new Date(2026, 10, 24, 10).getTime();
+  function page(storage: StorageAdapter, seed = 'reload') {
+    const services = createServices({ storage, seed, now: () => T });
+    ['a', 'b', 'c', 'd'].forEach((id) => services.registries.cases.register(mkCase(id)));
+    services.registries.modes.register(mode);
+    ['hub', 'exam', 'results', 'run-summary'].forEach((id) => services.registries.scenes.register({ id, component: () => null as never }));
+    const uninstall = economy.install(services);
+    return { services, store: economyFor(services), uninstall };
+  }
+  const signOff = (s: GameServices, correct = true) => s.session.submit(correct ? 'poag' : 'cataract', 'routine');
+  const reportAndNext = (s: GameServices) => {
+    const cur = s.session.state.get()!;
+    s.run.report(cur.caseId, cur.submitted?.score ?? null);
+    return advanceRun(s);
+  };
+  function reload(prev: ReturnType<typeof page>, storage: StorageAdapter, seed?: string) {
+    prev.services.session.hold('hidden');
+    prev.services.save.flush();
+    prev.uninstall();
+    const next = page(storage, seed);
+    const restored = restorePlay(next.services);
+    trackPlay(next.services);
+    return { ...next, restored };
+  }
+  /** Play three patients in one run; `reloadAfter` reloads the page with that many signed off. */
+  function shift(reloadAfter: number | null) {
+    const storage = memoryStorage();
+    let p = page(storage);
+    trackPlay(p.services);
+    beginRun(p.services, 'rush');
+    const fees: number[] = [];
+    for (let i = 0; i < 3; i++) {
+      if (i === reloadAfter) {
+        p = reload(p, storage);
+        p.services.session.release('hidden');
+        p.services.session.release('away');
+      }
+      signOff(p.services);
+      const r = p.store.lastCase.get()!;
+      fees.push(r.fee.total);
+      if (i < 2) reportAndNext(p.services);
+    }
+    const out = { fees, streak: p.store.lastCase.get()!.streak, mult: p.store.lastCase.get()!.fee.momentumMult, crates: p.store.state.get().crates.map((c) => c.kind), balance: p.store.balance };
+    p.uninstall();
+    return out;
+  }
+
+  it('fee momentum carries across a reload: the same fees, the same milestone crate, the same balance', () => {
+    const straight = shift(null);
+    expect(straight.streak).toBe(3);
+    expect(straight.mult).toBeCloseTo(1.1); // two prior correct calls
+    expect(straight.crates).toContain('momentum'); // the three-in-a-row milestone
+    for (const at of [1, 2]) {
+      const reloaded = shift(at);
+      expect(reloaded.fees, `reload after ${at}`).toEqual(straight.fees);
+      expect(reloaded.streak).toBe(3);
+      expect(reloaded.crates.filter((k) => k === 'momentum')).toEqual(['momentum']);
+      expect(reloaded.balance).toBe(straight.balance);
+    }
+  });
+
+  it('a reload on the results screen does not pay or count that patient again', () => {
+    const storage = memoryStorage();
+    const p1 = page(storage);
+    trackPlay(p1.services);
+    beginRun(p1.services, 'rush');
+    signOff(p1.services);
+    reportAndNext(p1.services);
+    signOff(p1.services);
+    const cur = p1.services.session.state.get()!;
+    p1.services.run.report(cur.caseId, cur.submitted!.score);
+    const balance = p1.store.balance;
+    const p2 = reload(p1, storage);
+    expect(p2.restored).toMatchObject({ kind: 'results', caseId: 'b' });
+    expect(p2.store.balance).toBe(balance);
+    reportAndNext(p2.services); // the results screen reports the same patient again, then the next arrives
+    expect(p2.store.balance).toBe(balance);
+    signOff(p2.services);
+    expect(p2.store.lastCase.get()).toMatchObject({ streak: 3 });
+    expect(p2.store.lastCase.get()!.fee.momentumMult).toBeCloseTo(1.1);
+    p2.uninstall();
+  });
+
+  it('hints already covered by a consult note stay covered after a reload, and no note is spent twice', () => {
+    const storage = memoryStorage();
+    const p1 = page(storage);
+    trackPlay(p1.services);
+    p1.store.state.update((s) => ({ ...s, hintTokens: 2 }));
+    beginRun(p1.services, 'rush');
+    p1.services.session.useHint('test:x');
+    p1.services.bus.emit('hint:used', { caseId: 'a' });
+    expect(p1.store.state.get().hintTokens).toBe(1);
+    expect(readLive(p1.store.state.get().live).hints).toEqual({ caseId: 'a', covered: 1 });
+
+    const p2 = reload(p1, storage);
+    expect(p2.store.state.get().hintTokens).toBe(1);
+    p2.services.session.release('hidden');
+    p2.services.session.release('away'); // 'case:started' with resumed: true
+    expect(p2.store.state.get().hintTokens).toBe(1);
+    signOff(p2.services);
+    const receipt = p2.store.lastCase.get()!;
+    expect(receipt.coveredHints).toBe(1);
+    expect(receipt.fee.lines.some((l) => l.id === 'consult')).toBe(true);
+    // The next patient starts with nothing covered.
+    reportAndNext(p2.services);
+    expect(readLive(p2.store.state.get().live).hints).toEqual({ caseId: 'b', covered: 0 });
+    p2.uninstall();
+  });
+
+  it('a page with no shift to restore starts with no momentum, and a damaged record reads as nothing built up', () => {
+    const storage = memoryStorage();
+    const p1 = page(storage);
+    trackPlay(p1.services);
+    beginRun(p1.services, 'rush');
+    signOff(p1.services);
+    reportAndNext(p1.services);
+    signOff(p1.services);
+    expect(readLive(p1.store.state.get().live).streak).toBe(2);
+    // The run is closed (the player left); a new page then starts a new run.
+    p1.services.run.end();
+    p1.services.session.clear();
+    const p2 = reload(p1, storage);
+    expect(p2.restored).toBeNull();
+    beginRun(p2.services, 'rush');
+    signOff(p2.services);
+    expect(p2.store.lastCase.get()!.fee.momentumMult).toBe(1);
+    expect(p2.store.lastCase.get()!.streak).toBe(1);
+    p2.uninstall();
+    expect(readLive(undefined)).toEqual({ streak: 0, hints: { caseId: '', covered: 0 } });
+    expect(readLive({ streak: '4', hints: [] })).toEqual({ streak: 0, hints: { caseId: '', covered: 0 } });
+    expect(readLive({ streak: 2.9, hints: { caseId: 7, covered: -3 } })).toEqual({ streak: 2, hints: { caseId: '', covered: 0 } });
+  });
+});
+
+describe('economy: a damaged save is repaired on load', () => {
+  /** A wallet with real history: lumens, crates on the shelf, an opened crate, a purchase. */
+  function good() {
+    const x = setup('repair');
+    x.store.credit(5000, 'test');
+    x.store.earnCrate('case', 'Exemplary work');
+    x.store.earnCrate('momentum', 'Three in a row');
+    x.store.earnCrate('promotion', 'Promoted');
+    x.store.openCrate();
+    const paid = CATALOG.find((i) => i.price > 0 && i.price <= 2000)!;
+    expect(x.store.buy(paid.id)).toBe('ok');
+    x.store.equip(paid.id);
+    complete(x.services, 'S', true, 'a');
+    const state = JSON.parse(JSON.stringify(x.store.state.get()));
+    x.uninstall();
+    return { state, paid };
+  }
+
+  it('a healthy wallet comes through unchanged', () => {
+    const { state } = good();
+    expect(sanitizeState(state)).toEqual(state);
+    expect(sanitizeState(initialState())).toEqual(initialState());
+  });
+
+  it('wrong-typed fields get usable values; lumens, crates and the wardrobe that can be read are kept', () => {
+    const { state, paid } = good();
+    const bad = JSON.parse(JSON.stringify(state));
+    // What a "strings → numbers" / "arrays → objects" damaged save looks like (this crashed the boutique).
+    bad.owned = [7, paid.id, 7, 'no-such-item', ''];
+    bad.equipped = { theme: 7, frame: 'no-such-item', nameplate: paid.kind === 'nameplate' ? paid.id : 'not-owned-anywhere' };
+    bad.crates = [{ ...state.crates[0], kind: 7 }, state.crates[1], state.crates[1], 'crate', { id: 'c9', kind: 'case', seed: 'x', earnedAt: null, reason: 4 }];
+    bad.day = { key: 4, caseCoins: '9', practiceCoins: -3, seen: { a: 2, b: 'x', c: -1 }, crated: { a: 1 } };
+    bad.drops = [{ ...state.drops[0], rarity: 'shiny' }, { kind: 'case', rarity: 'rare', content: { type: 'cosmetic', itemId: 9 }, at: 1 }, { kind: 'case', rarity: 'rare', content: { type: 'coins', amount: '40' }, at: 'x' }];
+    bad.flags = { a: 1 };
+    bad.balance = '12';
+    bad.pity = -4;
+    bad.hintTokens = 2.9;
+    bad.maxRank = { nope: true };
+    bad.crateSeq = 0;
+    bad.live = { streak: 'x', hints: 3 };
+    const out = sanitizeState(bad);
+    expect(out.owned).toEqual([...STARTER_ITEMS, paid.id, 'no-such-item']); // unknown ids are harmless strings; junk is dropped
+    for (const k of Object.keys(DEFAULT_EQUIPPED) as (keyof typeof DEFAULT_EQUIPPED)[]) {
+      expect(itemById(out.equipped[k])?.kind, k).toBe(k); // always a real, owned item of the right kind
+      expect(out.owned).toContain(out.equipped[k]);
+    }
+    expect(out.crates.map((c) => c.id)).toEqual([state.crates[1].id, 'c9']); // unreadable and duplicate crates are dropped
+    expect(out.crates[1]).toEqual({ id: 'c9', kind: 'case', seed: 1, earnedAt: 0, reason: '' });
+    expect(out.crateSeq).toBe(9); // the next crate can never reuse an id that is on the shelf
+    expect(out.day).toEqual({ key: '', caseCoins: 0, practiceCoins: 0, seen: { a: 2 }, crated: [] });
+    expect(out.drops).toEqual([{ kind: 'case', rarity: 'rare', content: { type: 'coins', amount: 0 }, at: 0 }]);
+    expect(out).toMatchObject({ flags: [], balance: 0, pity: 0, hintTokens: 2, maxRank: 1, live: { streak: 0, hints: { caseId: '', covered: 0 } } });
+    expect(out.lifetimeEarned).toBe(state.lifetimeEarned);
+    for (const junk of [null, 7, 'x', []]) expect(sanitizeState(junk)).toEqual(initialState());
+  });
+
+  it('the store loads a damaged slice clean, writes the repair back and keeps paying', () => {
+    const { state } = good();
+    const storage = memoryStorage();
+    const bad = JSON.parse(JSON.stringify(state));
+    bad.owned = 7;
+    bad.equipped = [];
+    bad.day.crated = { a: 1 }; // case:completed used to throw on `.includes`
+    bad.drops = [{ kind: 7 }];
+    storage.setItem(`lumen:${SLOT}`, JSON.stringify({ v: 1, data: bad }));
+    const services = createServices({ storage, now: () => new Date(2026, 10, 24, 10).getTime() });
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const uninstall = economy.install(services);
+    const store = economyFor(services);
+    expect(store.state.get().owned).toEqual(STARTER_ITEMS);
+    expect(store.state.get().equipped).toEqual(DEFAULT_EQUIPPED);
+    expect(store.balance).toBe(state.balance);
+    expect(store.state.get().crates).toHaveLength(state.crates.length);
+    const before = store.balance;
+    complete(services, 'S', true, 'fresh');
+    expect(store.balance).toBeGreaterThan(before);
+    expect(errors).not.toHaveBeenCalled(); // no handler threw
+    services.save.flush();
+    expect(JSON.parse(storage.getItem(`lumen:${SLOT}`)!).data.day.crated).toContain('fresh');
+    uninstall();
+    errors.mockRestore();
   });
 });

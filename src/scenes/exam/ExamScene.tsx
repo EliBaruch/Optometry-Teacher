@@ -5,7 +5,7 @@ import {
   type TestId, type Urgency,
 } from '@core';
 import {
-  Badge, Button, HudSlot, Icon, IconButton, Modal, Screen, Tabs, useReducedMotion, useRegistry, useSfx, useSignal, type IconName,
+  Badge, Button, HudSlot, Icon, IconButton, Modal, Screen, Tabs, useAnimationFrame, useReducedMotion, useRegistry, useSfx, useSignal, type IconName,
 } from '@ui-kit';
 import { ChartPanel } from './ChartPanel';
 import { DiagnosisBoard } from './DiagnosisBoard';
@@ -185,6 +185,18 @@ export function ExamScene({ services, params }: SceneProps) {
   const countdown = services.session.countdown();
   const remaining = countdown?.remainingSec;
   const pressure = timePressure(countdown?.usedSec ?? 0, countdown?.limitSec);
+  // Besides the steady tick, a timed case is redrawn in the very frame its seconds digit changes: the
+  // Code Red widget redraws on animation frames too, so the two clocks turn over together, and the
+  // timeout lands on zero.
+  const [, redraw] = useState(0);
+  const shownSec = useRef(-1);
+  useAnimationFrame(() => {
+    const cd = services.session.countdown();
+    const sec = cd ? Math.ceil(cd.remainingSec) : -1;
+    if (sec === shownSec.current) return;
+    shownSec.current = sec;
+    redraw((n) => n + 1);
+  }, clockOn && remaining !== undefined);
   const timedOut = useRef(false);
   const lastBeat = useRef(0);
   useEffect(() => {

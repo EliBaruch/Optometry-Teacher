@@ -5,7 +5,7 @@
  */
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { GameServices } from '@core';
-import { Icon, useSfx, useSignal, useStrings } from '@ui-kit';
+import { Icon, useBackClose, useSfx, useSignal, useStrings } from '@ui-kit';
 import { S, rivalText } from '../strings';
 import { SYSTEM_ID } from '../controller';
 import { nextAbove, playerRank, standings } from '../league';
@@ -52,6 +52,8 @@ export function MiniStanding({ services }: { services: GameServices }) {
   useEffect(() => {
     if (!inExam) setOpen(false);
   }, [inExam]);
+  // The browser / Android Back button closes the popover first (the exam room would otherwise ask "leave?").
+  useBackClose(inExam && open, () => setOpen(false));
 
   return (
     <span class="rv-mini-wrap" ref={root}>

@@ -29,7 +29,7 @@ export const S = defineStrings({
     min: 'min',
     timeLeft: 'Time left',
     // The emergency countdown is a decision clock: it stands still inside an instrument.
-    clockPaused: (why: 'examining' | 'held') => (why === 'examining' ? 'Clock paused while you examine' : 'Clock paused'),
+    clockPaused: (why: 'examining' | 'held') => (why === 'examining' ? 'Paused while you examine' : 'Clock paused'),
     timeLeftLabel: (paused: 'examining' | 'held' | null) =>
       paused === 'examining' ? 'Time left: the clock is paused while you examine' : paused ? 'Time left: the clock is paused' : 'Time left',
     timeElapsed: 'Time elapsed',
