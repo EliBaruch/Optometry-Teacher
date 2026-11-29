@@ -5,7 +5,7 @@ import { useEffect, useRef } from 'preact/hooks';
 import { makeCanvas } from '../eye/color';
 import { canvasToFundus, hitTestFundus } from './geometry';
 import { createTapGesture } from './gesture';
-import { fundusMap, paintFundus } from './paint';
+import { composeFundus, fundusMap, paintFundus, paintFundusTexture } from './paint';
 import type { FundusMap, FundusMark, FundusViewport } from './types';
 
 export interface FundusViewProps {
@@ -85,10 +85,11 @@ export function FundusView(props: FundusViewProps) {
     canvas.width = Math.round(W * dpr);
     canvas.height = Math.round(H * dpr);
 
-    // world texture (painted once per patient)
+    // world texture (painted once per patient): the retina only — red-free baked in, no camera
+    // optics, which are composed around every frame so the blit and the sharp repaint agree
     const res = Math.min(2400, Math.max(1024, Math.round(Math.max(W, H) * dpr * 1.6)));
     const tex = makeCanvas(res, res);
-    if (tex) paintFundus(tex.ctx, res, res, p0.post, { eye: p0.eye, seed: p0.seed, redFree: p0.redFree, frame: false });
+    if (tex) paintFundusTexture(tex.ctx, res, p0.post, { eye: p0.eye, seed: p0.seed, redFree: p0.redFree });
 
     const lens = () => {
       const l = latest.current.lensView;
@@ -125,22 +126,26 @@ export function FundusView(props: FundusViewProps) {
       if (sharp) {
         paintFundus(ctx, W, H, p.post, { eye: p.eye, seed: p.seed, redFree: p.redFree, view: v, frame });
       } else if (tex) {
-        ctx.save();
-        if (frame) {
-          ctx.beginPath();
-          ctx.arc(W / 2, H / 2, (Math.min(W, H) / 2) * 0.985, 0, Math.PI * 2);
-          ctx.clip();
-        }
-        const S = Math.min(W, H) * v.zoom;
-        ctx.imageSmoothingQuality = 'high';
-        ctx.drawImage(tex.canvas as CanvasImageSource, W / 2 - v.cx * S, H / 2 - v.cy * S, S, S);
-        ctx.restore();
+        composeFundus(ctx, W, H, { frame, zoom: v.zoom }, () => {
+          const S = Math.min(W, H) * v.zoom;
+          ctx.imageSmoothingQuality = 'high';
+          ctx.drawImage(tex.canvas as CanvasImageSource, W / 2 - v.cx * S, H / 2 - v.cy * S, S, S);
+        });
       }
       ctx.restore();
       const L = lens();
       if (L) {
         const c = L.follow === 'pointer' && pointer ? pointer : { x: W / 2, y: H / 2 };
         ctx.save();
+        if (!p.redFree) {
+          // halogen bulb: warmer and a little flatter than a camera flash
+          ctx.globalCompositeOperation = 'soft-light';
+          ctx.fillStyle = 'rgba(255,210,150,0.08)';
+          ctx.beginPath();
+          ctx.arc(c.x, c.y, L.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.globalCompositeOperation = 'source-over';
+        }
         ctx.beginPath();
         ctx.rect(0, 0, W, H);
         ctx.arc(c.x, c.y, L.r, 0, Math.PI * 2, true);

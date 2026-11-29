@@ -75,6 +75,15 @@ export function cupProfile(post: PosteriorSegment, nasal: 1 | -1): CupProfile {
   };
 }
 
+/** Painting depth rank (stable sort; unlisted = superficial, kept in case order). */
+const LAYER: Partial<Record<LesionType, number>> = {
+  'nevus': 0, 'laser-scars': 0, 'lattice': 0, 'retinal-tear': 0,
+  'drusen-small': 1, 'drusen-large': 1, 'geographic-atrophy': 2, 'pigment-clumping': 3,
+  'subretinal-hemorrhage': 4, 'macular-hole': 4,
+  'hard-exudate': 5, 'dot-blot-hemorrhage': 5, 'microaneurysm': 5, 'macular-edema': 5, 'irma': 5,
+  'retinal-whitening': 6, 'cherry-red-spot': 7,
+};
+
 const COUNT: Partial<Record<LesionType, (d: number) => number>> = {
   'microaneurysm': (d) => 6 * d,
   'dot-blot-hemorrhage': (d) => 4 * d,
@@ -101,6 +110,164 @@ function quadrantOk(a: Anatomy, zone: Zone, x: number, y: number): boolean {
   if (zone === 'inferotemporal') return !sup && temporal;
   if (zone === 'superonasal') return sup && !temporal;
   return !sup && !temporal;
+}
+
+/** Distance (world units) from the disc centre to its margin in image direction θ. */
+export function marginDist(a: Anatomy, th: number): number {
+  return 1 / Math.hypot(Math.cos(th) / a.disc.rx, Math.sin(th) / a.disc.ry);
+}
+
+/**
+ * Signed side of the horizontal raphe (the disc–fovea line, extended): < 0 superior, > 0 inferior.
+ * Arterial territories and nerve-fibre arcs do not cross it temporally.
+ */
+export function rapheSide(a: Anatomy, x: number, y: number): number {
+  const slope = (a.fovea.y - a.disc.y) / (a.fovea.x - a.disc.x);
+  return y - (a.disc.y + slope * (x - a.disc.x));
+}
+
+/** A spatial hash of the major (depth 0–1) vessels: is (x,y) within `clear` of a vessel wall? */
+function majorVesselProximity(tree: VesselTree): (x: number, y: number, clear: number) => boolean {
+  const cell = 0.025;
+  const grid = new Map<number, number[]>(); // flat [x, y, halfWidth, …]
+  const key = (gx: number, gy: number) => gx * 4096 + gy;
+  for (const v of tree.vessels) {
+    if (v.depth > 1) continue;
+    v.pts.forEach(([x, y], i) => {
+      const k = key(Math.floor(x / cell), Math.floor(y / cell));
+      (grid.get(k) ?? grid.set(k, []).get(k)!).push(x, y, (v.w[i] ?? 0) / 2);
+    });
+  }
+  return (x, y, clear) => {
+    const gx = Math.floor(x / cell);
+    const gy = Math.floor(y / cell);
+    for (let ox = -1; ox <= 1; ox++) for (let oy = -1; oy <= 1; oy++) {
+      const list = grid.get(key(gx + ox, gy + oy));
+      if (!list) continue;
+      for (let i = 0; i < list.length; i += 3) if (Math.hypot(list[i]! - x, list[i + 1]! - y) < clear + list[i + 2]!) return true;
+    }
+    return false;
+  };
+}
+
+export interface BranchPoint { x: number; y: number; vessel: number; idx: number; heading: number }
+
+/**
+ * Parent links of the arterial tree: every artery branch (depth ≥ 1) starts on (or within
+ * 0.03 mm of) a point of a shallower artery. Tolerance-based, so it survives smoothing of courses.
+ */
+function arterialLinks(tree: VesselTree): { child: number; parent: number; idx: number }[] {
+  const cell = 0.004;
+  const tol = 0.03 * U;
+  const grid = new Map<number, number[]>(); // flat [vessel, idx, …]
+  const key = (gx: number, gy: number) => gx * 8192 + gy;
+  tree.vessels.forEach((v, vi) => {
+    if (v.kind !== 'artery') return;
+    v.pts.forEach(([x, y], i) => {
+      const k = key(Math.floor(x / cell), Math.floor(y / cell));
+      (grid.get(k) ?? grid.set(k, []).get(k)!).push(vi, i);
+    });
+  });
+  const out: { child: number; parent: number; idx: number }[] = [];
+  tree.vessels.forEach((c, ci) => {
+    if (c.kind !== 'artery' || c.depth === 0) return;
+    const [x, y] = c.pts[0]!;
+    const gx = Math.floor(x / cell);
+    const gy = Math.floor(y / cell);
+    let best: { parent: number; idx: number; d: number } | null = null;
+    for (let ox = -1; ox <= 1; ox++) for (let oy = -1; oy <= 1; oy++) {
+      const list = grid.get(key(gx + ox, gy + oy));
+      if (!list) continue;
+      for (let j = 0; j < list.length; j += 2) {
+        const pv = list[j]!;
+        const P = tree.vessels[pv]!;
+        if (pv === ci || P.depth >= c.depth) continue;
+        const q = P.pts[list[j + 1]!]!;
+        const d = Math.hypot(q[0] - x, q[1] - y);
+        if (d <= tol && (!best || d < best.d || (d === best.d && P.depth < tree.vessels[best.parent]!.depth))) best = { parent: pv, idx: list[j + 1]!, d };
+      }
+    }
+    if (best) out.push({ child: ci, parent: best.parent, idx: best.idx });
+  });
+  return out;
+}
+
+/** Arterial branch points: a parent (depth 0–1) artery point where a child artery (depth 1–2) starts. */
+export function arterialBifurcations(tree: VesselTree): BranchPoint[] {
+  const out: BranchPoint[] = [];
+  const seen = new Set<string>();
+  for (const { child, parent, idx } of arterialLinks(tree)) {
+    const P = tree.vessels[parent]!;
+    if (P.depth > 1 || tree.vessels[child]!.depth > 2 || idx < 1 || idx >= P.pts.length - 1 || seen.has(`${parent}:${idx}`)) continue;
+    seen.add(`${parent}:${idx}`);
+    const p = P.pts[idx]!;
+    const q = P.pts[idx + 1]!;
+    out.push({ x: p[0], y: p[1], vessel: parent, idx, heading: Math.atan2(q[1] - p[1], q[0] - p[0]) });
+  }
+  return out;
+}
+
+/**
+ * Where an embolus lodges for a case charted in `zone` (deterministic per seed + zone, so a
+ * Hollenhorst plaque and the branch whitening of the same zone agree): an arteriolar bifurcation
+ * on a main arcade within the zone, or — for the disc — the artery where it crosses the margin.
+ */
+export function occlusionSite(a: Anatomy, tree: VesselTree, zone: Zone, seed: number): BranchPoint | null {
+  const rng = createRng(seed).fork(`occl-${zone}`);
+  if (zone === 'disc') {
+    const cands: BranchPoint[] = [];
+    tree.vessels.forEach((v, vi) => {
+      if (v.kind !== 'artery' || v.depth !== 0 || (v.w[0] ?? 0) < 0.08 * U) return;
+      const i = v.pts.findIndex(([x, y]) => Math.hypot((x - a.disc.x) / a.disc.rx, (y - a.disc.y) / a.disc.ry) >= 0.92);
+      if (i < 1 || i >= v.pts.length - 1) return;
+      const [x, y] = v.pts[i]!;
+      if (!inZone(a, 'disc', x, y)) return;
+      const q = v.pts[i + 1]!;
+      cands.push({ x, y, vessel: vi, idx: i, heading: Math.atan2(q[1] - y, q[0] - x) });
+    });
+    return cands.length ? cands[rng.int(0, cands.length - 1)]! : null;
+  }
+  const all = arterialBifurcations(tree).filter((b) => {
+    const dMm = Math.hypot(b.x - a.disc.x, b.y - a.disc.y) / U;
+    return inZone(a, zone, b.x, b.y) && dMm > 1.4 && dMm < 5.5;
+  });
+  const main = all.filter((b) => tree.vessels[b.vessel]!.depth === 0);
+  const pool = main.length ? main : all;
+  return pool.length ? pool[rng.int(0, pool.length - 1)]! : null;
+}
+
+/**
+ * The retina an occluded branch supplies: the parent artery downstream of the site plus every
+ * descendant artery, cut at the horizontal raphe (points on the far side are dropped).
+ */
+export function occlusionTerritory(a: Anatomy, tree: VesselTree, zone: Zone, seed: number): { site: BranchPoint; lines: [number, number][][] } | null {
+  const site = occlusionSite(a, tree, zone, seed);
+  if (!site) return null;
+  const kids = new Map<number, { child: number; idx: number }[]>();
+  for (const k of arterialLinks(tree)) (kids.get(k.parent) ?? kids.set(k.parent, []).get(k.parent)!).push(k);
+  const raw: [number, number][][] = [];
+  const seen = new Set<number>([site.vessel]);
+  const queue: [number, number][] = [[site.vessel, site.idx]];
+  while (queue.length) {
+    const [vi, from] = queue.shift()!;
+    raw.push(tree.vessels[vi]!.pts.slice(from));
+    for (const k of kids.get(vi) ?? []) {
+      if (k.idx < from || seen.has(k.child)) continue;
+      seen.add(k.child);
+      queue.push([k.child, 0]);
+    }
+  }
+  const side = Math.sign(rapheSide(a, site.x, site.y)) || -1;
+  const lines: [number, number][][] = [];
+  for (const line of raw) {
+    let cur: [number, number][] = [];
+    for (const p of line) {
+      if (Math.sign(rapheSide(a, p[0], p[1])) === side) cur.push(p);
+      else { if (cur.length > 1) lines.push(cur); cur = []; }
+    }
+    if (cur.length > 1) lines.push(cur);
+  }
+  return { site, lines };
 }
 
 function placeLesions(a: Anatomy, post: PosteriorSegment, tree: VesselTree, seed: number): { lesions: LesionInst[]; beads: { x: number; y: number; r: number }[] } {
@@ -137,13 +304,60 @@ function placeLesions(a: Anatomy, post: PosteriorSegment, tree: VesselTree, seed
         for (let i = 0; i < n; i++) { const [x, y] = pt(); push(x, y, rng.float(0.035, 0.06)); }
         break;
       case 'dot-blot-hemorrhage':
-        for (let i = 0; i < n; i++) { const [x, y] = pt(); push(x, y, rng.float(0.07, 0.17)); }
+        // log-normal-ish sizes: many small dots, fewer large irregular blots (up to ~0.25 DD)
+        for (let i = 0; i < n; i++) { const [x, y] = pt(); push(x, y, 0.05 + 0.17 * rng.next() ** 2.2); }
         break;
       case 'flame-hemorrhage':
-        // NFL haemorrhages: most hug the veins, all follow the nerve-fibre direction
-        for (let i = 0; i < n; i++) {
-          const [x, y] = zone !== 'disc' && rng.chance(0.65) ? nearVessel('vein', 1, 0.45) : pt();
-          push(x, y, rng.float(0.25, 0.6), { a: nflAngle(x, y) });
+        if (zone === 'disc') {
+          // peripapillary splinters: they start AT the disc margin and run radially outward
+          // through the swollen nerve-fibre layer (never inside the rim), mostly at the poles
+          for (let i = 0; i < n; i++) {
+            const th = rng.chance(0.7) ? (rng.chance(0.5) ? 1 : -1) * Math.PI / 2 + rng.float(-0.95, 0.95) : rng.float(0, Math.PI * 2);
+            const t = marginDist(a, th);
+            const rMm = Math.min(rng.float(0.17, 0.27), (0.22 * t) / U / 1.06);
+            const dist = t + rMm * U * 1.06;
+            const x = a.disc.x + Math.cos(th) * dist;
+            const y = a.disc.y + Math.sin(th) * dist;
+            push(x, y, rMm, { a: nflAngle(x, y), variant: 'peripapillary' });
+          }
+        } else if (zone === 'diffuse' && post.vessels.venousDilation) {
+          // CRVO, "blood and thunder": flames in all four quadrants, densest around the disc
+          // (uniform radius ⇒ areal density ∝ 1/distance), most of them along the veins
+          const veins = tree.vessels.filter((v) => v.kind === 'vein' && v.depth <= 1);
+          const m = 10 * d + 6;
+          for (let i = 0; i < m; i++) {
+            const sup = i % 4 < 2;
+            const temporal = i % 2 === 0;
+            const inQuad = (x: number, y: number) => (y < a.disc.y) === sup && ((x - a.disc.x) * a.nasal < 0) === temporal && inZone(a, 'diffuse', x, y);
+            let p: [number, number] | null = null;
+            for (let k = 0; k < 240 && !p; k++) {
+              let x: number;
+              let y: number;
+              if (k < 120 && rng.chance(0.65) && veins.length) {
+                const v = veins[rng.int(0, veins.length - 1)]!;
+                const q = v.pts[rng.int(0, v.pts.length - 1)]!;
+                const off = rng.float(-0.35, 0.35) * U;
+                x = q[0] + off * 0.7;
+                y = q[1] + off * 0.7;
+                const r = Math.hypot(x - a.disc.x, y - a.disc.y) / U;
+                if (!rng.chance(Math.min(1, 1.9 / Math.max(1.9, r)))) continue; // 1/r density along the veins too
+              } else {
+                const r = rng.float(1.8, 7.2) * U;
+                const phi = rng.float(0.06, Math.PI / 2 - 0.06);
+                x = a.disc.x + (temporal ? -a.nasal : a.nasal) * Math.cos(phi) * r;
+                y = a.disc.y + (sup ? -1 : 1) * Math.sin(phi) * r;
+              }
+              if (inQuad(x, y)) p = [x, y];
+            }
+            const [x, y] = p ?? pt();
+            push(x, y, rng.float(0.3, 0.62), { a: nflAngle(x, y), variant: 'crvo' });
+          }
+        } else {
+          // NFL haemorrhages: most hug the veins, all follow the nerve-fibre direction
+          for (let i = 0; i < n; i++) {
+            const [x, y] = rng.chance(0.65) ? nearVessel('vein', 1, 0.45) : pt();
+            push(x, y, rng.float(0.25, 0.6), { a: nflAngle(x, y) });
+          }
         }
         break;
       case 'irma':
@@ -187,7 +401,7 @@ function placeLesions(a: Anatomy, post: PosteriorSegment, tree: VesselTree, seed
         const big = L.type === 'drusen-large';
         for (let i = 0; i < n; i++) {
           const [x, y] = zone === 'macula'
-            ? (() => { const ang = rng.float(0, Math.PI * 2); const r = Math.pow(rng.next(), 0.7) * 2.2 * U; return [a.fovea.x + Math.cos(ang) * r, a.fovea.y + Math.sin(ang) * r * 0.85] as [number, number]; })()
+            ? (() => { const ang = rng.float(0, Math.PI * 2); const r = (0.15 + Math.pow(rng.next(), 0.95) * (big ? 1.45 : 1.7)) * U; return [a.fovea.x + Math.cos(ang) * r, a.fovea.y + Math.sin(ang) * r * 0.85] as [number, number]; })()
             : pt();
           push(x, y, big ? rng.float(0.07, 0.15) : rng.float(0.022, 0.045));
         }
@@ -230,7 +444,11 @@ function placeLesions(a: Anatomy, post: PosteriorSegment, tree: VesselTree, seed
         break;
       case 'lattice':
         for (let i = 0; i < n; i++) {
-          const [x, y] = pt((px, py) => Math.hypot(px - 0.5, py - 0.5) > 0.36);
+          // equatorial degeneration: as far out as the photographed field allows, circumferential
+          const [x, y] = pt((px, py) => {
+            const dC = Math.hypot(px - 0.5, py - 0.5);
+            return zone === 'periphery' ? dC > 0.418 && dC < 0.442 : dC > 0.36;
+          });
           push(x, y, rng.float(0.9, 1.6), { a: Math.atan2(y - 0.5, x - 0.5) + Math.PI / 2 });
         }
         break;
@@ -254,6 +472,7 @@ function placeLesions(a: Anatomy, post: PosteriorSegment, tree: VesselTree, seed
           const sp = 0.62 * U;
           const jit = createRng(seed ^ 0x9e9);
           const keep = 0.35 + d * 0.13;
+          const nearMajor = majorVesselProximity(tree);
           for (let gy = 0.03; gy < 0.97; gy += sp * 0.87) {
             for (let gx = 0.03 + ((Math.round(gy / sp) % 2) * sp) / 2; gx < 0.97; gx += sp) {
               const x = gx + jit.float(-0.12, 0.12) * sp;
@@ -263,16 +482,23 @@ function placeLesions(a: Anatomy, post: PosteriorSegment, tree: VesselTree, seed
               if (Math.hypot(x - a.disc.x, y - a.disc.y) < 2.6 * U) continue;
               if (!quadrantOk(a, zone, x, y)) continue;
               if (jit.next() > keep) continue;
-              push(x, y, jit.float(0.17, 0.24), { variant: 'prp' });
+              // burns vary in size (≈ 200–500 µm) and the laser avoids the major vessels
+              const r = 0.21 * jit.float(0.6, 1.2);
+              if (nearMajor(x, y, 1.5 * r * U)) continue;
+              push(x, y, r, { variant: 'prp' });
             }
           }
         }
         break;
       case 'hollenhorst-plaque': {
-        const cands = tree.bifurcations.filter((b) => quadrantOk(a, zone, b.x, b.y) && Math.hypot(b.x - a.disc.x, b.y - a.disc.y) > 1.2 * U);
+        // the first plaque sits where the occluded branch starts (shared with any sector whitening);
+        // further emboli lodge at other arteriolar bifurcations in the same zone
+        const site = occlusionSite(a, tree, zone, seed);
+        const cands = arterialBifurcations(tree).filter((b) => inZone(a, zone, b.x, b.y) && Math.hypot(b.x - a.disc.x, b.y - a.disc.y) > 1.2 * U);
         for (let i = 0; i < n; i++) {
-          const b = cands.length ? cands[rng.int(0, cands.length - 1)]! : { x: pt()[0], y: pt()[1] };
-          push(b.x, b.y, 0.07);
+          const b = i === 0 && site ? site : cands.length ? cands[rng.int(0, cands.length - 1)]! : null;
+          if (b) push(b.x, b.y, 0.07, { a: b.heading });
+          else { const [x, y] = pt(); push(x, y, 0.07); }
         }
         break;
       }
@@ -280,8 +506,26 @@ function placeLesions(a: Anatomy, post: PosteriorSegment, tree: VesselTree, seed
         if (zone === 'macula' || zone === 'diffuse' || zone === 'disc') {
           push((a.fovea.x + a.disc.x) / 2, a.fovea.y, 4.2, { variant: 'pole' });
         } else {
-          const [x, y] = pt((px, py) => Math.hypot(px - a.fovea.x, py - a.fovea.y) < 4.5 * U);
-          push(x, y, 1.8 + 0.25 * d, { variant: 'sector', a: Math.atan2(y - a.disc.y, x - a.disc.x) });
+          // branch occlusion: the territory downstream of the occlusion site, on its side of the raphe
+          const terr = occlusionTerritory(a, tree, zone, seed);
+          const ptsIn = terr ? terr.lines.flat().filter(([x, y]) => Math.hypot(x - 0.5, y - 0.5) < 0.4) : [];
+          let placed = false;
+          if (terr && ptsIn.length > 4) {
+            const cx = ptsIn.reduce((s2, p) => s2 + p[0], 0) / ptsIn.length;
+            const cy = ptsIn.reduce((s2, p) => s2 + p[1], 0) / ptsIn.length;
+            const rms = Math.sqrt(ptsIn.reduce((s2, p) => s2 + (p[0] - cx) ** 2 + (p[1] - cy) ** 2, 0) / ptsIn.length);
+            const at: [number, number] | undefined = inZone(a, zone, cx, cy) ? [cx, cy] : ptsIn
+              .filter(([x, y]) => inZone(a, zone, x, y))
+              .sort((p, q) => Math.hypot(p[0] - cx, p[1] - cy) - Math.hypot(q[0] - cx, q[1] - cy))[0];
+            if (at) {
+              push(at[0], at[1], Math.max(1.2, Math.min(3.2, (rms / U) * 1.1)), { variant: 'sector', a: terr.site.heading });
+              placed = true;
+            }
+          }
+          if (!placed) {
+            const [x, y] = pt((px, py) => Math.hypot(px - a.fovea.x, py - a.fovea.y) < 4.5 * U);
+            push(x, y, 1.8 + 0.25 * d, { variant: 'sector', a: Math.atan2(y - a.disc.y, x - a.disc.x) });
+          }
         }
         break;
       case 'cherry-red-spot':
@@ -294,7 +538,7 @@ function placeLesions(a: Anatomy, post: PosteriorSegment, tree: VesselTree, seed
         push(a.fovea.x + rng.float(-0.4, 0.4) * U, a.fovea.y + rng.float(-0.3, 0.3) * U, 1.4 + 0.15 * d, { a: rng.float(0, Math.PI) });
         break;
       case 'macular-hole':
-        push(a.fovea.x, a.fovea.y, 0.14 + 0.04 * d);
+        push(a.fovea.x, a.fovea.y, Math.max(0.15, 0.14 + 0.04 * d));
         break;
       case 'disc-hemorrhage':
         for (let i = 0; i < n; i++) {
@@ -404,6 +648,9 @@ export function computeFundusLayout(post: PosteriorSegment, eye: Eye, seed: numb
   const tree = buildVessels(a, post, seed, { cupMm, cdr: cup.verticalCdr });
   if (post.vessels.avNicking) tree.crossings = findCrossings(tree);
   const { lesions, beads } = placeLesions(a, post, tree, seed);
+  // paint (and list) deeper layers first, so e.g. sub-retinal blood hides drusen, GA covers them,
+  // and the cherry-red spot sits on the whitening; the array order is otherwise the case's
+  lesions.sort((p, q) => (LAYER[p.type] ?? 9) - (LAYER[q.type] ?? 9));
   const det = post.detachment;
   const totalLike = det?.zones.some((z) => z === 'diffuse');
   return {
