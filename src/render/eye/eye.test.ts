@@ -5,6 +5,8 @@ import { kpDots, lesionSpot, stainGeometry, sunCellCount, vanHerickRatio } from 
 import { eyeStateFromFindings } from './findings';
 import { autoReflexMm, eyeGeometry, HIRSCHBERG_PD_PER_MM, nasalSign, prismToGaze } from './geometry';
 import { eyeState } from './types';
+import { drawEye, drawSlitSection } from './draw';
+import { lidCurves } from './lids';
 import { lumpAt, vesicleSites } from './lid-lesions';
 import { bandDepth, follicleSites, papillaSites } from './palpebral';
 import { lidYAt } from './geometry';
@@ -296,5 +298,65 @@ describe('eyeStateFromFindings', () => {
     expect(od.gaze.x).toBe(0);
     // OS esotropia: turned nasally = toward the viewer's left for a left eye
     expect(os.gaze.x).toBeLessThan(0);
+  });
+});
+
+describe('base eye painter', () => {
+  /** A 2D context that records nothing and supports neither ctx.filter nor roundRect (and no offscreen canvases in jsdom). */
+  const stubContext = (): CanvasRenderingContext2D => {
+    const gradient = { addColorStop: () => undefined };
+    const state: Record<string | symbol, unknown> = { canvas: { width: 800, height: 450 }, globalAlpha: 1 };
+    return new Proxy(state, {
+      get(t, p) {
+        if (p in t) return t[p];
+        if (p === 'filter' || p === 'roundRect') return undefined;
+        if (p === 'createRadialGradient' || p === 'createLinearGradient' || p === 'createConicGradient') return () => gradient;
+        if (p === 'createPattern') return () => null;
+        if (p === 'getTransform') return () => ({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 });
+        return () => undefined;
+      },
+      set(t, p, v) {
+        t[p] = v;
+        return true;
+      },
+      has: (_t, p) => p !== 'filter' && p !== 'roundRect',
+    }) as unknown as CanvasRenderingContext2D;
+  };
+
+  it('paints every lighting mode and base-eye sign without canvas extras (no ctx.filter, no roundRect, no layers)', () => {
+    const busy = eyeState({
+      redness: 0.8, subconjHemorrhage: true, chemosis: 0.7, pinguecula: true, pterygium: true, discharge: 'stringy',
+      lidSwelling: 0.8, lidMarginRed: true, irisNeovascularization: true, irisNevus: true, cornealHaze: 0.7, pupilShape: 'mid-dilated',
+    });
+    for (const lighting of ['room', 'penlight', 'dim', 'slit', 'cobalt'] as const) {
+      for (const rednessPattern of ['diffuse', 'ciliary-flush', 'sectoral'] as const) {
+        expect(() => drawEye(stubContext(), 800, 450, { ...busy, lighting, rednessPattern }, 1.3)).not.toThrow();
+      }
+    }
+    expect(() => drawEye(stubContext(), 800, 450, eyeState({ eye: 'OS', lidAperture: 0.05, discharge: 'mucopurulent', lowerLidDown: 1 }))).not.toThrow();
+    expect(() => drawEye(stubContext(), 800, 450, eyeState({ discharge: 'watery', gaze: { x: 0.8, y: -0.5 } }))).not.toThrow();
+    expect(() => drawSlitSection(stubContext(), 800, 450, busy, { x: 0.9, width: 0.15, angleDeg: 60, mag: 4 }, 0.5)).not.toThrow();
+  });
+
+  it('rounds the medial canthus for painting only: the hit-test curves and both canthi stay where they are', () => {
+    for (const eye of ['OD', 'OS'] as const) {
+      const g = eyeGeometry(680, 380, eyeState({ eye }));
+      const before = JSON.stringify([g.upper, g.lower]);
+      const c = lidCurves(g);
+      expect(JSON.stringify([g.upper, g.lower])).toBe(before);
+      expect(c.upper[0]).toEqual(g.upper[0]);
+      expect(c.upper[c.upper.length - 1]).toEqual(g.medialCanthus);
+      expect(c.lower[0]).toEqual(g.medialCanthus);
+      expect(c.lower[c.lower.length - 1]).toEqual(g.lower[g.lower.length - 1]);
+      // the added points lie within the last sample spacing of the canthus and never leave the lids' side of it
+      const extra = c.upper.slice(g.upper.length - 1, -1);
+      expect(extra.length).toBeGreaterThan(2);
+      for (const [x, y] of extra) {
+        expect(Math.abs(x - g.medialCanthus[0]) / g.pxmm).toBeLessThan(1.2);
+        expect(y).toBeLessThanOrEqual(g.medialCanthus[1] + 1e-6);
+      }
+      // same curves on every call for the same geometry
+      expect(lidCurves(g)).toBe(c);
+    }
   });
 });

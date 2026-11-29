@@ -185,11 +185,11 @@ export function smoothOpenPath(ctx: CanvasRenderingContext2D, pts: ReadonlyArray
 }
 
 // ── noise tiles (seamless, built once) ─────────────────────────────────────────
-export type NoiseKind = 'soft' | 'fine';
+export type NoiseKind = 'soft' | 'fine' | 'mixed';
 const noisePatterns = new Map<NoiseKind, CanvasPattern | null>();
 
 function buildNoiseTile(kind: NoiseKind): HTMLCanvasElement | OffscreenCanvas | null {
-  const size = kind === 'soft' ? 256 : 128;
+  const size = kind === 'fine' ? 128 : 256;
   const tile = makeCanvas(size, size);
   if (!tile || typeof tile.ctx.createImageData !== 'function') return null;
   const img = tile.ctx.createImageData(size, size);
@@ -208,10 +208,12 @@ function buildNoiseTile(kind: NoiseKind): HTMLCanvasElement | OffscreenCanvas | 
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
       let n: number;
-      if (kind === 'soft') n = 0.55 * lattice(x, y, 16, 11) + 0.3 * lattice(x, y, 32, 29) + 0.15 * lattice(x, y, 64, 47);
+      s = (Math.imul(s, 1103515245) + 12345) >>> 0;
+      const white = ((s >>> 16) & 255) / 255;
+      if (kind === 'fine') n = white;
       else {
-        s = (Math.imul(s, 1103515245) + 12345) >>> 0;
-        n = ((s >>> 16) & 255) / 255;
+        n = 0.55 * lattice(x, y, 16, 11) + 0.3 * lattice(x, y, 32, 29) + 0.15 * lattice(x, y, 64, 47);
+        if (kind === 'mixed') n = 0.55 * n + 0.45 * white;
       }
       const v = Math.round(255 * n);
       const i = (y * size + x) * 4;
@@ -225,7 +227,7 @@ function buildNoiseTile(kind: NoiseKind): HTMLCanvasElement | OffscreenCanvas | 
   return tile.canvas;
 }
 
-/** An opaque grey noise pattern: 'soft' = 3-octave value noise (256² tile), 'fine' = per-pixel grain (128²). */
+/** An opaque grey noise pattern: 'soft' = 3-octave value noise (256² tile), 'fine' = per-pixel grain (128²), 'mixed' = both in one tile. */
 export function noisePattern(ctx: CanvasRenderingContext2D, kind: NoiseKind): CanvasPattern | null {
   if (noisePatterns.has(kind)) return noisePatterns.get(kind)!;
   let pat: CanvasPattern | null = null;
@@ -271,5 +273,90 @@ export function softStroke(
     ctx.beginPath();
     smoothOpenPath(ctx, pts);
     ctx.stroke();
+  }
+}
+
+/** Device pixels per unit of the current transform (not bucketed). */
+export function deviceScale(ctx: CanvasRenderingContext2D): number {
+  try {
+    const m = ctx.getTransform?.();
+    if (m) {
+      const k = Math.sqrt(Math.abs(m.a * m.d - m.b * m.c));
+      if (Number.isFinite(k) && k > 0) return k;
+    }
+  } catch {
+    /* ignore */
+  }
+  return 1;
+}
+
+export interface Rect { x: number; y: number; w: number; h: number }
+
+type Scratch = NonNullable<ReturnType<typeof makeCanvas>>;
+const scratchPool: (Scratch | null)[] = [];
+let scratchDepth = 0;
+
+/**
+ * Paint through a reduced-resolution scratch canvas and composite the result back: a portable
+ * blur of about `blur` units (no ctx.filter), and an isolated group for `alpha` / erasing.
+ * `paint` is told whether it really is isolated; when it is not (no canvas support) it draws
+ * straight onto the target and must not erase. The scratch canvas is pooled; a large one (layer
+ * builds) is released straight after use, a small one (per-frame soft shadows) is kept. Per-frame
+ * callers pass quality 'low' (bilinear): the bicubic upscale is several times slower.
+ */
+export function softPaint(
+  ctx: CanvasRenderingContext2D, rect: Rect, blur: number, paint: (c: CanvasRenderingContext2D, isolated: boolean) => void,
+  alpha = 1, op: GlobalCompositeOperation = 'source-over', quality: ImageSmoothingQuality = 'high',
+): void {
+  const k = deviceScale(ctx);
+  const sc = k / Math.max(1, blur * k * 1.7);
+  const pad = 2 / sc;
+  const W = Math.ceil((rect.w + pad * 2) * sc);
+  const H = Math.ceil((rect.h + pad * 2) * sc);
+  let slot: Scratch | null = null;
+  if (rect.w > 0 && rect.h > 0 && W * H < 8e6) {
+    slot = scratchPool[scratchDepth] ?? null;
+    try {
+      if (!slot) slot = makeCanvas(W, H);
+      else {
+        // resizing clears the bitmap and resets the context state
+        slot.canvas.width = W;
+        slot.canvas.height = H;
+      }
+    } catch {
+      slot = null;
+    }
+    scratchPool[scratchDepth] = slot;
+  }
+  ctx.save();
+  ctx.globalAlpha = ctx.globalAlpha * alpha;
+  ctx.globalCompositeOperation = op;
+  if (!slot) {
+    paint(ctx, false);
+    ctx.restore();
+    return;
+  }
+  const b = slot.ctx;
+  scratchDepth++;
+  try {
+    b.save();
+    b.scale(sc, sc);
+    b.translate(-(rect.x - pad), -(rect.y - pad));
+    paint(b, true);
+    b.restore();
+  } finally {
+    scratchDepth--;
+  }
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = quality;
+  ctx.drawImage(slot.canvas as CanvasImageSource, 0, 0, W, H, rect.x - pad, rect.y - pad, W / sc, H / sc);
+  ctx.restore();
+  if (W * H > 3e5) {
+    try {
+      slot.canvas.width = 0;
+      slot.canvas.height = 0;
+    } catch {
+      /* ignore */
+    }
   }
 }

@@ -4,17 +4,20 @@
  * a cached canvas keyed by what it depends on, then blitted. The cache is bounded by a pixel
  * budget (least recently used layers go first). Without canvas support (tests) painters run directly.
  */
-import { makeCanvas } from './color';
+import { makeCanvas, type Rect } from './color';
+
+export type { Rect };
 import { transformScale } from './iris';
 
 type Surface = HTMLCanvasElement | OffscreenCanvas;
-export interface Rect { x: number; y: number; w: number; h: number }
 interface Entry { key: string; canvas: Surface; rect: Rect; k: number; px: number; used: number }
 
 /** Total cached pixels allowed (≈ 4 bytes each). */
-const BUDGET_PX = 14e6;
+const BUDGET_PX = 16e6;
 /** Largest single layer. */
-const LAYER_MAX_PX = 2.6e6;
+const LAYER_MAX_PX = 3.2e6;
+/** Most layers kept, whatever their size. */
+const MAX_LAYERS = 40;
 
 const entries: Entry[] = [];
 let clock = 0;
@@ -33,7 +36,7 @@ function drop(i: number): void {
 }
 
 function evict(keep: Entry): void {
-  while (total > BUDGET_PX && entries.length > 1) {
+  while ((total > BUDGET_PX || entries.length > MAX_LAYERS) && entries.length > 1) {
     let oldest = -1;
     for (let i = 0; i < entries.length; i++) {
       if (entries[i] === keep) continue;
@@ -54,6 +57,11 @@ export interface LayerOptions {
    * units larger on every side so that small movements keep hitting it.
    */
   cover?: number;
+  /**
+   * Nudge the blit by less than half a device pixel so the layer lands exactly on the pixel grid
+   * (when its scale matches): an unfiltered copy is several times cheaper than a resampled one.
+   */
+  snap?: boolean;
   /** Resolution multiplier (< 1 for content that is soft anyway). */
   res?: number;
   maxPx?: number;
@@ -97,60 +105,33 @@ export function drawLayer(ctx: CanvasRenderingContext2D, key: string, rect: Rect
     evict(hit);
   }
   hit.used = ++clock;
+  // Blit. A layer that lands 1:1 on device pixels needs no filtering at all; otherwise bilinear is
+  // enough unless the layer is being minified.
+  const wasOn = ctx.imageSmoothingEnabled;
   const prev = ctx.imageSmoothingQuality;
-  ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(hit.canvas as CanvasImageSource, hit.rect.x, hit.rect.y, hit.canvas.width / hit.k, hit.canvas.height / hit.k);
-  ctx.imageSmoothingQuality = prev;
-}
-
-/** Device pixels per unit of the current transform (not bucketed). */
-function deviceScale(ctx: CanvasRenderingContext2D): number {
+  let exact = false;
+  let minify = false;
+  let dx = 0;
+  let dy = 0;
   try {
     const m = ctx.getTransform?.();
-    if (m) {
-      const k = Math.sqrt(Math.abs(m.a * m.d - m.b * m.c));
-      if (Number.isFinite(k) && k > 0) return k;
+    if (m && m.b === 0 && m.c === 0) {
+      const px = hit.rect.x * m.a + m.e;
+      const py = hit.rect.y * m.d + m.f;
+      const sameScale = Math.abs(m.a - hit.k) < 1e-6 && Math.abs(m.d - hit.k) < 1e-6;
+      if (sameScale && opts.snap) {
+        dx = (Math.round(px) - px) / m.a;
+        dy = (Math.round(py) - py) / m.d;
+        exact = true;
+      } else exact = sameScale && Math.abs(px - Math.round(px)) < 1e-3 && Math.abs(py - Math.round(py)) < 1e-3;
+      minify = Math.min(Math.abs(m.a), Math.abs(m.d)) < hit.k * 0.8;
     }
   } catch {
     /* ignore */
   }
-  return 1;
-}
-
-/**
- * Paint through a reduced-resolution scratch canvas and composite the result back: a portable
- * blur of about `blur` units (no ctx.filter), and an isolated group for `alpha` / erasing.
- * `paint` is told whether it really is isolated; when it is not (no canvas support) it draws
- * straight onto the target and must not erase. Meant for cached layers, not for every frame.
- */
-export function softPaint(
-  ctx: CanvasRenderingContext2D, rect: Rect, blur: number, paint: (c: CanvasRenderingContext2D, isolated: boolean) => void,
-  alpha = 1, op: GlobalCompositeOperation = 'source-over',
-): void {
-  const k = deviceScale(ctx);
-  const f = Math.max(1, blur * k * 1.7);
-  const sc = k / f;
-  const pad = Math.ceil(2 / sc * 100) / 100;
-  const off = rect.w > 0 && rect.h > 0 ? makeCanvas(Math.ceil((rect.w + pad * 2) * sc), Math.ceil((rect.h + pad * 2) * sc)) : null;
-  ctx.save();
-  ctx.globalAlpha = ctx.globalAlpha * alpha;
-  ctx.globalCompositeOperation = op;
-  if (!off) {
-    paint(ctx, false);
-    ctx.restore();
-    return;
-  }
-  off.ctx.scale(sc, sc);
-  off.ctx.translate(-(rect.x - pad), -(rect.y - pad));
-  paint(off.ctx, true);
-  ctx.imageSmoothingEnabled = true;
-  ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(off.canvas as CanvasImageSource, rect.x - pad, rect.y - pad, off.canvas.width / sc, off.canvas.height / sc);
-  ctx.restore();
-  try {
-    off.canvas.width = 0;
-    off.canvas.height = 0;
-  } catch {
-    /* ignore */
-  }
+  ctx.imageSmoothingEnabled = !exact;
+  ctx.imageSmoothingQuality = minify ? 'high' : 'low';
+  ctx.drawImage(hit.canvas as CanvasImageSource, hit.rect.x + dx, hit.rect.y + dy, hit.canvas.width / hit.k, hit.canvas.height / hit.k);
+  ctx.imageSmoothingEnabled = wasOn;
+  ctx.imageSmoothingQuality = prev;
 }

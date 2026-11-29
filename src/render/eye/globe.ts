@@ -8,9 +8,9 @@
  * Everything here is drawn inside the palpebral fissure clip.
  */
 import { createRng, type Rng } from '@core';
-import { noiseFill, rgba, smoothClosedPath, smoothOpenPath, softStroke, type RGB } from './color';
+import { rgba, smoothClosedPath, smoothOpenPath, softPaint, softStroke, type RGB } from './color';
 import type { EyeGeometry } from './geometry';
-import { drawLayer, softPaint, type Rect } from './layers';
+import { drawLayer, type Rect } from './layers';
 import type { EyeState } from './types';
 
 const TAU = Math.PI * 2;
@@ -44,7 +44,7 @@ interface Vessel { pts: Pt[]; w0: number; w1: number; a: number }
  * dichotomously every 1.5–3 mm and tapers. All lengths in px (`u` = px per mm); the cornea is at
  * the origin with radius `stopR + …`.
  */
-function growTree(out: Vessel[], rng: Rng, u: number, x: number, y: number, h: number, len: number, w: number, a: number, stopR: number, tort: number, depth = 0): void {
+function growTree(out: Vessel[], rng: Rng, u: number, x: number, y: number, h: number, len: number, w: number, a: number, stopR: number, tort: number, spread = 1, maxDepth = 3, depth = 0): void {
   const step = u * 0.38;
   const pts: Pt[] = [[x, y]];
   const steps = Math.max(3, Math.round(len / step));
@@ -63,16 +63,16 @@ function growTree(out: Vessel[], rng: Rng, u: number, x: number, y: number, h: n
     if (Math.hypot(x, y) < stopR) break;
     pts.push([x, y]);
     run += step;
-    if (depth < 3 && run > nextFork && i < steps - 2) {
+    if (depth < maxDepth && run > nextFork && i < steps - 2) {
       run = 0;
       nextFork = rng.float(1.5, 3) * u;
       const side = rng.chance(0.5) ? 1 : -1;
-      growTree(out, rng, u, x, y, h + side * rng.float(0.35, 0.85), (len - i * step) * rng.float(0.45, 0.8), wNow * rng.float(0.55, 0.75), a * 0.92, stopR, tort, depth + 1);
-      h -= side * rng.float(0.05, 0.25);
+      growTree(out, rng, u, x, y, h + side * rng.float(0.35, 0.85) * spread, (len - i * step) * rng.float(0.45, 0.8), wNow * rng.float(0.55, 0.75), a * 0.92, stopR, tort, spread, maxDepth, depth + 1);
+      h -= side * rng.float(0.05, 0.25) * spread;
       wNow *= 0.88;
     }
   }
-  if (pts.length > 2) out.push({ pts, w0: w, w1: Math.max(u * 0.02, wNow * 0.35), a });
+  if (pts.length > 2) out.push({ pts, w0: w, w1: Math.max(u * 0.015, wNow * 0.22), a });
 }
 
 interface GlobeLook {
@@ -106,17 +106,16 @@ function paintGlobe(c: CanvasRenderingContext2D, L: GlobeLook, rect: Rect): void
   sc.addColorStop(1, '#e6d8d1');
   c.fillStyle = sc;
   fill();
-  noiseFill(c, 'soft', rect.x, rect.y, rect.w, rect.h, u * 0.06, 0.045);
-  noiseFill(c, 'fine', rect.x, rect.y, rect.w, rect.h, Math.max(0.5, u * 0.02), 0.03);
 
   // 2 · injection background
   const diffuse = L.pattern === 'diffuse' ? red : red * 0.25;
   if (diffuse > 0.04) {
     // conjunctivitis: a pink wash, strongest in the fornices and canthi, fading toward the limbus
     const w = c.createRadialGradient(0, 0, R + u * 0.4, 0, 0, u * 13);
-    w.addColorStop(0, rgba([214, 90, 90], 0.1 * diffuse));
-    w.addColorStop(0.3, rgba([214, 90, 90], 0.2 * diffuse));
-    w.addColorStop(1, rgba([206, 78, 80], 0.42 * diffuse));
+    w.addColorStop(0, rgba([214, 90, 90], 0.2 * diffuse));
+    w.addColorStop(0.2, rgba([214, 90, 90], 0.38 * diffuse));
+    w.addColorStop(0.6, rgba([210, 82, 84], 0.5 * diffuse));
+    w.addColorStop(1, rgba([200, 70, 74], 0.6 * diffuse));
     c.fillStyle = w;
     fill();
   }
@@ -141,30 +140,32 @@ function paintGlobe(c: CanvasRenderingContext2D, L: GlobeLook, rect: Rect): void
   // 4 · vessels
   const trees: Vessel[] = [];
   const sectorTrees: Vessel[] = [];
-  const nTrunks = Math.round(8 + diffuse * 24);
+  const nTrunks = Math.round(9 + diffuse * 44);
   for (let i = 0; i < nTrunks; i++) {
     const rng = base.fork(i + 1);
     // most enter from the canthi along the exposed sclera, some from the fornices
-    const fromSide = rng.chance(0.68);
-    const th = fromSide ? (rng.chance(0.5) ? 0 : Math.PI) + rng.float(-0.72, 0.72) : (rng.chance(0.5) ? 1 : -1) * Math.PI / 2 + rng.float(-0.7, 0.7);
+    const fromSide = rng.chance(0.72);
+    const th = fromSide ? (rng.chance(0.5) ? 0 : Math.PI) + rng.float(-0.6, 0.6) : (rng.chance(0.5) ? 1 : -1) * Math.PI / 2 + rng.float(-0.7, 0.7);
     const x = Math.cos(th) * u * rng.float(14.5, 16.5);
     const y = Math.sin(th) * u * rng.float(8.2, 9.6);
     const h = Math.atan2(-y, -x) + rng.float(-0.44, 0.44);
     const reach = Math.hypot(x, y) - R;
-    const w = u * rng.float(0.05, 0.1) * (1 + 0.8 * diffuse);
-    const a = Math.min(0.85, rng.float(0.32, 0.5) * (0.85 + 0.75 * diffuse));
-    growTree(trees, rng, u, x, y, h, reach * rng.float(0.72, 1.02), w, a, R + u * 0.15, 0.8 + diffuse * 0.9);
+    const w = u * rng.float(0.035, 0.075) * (1 + 1.1 * diffuse);
+    const a = Math.min(0.85, rng.float(0.2, 0.34) * (0.9 + 1.6 * diffuse));
+    // in a white eye they thin out 1.5–2.5 mm short of the limbus; an injected eye fills in toward it
+    const stop = R + u * (0.2 + rng.float(1.3, 2.3) * (1 - Math.min(1, diffuse * 1.3)));
+    growTree(trees, rng, u, x, y, h, reach * rng.float(0.72, 1.02), w, a, stop, 0.8 + diffuse * 0.9, 1, diffuse > 0.4 ? 4 : 3);
   }
   if (L.pattern === 'sectoral' && red > 0.05) {
     // large engorged radial vessels inside the wedge, running to the limbus
     const dir = sectorDir(L);
-    const n = Math.round(7 + red * 6);
+    const n = Math.round(9 + red * 8);
     for (let i = 0; i < n; i++) {
       const rng = base.fork(900 + i);
       const th = dir + ((i + 0.5) / n - 0.5) * 1.05 + rng.float(-0.05, 0.05);
       const x = Math.cos(th) * u * rng.float(13.5, 15.5);
       const y = Math.sin(th) * u * rng.float(13.5, 15.5) * 0.9;
-      growTree(sectorTrees, rng, u, x, y, Math.atan2(-y, -x) + rng.float(-0.15, 0.15), Math.hypot(x, y) - R, u * rng.float(0.12, 0.2) * (0.6 + 0.6 * red), Math.min(0.8, 0.45 + 0.4 * red), R + u * 0.05, 1.3);
+      growTree(sectorTrees, rng, u, x, y, Math.atan2(-y, -x) + rng.float(-0.1, 0.1), Math.hypot(x, y) - R, u * rng.float(0.08, 0.14) * (0.6 + 0.6 * red), Math.min(0.75, 0.4 + 0.4 * red), R + u * 0.05, 0.75, 0.45, 2);
     }
   }
   const tint: RGB = [194 + 6 * Math.min(1, diffuse * 1.5), 59 - 5 * diffuse, 59 - diffuse];
@@ -176,29 +177,14 @@ function paintGlobe(c: CanvasRenderingContext2D, L: GlobeLook, rect: Rect): void
       taper(b, v.pts, v.w0 * 2.5, v.w1 * 2.5, u * 0.2, u * 0.14);
       b.fill();
     }
-  });
-  // superficial conjunctival vessels: crisp, fading out 1.5–2.5 mm short of the limbus in a white eye
-  const fade0 = R + u * (0.15 + 1.2 * (1 - Math.min(1, diffuse * 1.3)));
-  const fade1 = fade0 + u * (0.5 + 1.3 * (1 - Math.min(1, diffuse)));
-  softPaint(c, rect, 0, (b, isolated) => {
-    for (const v of trees) {
-      b.fillStyle = rgba(tint, v.a);
-      b.beginPath();
-      taper(b, v.pts, v.w0, v.w1);
-      b.fill();
-    }
-    if (isolated) {
-      b.globalCompositeOperation = 'destination-out';
-      const hole = b.createRadialGradient(0, 0, fade0, 0, 0, fade1);
-      hole.addColorStop(0, 'rgba(0,0,0,1)');
-      hole.addColorStop(1, 'rgba(0,0,0,0)');
-      b.fillStyle = hole;
-      b.beginPath();
-      b.arc(0, 0, fade1, 0, TAU);
-      b.fill();
-    }
-  });
-  c.fillStyle = rgba([200, 54, 58], 1);
+  }, 1, 'source-over', 'low');
+  // superficial conjunctival vessels: crisp and brighter red
+  for (const v of trees) {
+    c.fillStyle = rgba(tint, v.a);
+    c.beginPath();
+    taper(c, v.pts, v.w0, v.w1);
+    c.fill();
+  }
   for (const v of sectorTrees) {
     c.fillStyle = rgba([200, 54, 58], v.a);
     c.beginPath();
@@ -209,8 +195,8 @@ function paintGlobe(c: CanvasRenderingContext2D, L: GlobeLook, rect: Rect): void
   // 5 · ciliary flush: a dusky violaceous ring hugging the limbus, made of fine straight deep vessels
   if (L.pattern === 'ciliary-flush' && red > 0.05) {
     const ring = c.createRadialGradient(0, 0, R * 0.985, 0, 0, R + u * 3.2);
-    ring.addColorStop(0, rgba([140, 40, 80], 0.5 * red));
-    ring.addColorStop(0.1, rgba([140, 40, 80], 0.56 * red));
+    ring.addColorStop(0, rgba([136, 36, 78], 0.56 * red));
+    ring.addColorStop(0.1, rgba([136, 36, 78], 0.62 * red));
     ring.addColorStop(0.45, rgba([146, 44, 84], 0.3 * red));
     ring.addColorStop(1, rgba([150, 50, 88], 0));
     c.fillStyle = ring;
@@ -226,7 +212,7 @@ function paintGlobe(c: CanvasRenderingContext2D, L: GlobeLook, rect: Rect): void
       for (let i = bucket; i < N; i += 3) {
         const a = (i / N) * TAU + rng.float(-0.012, 0.012);
         const r0 = R + u * rng.float(0, 0.15);
-        const r1 = R + u * rng.float(0.9, 2.9);
+        const r1 = R + u * rng.float(0.7, 2.5);
         const sway = rng.float(-0.03, 0.03);
         c.moveTo(Math.cos(a) * r0, Math.sin(a) * r0);
         c.quadraticCurveTo(Math.cos(a + sway) * (r0 + r1) / 2, Math.sin(a + sway) * (r0 + r1) / 2, Math.cos(a + sway * 0.4) * r1, Math.sin(a + sway * 0.4) * r1);
@@ -244,14 +230,14 @@ function paintGlobe(c: CanvasRenderingContext2D, L: GlobeLook, rect: Rect): void
   if (L.chemosis > 0) paintChemosis(c, L, rect, base.fork('chem'));
 
   // 6 · the wet surface: a few faint elongated highlights that follow the curve of the globe
-  softPaint(c, rect, u * 0.12, (b) => {
-    b.fillStyle = 'rgba(255,255,255,0.2)';
-    for (const [mx, my, rot] of [[-8.6, -1.6, 1.25], [8.9, -1.2, -1.2], [-9.6, 2.2, -1.3]] as const) {
+  for (const [mx, my, rot] of [[-8.6, -1.6, 1.25], [8.9, -1.2, -1.2], [-9.6, 2.2, -1.3]] as const) {
+    softPaint(c, { x: (mx - 1.8) * u, y: (my - 1.8) * u, w: u * 3.6, h: u * 3.6 }, u * 0.12, (b) => {
+      b.fillStyle = 'rgba(255,255,255,0.2)';
       b.beginPath();
       b.ellipse(mx * u, my * u, u * 1.5, u * 0.16, rot, 0, TAU);
       b.fill();
-    }
-  });
+    });
+  }
 }
 
 /** Flat, bright red blood under the conjunctiva: dense core, thinner feathery, streaky edges, a white rim at the limbus. */
@@ -259,19 +245,19 @@ function paintSubconj(c: CanvasRenderingContext2D, L: GlobeLook, rect: Rect, rng
   const { u, R, nasal } = L;
   // typically temporal / inferotemporal
   const dir = (nasal > 0 ? Math.PI : 0) + rng.float(-0.25, 0.45);
-  const d = R + u * 5;
+  const d = R + u * 5.7;
   const x0 = Math.cos(dir) * d;
   const y0 = Math.sin(dir) * d * 0.6;
   const N = 36;
   const ph = [rng.float(0, TAU), rng.float(0, TAU), rng.float(0, TAU)];
   const jit: number[] = [];
-  for (let i = 0; i < N; i++) jit.push(rng.float(-0.13, 0.13));
+  for (let i = 0; i < N; i++) jit.push(rng.float(-0.05, 0.05));
   const outline = (s: number): Pt[] => {
     const pts: Pt[] = [];
     for (let i = 0; i < N; i++) {
       const a = (i / N) * TAU;
-      const k = 0.82 + 0.16 * Math.sin(a * 2 + ph[0]!) + 0.12 * Math.sin(a * 3 + ph[1]!) + 0.08 * Math.sin(a * 7 + ph[2]!) + jit[i]!;
-      pts.push([x0 + Math.cos(a) * u * 4.6 * k * s, y0 + Math.sin(a) * u * 3.1 * k * s]);
+      const k = 0.84 + 0.15 * Math.sin(a * 2 + ph[0]!) + 0.1 * Math.sin(a * 3 + ph[1]!) + 0.045 * Math.sin(a * 6 + ph[2]!) + jit[i]!;
+      pts.push([x0 + Math.cos(a) * u * 4.3 * k * s, y0 + Math.sin(a) * u * 3.1 * k * s]);
     }
     return pts;
   };
@@ -280,7 +266,7 @@ function paintSubconj(c: CanvasRenderingContext2D, L: GlobeLook, rect: Rect, rng
   for (let i = 0; i < 16; i++) {
     const a = rng.float(0, TAU);
     const rr = rng.float(0.82, 1.12);
-    streaks.push([x0 + Math.cos(a) * u * 4.6 * rr, y0 + Math.sin(a) * u * 3.1 * rr, u * rng.float(0.7, 1.7), u * rng.float(0.12, 0.3), rng.float(-0.5, 0.5)]);
+    streaks.push([x0 + Math.cos(a) * u * 4.3 * rr, y0 + Math.sin(a) * u * 3.1 * rr, u * rng.float(0.35, 0.9), u * rng.float(0.06, 0.14), a + Math.PI / 2 + rng.float(-0.5, 0.5)]);
   }
   const spare = (b: CanvasRenderingContext2D) => {
     // keep a 1 mm white rim at the limbus
@@ -302,9 +288,9 @@ function paintSubconj(c: CanvasRenderingContext2D, L: GlobeLook, rect: Rect, rng
       b.fill();
     }
   });
-  layer(u * 0.3, 1.1, 'rgba(224,85,58,0.34)', 16);
-  layer(u * 0.13, 1.0, 'rgba(206,48,40,0.62)', 9);
-  layer(u * 0.06, 0.86, 'rgba(196,30,30,0.95)', 0);
+  layer(u * 0.4, 1.12, 'rgba(224,85,58,0.36)', 16);
+  layer(u * 0.18, 1.0, 'rgba(210,52,42,0.66)', 0);
+  layer(u * 0.08, 0.88, 'rgba(196,30,30,0.95)', 0);
   // mottled density: thicker pools, and a denser centre
   softPaint(c, rect, u * 0.1, (b) => {
     spare(b);
@@ -359,7 +345,7 @@ function paintPinguecula(c: CanvasRenderingContext2D, L: GlobeLook, rect: Rect, 
     const k = (1 + 0.2 * away) * (1 + rng.float(-0.12, 0.12)) * (1 - 0.18 * Math.abs(Math.sin(a)) * Math.max(0, away));
     pts.push([x + Math.cos(a) * u * 1.4 * k, y + Math.sin(a) * u * 0.95 * k]);
   }
-  softPaint(c, rect, u * 0.14, (b) => {
+  softPaint(c, rect, u * 0.22, (b) => {
     b.beginPath();
     smoothClosedPath(b, pts.map(([px, py]) => [px + u * 0.05, py + u * 0.1] as Pt));
     b.fillStyle = 'rgba(150,118,80,0.16)';
@@ -367,9 +353,9 @@ function paintPinguecula(c: CanvasRenderingContext2D, L: GlobeLook, rect: Rect, 
     b.beginPath();
     smoothClosedPath(b, pts);
     const gr = b.createRadialGradient(x - u * 0.2, y - u * 0.2, 0, x, y, u * 1.7);
-    gr.addColorStop(0, 'rgba(230,210,166,0.8)');
-    gr.addColorStop(0.75, 'rgba(236,220,186,0.75)');
-    gr.addColorStop(1, 'rgba(239,226,198,0.55)');
+    gr.addColorStop(0, 'rgba(228,206,160,0.8)');
+    gr.addColorStop(0.75, 'rgba(234,216,180,0.75)');
+    gr.addColorStop(1, 'rgba(239,226,198,0.5)');
     b.fillStyle = gr;
     b.fill();
     // faintly lobulated surface
@@ -380,10 +366,12 @@ function paintPinguecula(c: CanvasRenderingContext2D, L: GlobeLook, rect: Rect, 
       b.fill();
     }
   });
-  c.fillStyle = 'rgba(255,255,255,0.3)';
-  c.beginPath();
-  c.ellipse(x - u * 0.3, y - u * 0.35, u * 0.32, u * 0.12, -0.4, 0, TAU);
-  c.fill();
+  softPaint(c, rect, u * 0.1, (b) => {
+    b.fillStyle = 'rgba(255,255,255,0.3)';
+    b.beginPath();
+    b.ellipse(x - u * 0.3, y - u * 0.35, u * 0.34, u * 0.13, -0.4, 0, TAU);
+    b.fill();
+  });
   // fine vessels skirting it on their way to the limbus
   c.fillStyle = 'rgba(190,60,60,0.5)';
   for (const side of [-1, 1, 1] as const) {
@@ -399,53 +387,63 @@ function paintPinguecula(c: CanvasRenderingContext2D, L: GlobeLook, rect: Rect, 
   }
 }
 
-/** Chemosis: the conjunctiva lifted by fluid into glassy, translucent folds; vessels beneath lose contrast. */
+/** Chemosis: the conjunctiva lifted by fluid into glassy, translucent, boggy swellings; vessels beneath lose contrast. */
 function paintChemosis(c: CanvasRenderingContext2D, L: GlobeLook, rect: Rect, rng: Rng): void {
   const { u, R } = L;
   const a = Math.min(1, L.chemosis);
   const veil = c.createRadialGradient(0, 0, R + u * 0.4, 0, 0, u * 14);
-  veil.addColorStop(0, 'rgba(240,225,210,0)');
-  veil.addColorStop(0.1, rgba([240, 225, 210], 0.38 * a));
-  veil.addColorStop(1, rgba([236, 214, 200], 0.46 * a));
+  veil.addColorStop(0, 'rgba(238,208,184,0)');
+  veil.addColorStop(0.08, rgba([238, 208, 184], 0.46 * a));
+  veil.addColorStop(1, rgba([234, 196, 176], 0.56 * a));
   c.fillStyle = veil;
   c.fillRect(rect.x, rect.y, rect.w, rect.h);
-  // the swollen conjunctiva overhangs the limbus: a shallow moat
-  c.strokeStyle = rgba([120, 86, 80], 0.16 * a);
-  c.lineWidth = u * 0.3;
-  c.beginPath();
-  c.arc(0, 0, R + u * 0.35, 0, TAU);
-  c.stroke();
-  // ballooned folds, mostly below and to the sides
-  const folds: { r: number; a0: number; a1: number }[] = [];
-  for (let i = 0; i < 6; i++) {
-    const mid = rng.pick([Math.PI * 0.5, Math.PI * 0.5, 0.15, Math.PI - 0.15, Math.PI * 0.3, Math.PI * 0.7]) + rng.float(-0.25, 0.25);
-    const sweep = rng.float(0.35, 0.8);
-    folds.push({ r: R + u * rng.float(1.1, 4.6), a0: mid - sweep, a1: mid + sweep });
-  }
-  softPaint(c, rect, u * 0.35, (b) => {
-    for (const f of folds) {
-      b.strokeStyle = rgba([255, 250, 242], 0.3 * a);
-      b.lineWidth = u * 1.5;
+  // the swollen conjunctiva overhangs the limbus: the cornea sits in a shallow moat
+  softPaint(c, rect, u * 0.15, (b) => {
+    b.strokeStyle = rgba([120, 84, 78], 0.26 * a);
+    b.lineWidth = u * 0.45;
+    b.beginPath();
+    b.arc(0, 0, R + u * 0.4, 0, TAU);
+    b.stroke();
+    b.strokeStyle = rgba([255, 250, 242], 0.3 * a);
+    b.lineWidth = u * 0.5;
+    b.beginPath();
+    b.arc(0, 0, R + u * 1.0, 0, TAU);
+    b.stroke();
+  });
+  // ballooned pillows of fluid: lit on top, shaded underneath
+  softPaint(c, rect, u * 0.3, (b) => {
+    for (let i = 0; i < 9; i++) {
+      const th = rng.pick([0.1, -0.15, Math.PI + 0.1, Math.PI - 0.15, Math.PI * 0.5, 0.45, Math.PI - 0.45, -0.4, Math.PI + 0.4]) + rng.float(-0.12, 0.12);
+      const d = R + u * rng.float(2.2, 6.5);
+      const x = Math.cos(th) * d;
+      const y = Math.sin(th) * d * 0.8;
+      const rx = u * rng.float(1.6, 3.0);
+      const ry = rx * rng.float(0.55, 0.8);
+      b.fillStyle = rgba([156, 92, 86], 0.3 * a);
       b.beginPath();
-      b.ellipse(0, 0, f.r, f.r * 0.9, 0, f.a0, f.a1);
-      b.stroke();
-      b.strokeStyle = rgba([150, 108, 100], 0.2 * a);
-      b.lineWidth = u * 0.5;
+      b.ellipse(x + u * 0.15, y + ry * 0.5, rx, ry * 0.8, 0, 0, TAU);
+      b.fill();
+      const pg = b.createRadialGradient(x - rx * 0.25, y - ry * 0.35, 0, x, y, rx);
+      pg.addColorStop(0, rgba([255, 252, 244], 0.62 * a));
+      pg.addColorStop(0.6, rgba([250, 236, 218], 0.34 * a));
+      pg.addColorStop(1, rgba([244, 226, 208], 0.05 * a));
+      b.fillStyle = pg;
       b.beginPath();
-      b.ellipse(0, 0, f.r + u * 0.95, (f.r + u * 0.95) * 0.9, 0, f.a0 + 0.05, f.a1 - 0.05);
-      b.stroke();
+      b.ellipse(x, y, rx, ry, 0, 0, TAU);
+      b.fill();
     }
   });
-  // glistening ridges
-  softPaint(c, rect, u * 0.05, (b) => {
+  // glistening wet highlights on the pillows
+  softPaint(c, rect, u * 0.08, (b) => {
     b.lineCap = 'round';
-    b.strokeStyle = rgba([255, 255, 255], 0.5 * a);
-    b.lineWidth = u * 0.16;
-    for (const f of folds) {
-      const m = (f.a0 + f.a1) / 2;
-      const w = (f.a1 - f.a0) * rng.float(0.2, 0.4);
+    b.strokeStyle = rgba([255, 255, 255], 0.75 * a);
+    for (let i = 0; i < 9; i++) {
+      const th = rng.pick([0.05, -0.2, Math.PI + 0.05, Math.PI - 0.2, 0.4, Math.PI - 0.4, Math.PI * 0.5]) + rng.float(-0.15, 0.15);
+      const d = R + u * rng.float(1.8, 6);
+      const sweep = rng.float(0.05, 0.14);
+      b.lineWidth = u * rng.float(0.12, 0.26);
       b.beginPath();
-      b.ellipse(0, 0, f.r - u * 0.2, (f.r - u * 0.2) * 0.9, 0, m - w, m + w);
+      b.ellipse(0, 0, d, d * 0.8, 0, th - sweep, th + sweep);
       b.stroke();
     }
   });
@@ -487,8 +485,11 @@ export function drawGlobe(ctx: CanvasRenderingContext2D, g: EyeGeometry, s: EyeS
   };
   ctx.save();
   ctx.translate(g.ix, g.iy);
-  ctx.scale(g.foreX, g.foreY);
-  drawLayer(ctx, key, need, (c, painted) => paintGlobe(c, L, painted), { cover: u * 2.6 });
+  // near the primary position the foreshortening is under 0.05 %: skip it so the layer can be
+  // copied pixel for pixel while the eye makes its micro-movements
+  const straight = Math.abs(g.foreX - 1) < 5e-4 && Math.abs(g.foreY - 1) < 5e-4;
+  if (!straight) ctx.scale(g.foreX, g.foreY);
+  drawLayer(ctx, key, need, (c, painted) => paintGlobe(c, L, painted), { cover: u * 2.6, snap: straight });
   ctx.restore();
 }
 
@@ -512,21 +513,21 @@ export function drawCaruncle(ctx: CanvasRenderingContext2D, g: EyeGeometry, s: E
       }
       return pts;
     };
-    softStroke(c, fold(0), u * 0.9, [222 + red * 6, 142 - red * 30, 140 - red * 30], 0.36 + red * 0.2);
-    softStroke(c, fold(0.42), u * 0.3, [168, 92, 96], 0.22);
-    softStroke(c, fold(-0.2), u * 0.22, [255, 236, 230], 0.22);
+    softStroke(c, fold(0), u * 1.1, [222 + red * 6, 150 - red * 34, 146 - red * 34], 0.26 + red * 0.2);
+    softStroke(c, fold(0.42), u * 0.4, [168, 100, 100], 0.14);
+    softStroke(c, fold(-0.2), u * 0.3, [255, 238, 232], 0.14);
     // caruncle: a lobulated fleshy mound
-    const cxm = 1.45;
+    const cxm = 1.3;
     const cym = -0.05;
-    const hi: RGB = [228 + red * 6, 165 - red * 45, 156 - red * 45];
-    const lo: RGB = [196 + red * 14, 116 - red * 40, 110 - red * 36];
+    const hi: RGB = [228 + red * 6, 182 - red * 56, 172 - red * 56];
+    const lo: RGB = [212 + red * 6, 152 - red * 58, 144 - red * 54];
     softPaint(c, rect, u * 0.1, (b) => {
       const gr = b.createRadialGradient(X(cxm) - u * 0.3, (cym - 0.4) * u, 0, X(cxm), cym * u, u * 1.6);
-      gr.addColorStop(0, rgba(hi, 0.98));
-      gr.addColorStop(1, rgba(lo, 0.95));
+      gr.addColorStop(0, rgba(hi, 0.9));
+      gr.addColorStop(1, rgba(lo, 0.85));
       b.fillStyle = gr;
       b.beginPath();
-      b.ellipse(X(cxm), cym * u, u * 1.2, u * 0.95, 0, 0, TAU);
+      b.ellipse(X(cxm), cym * u, u * 1.1, u * 0.85, 0, 0, TAU);
       b.fill();
       for (let i = 0; i < 8; i++) {
         const a = rng.float(0, TAU);
@@ -544,22 +545,22 @@ export function drawCaruncle(ctx: CanvasRenderingContext2D, g: EyeGeometry, s: E
       const ly = cym * u + Math.sin(a) * d * u * 0.7;
       const r = u * rng.float(0.3, 0.48);
       const lg = c.createRadialGradient(lx - r * 0.25, ly - r * 0.3, 0, lx, ly, r);
-      lg.addColorStop(0, rgba([236, 190, 174], 0.55));
-      lg.addColorStop(0.7, rgba(hi, 0.18));
-      lg.addColorStop(1, rgba([150, 70, 70], 0.16));
+      lg.addColorStop(0, rgba([236, 196, 182], 0.4));
+      lg.addColorStop(0.7, rgba(hi, 0.14));
+      lg.addColorStop(1, rgba([160, 90, 88], 0.14));
       c.fillStyle = lg;
       c.beginPath();
       c.arc(lx, ly, r, 0, TAU);
       c.fill();
     }
     // wet glints
-    c.fillStyle = 'rgba(255,255,255,0.5)';
+    c.fillStyle = 'rgba(255,255,255,0.38)';
     c.beginPath();
-    c.ellipse(X(cxm) - u * 0.25, (cym - 0.42) * u, u * 0.2, u * 0.1, -0.3, 0, TAU);
+    c.ellipse(X(cxm) - u * 0.25, (cym - 0.42) * u, u * 0.16, u * 0.07, -0.3, 0, TAU);
     c.fill();
-    c.fillStyle = 'rgba(255,255,255,0.3)';
+    c.fillStyle = 'rgba(255,255,255,0.25)';
     c.beginPath();
-    c.arc(X(cxm + 0.5), (cym + 0.3) * u, u * 0.08, 0, TAU);
+    c.arc(X(cxm + 0.5), (cym + 0.3) * u, u * 0.06, 0, TAU);
     c.fill();
     // a few fine pale hairs
     c.strokeStyle = 'rgba(240,225,210,0.6)';
@@ -573,37 +574,39 @@ export function drawCaruncle(ctx: CanvasRenderingContext2D, g: EyeGeometry, s: E
       c.quadraticCurveTo(hx - n * u * 0.2, hy - u * 0.3, hx - n * u * rng.float(0.3, 0.55), hy - u * rng.float(0.2, 0.5));
     }
     c.stroke();
-  });
+  }, { snap: true });
   ctx.restore();
 }
 
-/** Chemosis bulging over the lower lid margin as a glassy fluid fold (per frame, inside the fissure clip). */
-export function drawChemosisFold(ctx: CanvasRenderingContext2D, lower: ReadonlyArray<readonly [number, number]>, pxmm: number, amount: number): void {
+/**
+ * Chemosis bulging over the lower lid margin as a glassy fluid fold, to either side of the cornea
+ * (per frame, inside the fissure clip). `cornea` = [cx, cy, rx, ry] is left clear.
+ */
+export function drawChemosisFold(ctx: CanvasRenderingContext2D, lower: ReadonlyArray<readonly [number, number]>, pxmm: number, amount: number, cornea: readonly [number, number, number, number]): void {
   const a = Math.min(1, amount);
   if (a <= 0.02 || lower.length < 12) return;
-  const pts = lower.slice(3, -3);
+  const pts = lower.slice(2, -2);
   const n = pts.length;
-  const height = (i: number) => pxmm * (0.5 + 1.25 * a) * (0.55 + 0.45 * Math.sin((i / (n - 1)) * Math.PI)) * (1 + 0.18 * Math.sin(i * 1.7));
+  const height = (i: number) => pxmm * (0.6 + 1.5 * a) * (0.5 + 0.5 * Math.sin((i / (n - 1)) * Math.PI)) * (1 + 0.22 * Math.sin(i * 1.7));
   const top = pts.map(([x, y], i) => [x, y - height(i)] as Pt);
   ctx.save();
-  ctx.lineCap = 'round';
   ctx.beginPath();
-  smoothOpenPath(ctx, pts);
-  smoothOpenPath(ctx, [...top].reverse(), false);
-  ctx.closePath();
-  ctx.fillStyle = rgba([240, 225, 210], 0.14 + 0.3 * a);
-  ctx.fill();
-  // shadow under the fold, then its specular ridge
-  softStroke(ctx, pts.map(([x, y]) => [x, y - pxmm * 0.12] as Pt), pxmm * 0.5, [120, 70, 66], 0.2 * a, 2);
-  softStroke(ctx, top.map(([x, y]) => [x, y + pxmm * 0.3] as Pt), pxmm * 0.7, [255, 250, 244], 0.28 * a, 2);
-  ctx.strokeStyle = rgba([255, 255, 255], 0.55 * a);
-  ctx.lineWidth = pxmm * 0.2;
-  ctx.beginPath();
-  smoothOpenPath(ctx, top.slice(2, Math.round(n * 0.45)).map(([x, y]) => [x, y + pxmm * 0.22] as Pt));
-  ctx.stroke();
-  ctx.beginPath();
-  smoothOpenPath(ctx, top.slice(Math.round(n * 0.55), Math.round(n * 0.8)).map(([x, y]) => [x, y + pxmm * 0.22] as Pt));
-  ctx.stroke();
+  ctx.rect(cornea[0] - pxmm * 40, cornea[1] - pxmm * 30, pxmm * 80, pxmm * 60);
+  ctx.ellipse(cornea[0], cornea[1], cornea[2] + pxmm * 0.35, cornea[3] + pxmm * 0.35, 0, 0, TAU, true);
+  ctx.clip('evenodd');
+  softPaint(ctx, { x: pts[0]![0] - pxmm * 16, y: cornea[1] - pxmm * 2, w: pxmm * 48, h: pxmm * 14 }, pxmm * 0.1, (b) => {
+    b.lineCap = 'round';
+    b.beginPath();
+    smoothOpenPath(b, pts);
+    smoothOpenPath(b, [...top].reverse(), false);
+    b.closePath();
+    b.fillStyle = rgba([242, 216, 194], 0.28 + 0.5 * a);
+    b.fill();
+    // shadow where the fold rests on the lid, light along its crest
+    softStroke(b, pts.map(([x, y]) => [x, y - pxmm * 0.1] as Pt), pxmm * 0.7, [120, 66, 62], 0.4 * a, 2);
+    softStroke(b, top.map(([x, y]) => [x, y + pxmm * 0.38] as Pt), pxmm * 0.7, [255, 254, 250], 0.8 * a, 2);
+    softStroke(b, top.map(([x, y]) => [x, y - pxmm * 0.12] as Pt), pxmm * 0.4, [130, 84, 78], 0.34 * a, 2);
+  }, 1, 'source-over', 'low');
   ctx.restore();
 }
 
@@ -625,7 +628,8 @@ export function drawPterygium(ctx: CanvasRenderingContext2D, g: EyeGeometry, see
   const rect: Rect = { x: x0, y: -u * 4.6, w: x1 - x0, h: u * 9.2 };
   ctx.save();
   ctx.translate(g.ix, g.iy);
-  ctx.scale(g.foreX, g.foreY);
+  const straight = Math.abs(g.foreX - 1) < 5e-4 && Math.abs(g.foreY - 1) < 5e-4;
+  if (!straight) ctx.scale(g.foreX, g.foreY);
   drawLayer(ctx, ['pterygium', u.toFixed(3), nasal, seed].join('|'), rect, (c) => {
     const rng = createRng(seed ^ 0x9e7);
     const body: Pt[] = [
@@ -725,6 +729,6 @@ export function drawPterygium(ctx: CanvasRenderingContext2D, g: EyeGeometry, see
     c.beginPath();
     c.arc(apexX + nasal * u * 0.9, apexY, u * 1.45, nasal > 0 ? Math.PI * 0.72 : -Math.PI * 0.28, nasal > 0 ? Math.PI * 1.28 : Math.PI * 0.28);
     c.stroke();
-  });
+  }, { snap: straight });
   ctx.restore();
 }

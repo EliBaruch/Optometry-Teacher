@@ -5,10 +5,10 @@
  * to a handful of batched paths.
  */
 import { createRng, type Rng } from '@core';
-import { hexToRgb, mix, noiseFill, rgba, shade, smoothClosedPath, smoothOpenPath, softStroke, type RGB } from './color';
+import { hexToRgb, mix, noiseFill, rgba, shade, smoothClosedPath, smoothOpenPath, softPaint, softStroke, type RGB } from './color';
 import { eyeGeometry, type EyeGeometry } from './geometry';
 import { drawChemosisFold } from './globe';
-import { drawLayer, softPaint, type Rect } from './layers';
+import { drawLayer, type Rect } from './layers';
 import type { EyeState } from './types';
 
 const TAU = Math.PI * 2;
@@ -87,95 +87,84 @@ function paintSkin(c: CanvasRenderingContext2D, g: EyeGeometry, tone: RGB, swell
   mg.addColorStop(1, rgba(mix(tone, [120, 78, 96], 0.6), 0));
   c.fillStyle = mg;
   fill();
-  const pink = mix(tone, [206, 120, 116], 0.6);
-  softStroke(c, offset(lower, u * 1.2), u * 3.4, pink, 0.2);
-  softStroke(c, offset(upper, -u * 1.0), u * 3.0, pink, 0.16);
-
-  // brow-bone light above, a soft highlight on the convex lower lid
   const span = (x: number) => 1 - Math.pow((x - cx) / (u * 17), 2);
-  softStroke(c, upper.slice(3, -3).map(([x, y]) => [x, y - u * (6.6 + swell) * span(x)] as Pt), u * 3.6, [255, 240, 230], 0.13);
-  softStroke(c, lower.slice(4, -4).map(([x, y]) => [x, y + u * 1.9 * span(x)] as Pt), u * 2.2, [255, 240, 230], 0.1);
-
-  // upper-lid crease: the fold above overhangs, so it reads as a shadow with a lit fold above it
   const crease = upper.map(([x, y]) => [x, y - u * (4.2 + swell * 1.2) * span(x)] as Pt);
   const creaseK = 1 - swell * 0.85;
-  softStroke(c, offset(crease.slice(2, -2), u * 0.55), u * 2.4, shade(tone, 0.5), 0.14 * creaseK);
-  softStroke(c, crease.slice(3, -3), u * 1.1, shade(tone, 0.42), 0.3 * creaseK);
-  softStroke(c, crease.slice(5, -5), u * 0.3, shade(tone, 0.34), 0.26 * creaseK, 2);
-  softStroke(c, offset(crease.slice(4, -4), -u * 1.3), u * 1.8, [255, 240, 230], 0.12 * creaseK);
-  // pretarsal skin: slightly glossy over the globe
-  softStroke(c, offset(upper.slice(5, -5), -u * 1.9), u * 1.9, [255, 240, 230], 0.12);
-  // lower-lid fold where the lid meets the cheek
   const lowFold = lower.map(([x, y]) => [x, y + u * (3.4 + swell * 1.3) * span(x)] as Pt);
-  softStroke(c, lowFold.slice(5, -5), u * 2.0, shade(tone, 0.58), 0.13 + swell * 0.1);
-  softStroke(c, offset(lowFold.slice(6, -6), u * 0.9), u * 1.4, [255, 240, 230], 0.07);
+  // broad, soft modelling is painted small and upscaled (cheap, and free of banding)
+  softPaint(c, rect, u * 0.3, (b) => {
+    b.lineCap = 'round';
+    b.lineJoin = 'round';
+    // pinker toward the lid margins
+    const pink = mix(tone, [206, 120, 116], 0.6);
+    softStroke(b, offset(lower, u * 1.2), u * 3.4, pink, 0.2, 3);
+    softStroke(b, offset(upper, -u * 1.0), u * 3.0, pink, 0.16, 3);
+    // brow-bone light above, a soft highlight on the convex lower lid
+    softStroke(b, upper.slice(3, -3).map(([x, y]) => [x, y - u * (6.6 + swell) * span(x)] as Pt), u * 3.6, [255, 240, 230], 0.13, 3);
+    softStroke(b, lower.slice(4, -4).map(([x, y]) => [x, y + u * 1.9 * span(x)] as Pt), u * 2.2, [255, 240, 230], 0.1, 3);
+    // upper-lid crease: the fold above overhangs, so it reads as a shadow with a lit fold above it
+    softStroke(b, offset(crease.slice(2, -2), u * 0.55), u * 2.4, shade(tone, 0.5), 0.14 * creaseK, 3);
+    softStroke(b, crease.slice(3, -3), u * 1.1, shade(tone, 0.42), 0.3 * creaseK, 3);
+    softStroke(b, offset(crease.slice(4, -4), -u * 1.3), u * 1.8, [255, 240, 230], 0.12 * creaseK, 3);
+    // pretarsal skin: slightly glossy over the globe
+    softStroke(b, offset(upper.slice(5, -5), -u * 1.9), u * 1.9, [255, 240, 230], 0.12, 3);
+    // lower-lid fold where the lid meets the cheek
+    softStroke(b, lowFold.slice(5, -5), u * 2.0, shade(tone, 0.58), 0.13 + swell * 0.1, 3);
+    softStroke(b, offset(lowFold.slice(6, -6), u * 0.9), u * 1.4, [255, 240, 230], 0.07, 3);
+  }, 1, 'source-over', 'low');
+  softStroke(c, crease.slice(5, -5), u * 0.3, shade(tone, 0.34), 0.26 * creaseK, 2);
 
   if (swell > 0) {
     // lid oedema: puffy, smooth, tight lids with a pink-violet tint — volume, not outlines
     const sg = c.createRadialGradient(cx, cy, u * 4, cx, cy, u * 15);
-    sg.addColorStop(0, rgba([198, 100, 112], 0.24 * swell));
-    sg.addColorStop(1, rgba([198, 100, 112], 0));
+    sg.addColorStop(0, rgba([196, 96, 110], 0.3 * swell));
+    sg.addColorStop(0.6, rgba([196, 96, 110], 0.2 * swell));
+    sg.addColorStop(1, rgba([196, 96, 110], 0));
     c.fillStyle = sg;
     fill();
-    softPaint(c, rect, u * 0.6, (b) => {
-      // the swollen upper lid bulges forward: broad light on the dome, shadow where it overhangs the lashes
-      const ux = cx + nasal * u * 0.8;
-      const uy = cy - u * (7.2 - swell * 0.6);
-      b.save();
-      b.translate(ux, uy);
-      b.scale(1, 0.25);
-      const hi = b.createRadialGradient(0, 0, 0, 0, 0, u * 12.5);
-      hi.addColorStop(0, rgba([255, 240, 232], 0.42 * swell));
-      hi.addColorStop(0.55, rgba([255, 240, 232], 0.2 * swell));
-      hi.addColorStop(1, rgba([255, 240, 232], 0));
-      b.fillStyle = hi;
-      b.beginPath();
-      b.arc(0, 0, u * 12.5, 0, TAU);
-      b.fill();
-      b.restore();
-      // the lower lid bag
-      b.save();
-      b.translate(cx - nasal * u * 0.6, cy + u * (7.4 + swell * 0.5));
-      b.scale(1, 0.2);
-      const lo = b.createRadialGradient(0, 0, 0, 0, 0, u * 11.5);
-      lo.addColorStop(0, rgba([255, 240, 232], 0.34 * swell));
-      lo.addColorStop(1, rgba([255, 240, 232], 0));
-      b.fillStyle = lo;
-      b.beginPath();
-      b.arc(0, 0, u * 11.5, 0, TAU);
-      b.fill();
-      b.restore();
+    softPaint(c, rect, u * 0.9, (b) => {
+      // the swollen lids bulge forward: a broad, soft light over each dome …
+      for (const [ox, oy, rx, ry, al] of [[nasal * 0.8, -6.4, 15, 5.2, 0.24], [-nasal * 0.6, 8.4, 14, 3.6, 0.18]] as const) {
+        b.save();
+        b.translate(cx + ox * u, cy + oy * u);
+        b.scale(1, ry / rx);
+        const hi = b.createRadialGradient(0, 0, 0, 0, 0, u * rx);
+        hi.addColorStop(0, rgba([255, 240, 232], al * swell));
+        hi.addColorStop(0.5, rgba([255, 240, 232], al * 0.55 * swell));
+        hi.addColorStop(1, rgba([255, 240, 232], 0));
+        b.fillStyle = hi;
+        b.beginPath();
+        b.arc(0, 0, u * rx, 0, TAU);
+        b.fill();
+        b.restore();
+      }
+      // … and shade where each dome turns under: over the lashes, under the lower bag, and toward the brow
       b.lineCap = 'round';
-      softStroke(b, offset(upper.slice(2, -2), -u * 0.9), u * 2.0, shade(tone, 0.42), 0.34 * swell, 2);
-      softStroke(b, offset(lowFold.slice(3, -3), u * 1.3), u * 2.4, shade(tone, 0.45), 0.3 * swell, 2);
-      softStroke(b, upper.slice(3, -3).map(([x, y]) => [x, y - u * (5.6 + swell) * span(x)] as Pt), u * 1.6, shade(tone, 0.5), 0.14 * swell, 2);
+      softStroke(b, offset(upper.slice(1, -1), -u * 1.0), u * 2.6, shade(tone, 0.4), 0.42 * swell, 3);
+      softStroke(b, offset(lower.slice(2, -2), u * 1.5), u * 1.6, shade(tone, 0.5), 0.16 * swell, 2);
+      softStroke(b, offset(lowFold.slice(2, -2), u * 1.6), u * 3.0, shade(tone, 0.42), 0.36 * swell, 3);
+      softStroke(b, upper.slice(2, -2).map(([x, y]) => [x, y - u * (6.8 + swell) * span(x)] as Pt), u * 3.2, shade(tone, 0.5), 0.2 * swell, 3);
     });
     // taut skin shines
-    softStroke(c, upper.slice(8, -9).map(([x, y]) => [x, y - u * 3.2 * span(x)] as Pt), u * 0.7, [255, 255, 255], 0.16 * swell);
-    softStroke(c, lower.slice(9, -9).map(([x, y]) => [x, y + u * 2.3 * span(x)] as Pt), u * 0.5, [255, 255, 255], 0.1 * swell);
+    softStroke(c, upper.slice(10, -12).map(([x, y]) => [x, y - u * 3.0 * span(x)] as Pt), u * 1.6, [255, 255, 255], 0.08 * swell, 3);
   }
 
   // texture: blotches, grain and pores
-  noiseFill(c, 'soft', rect.x, rect.y, rect.w, rect.h, u * 0.085, 0.085);
-  noiseFill(c, 'soft', rect.x, rect.y, rect.w, rect.h, u * 0.022, 0.05);
-  noiseFill(c, 'fine', rect.x, rect.y, rect.w, rect.h, Math.max(0.5, u * 0.022), 0.05);
+  noiseFill(c, 'mixed', rect.x, rect.y, rect.w, rect.h, u * 0.055, 0.1);
   const area = (rect.w * rect.h) / (u * u);
-  const pores = Math.min(2600, Math.round(area * 2.4 * (1 - swell * 0.5)));
+  const pores = Math.min(1500, Math.round(area * 1.5 * (1 - swell * 0.5)));
   const dark = shade(tone, 0.55);
-  for (const pass of [0, 1] as const) {
-    c.fillStyle = pass === 0 ? rgba(dark, 0.1) : 'rgba(255,246,238,0.07)';
-    c.beginPath();
-    const pr = createRng(((seed * 97) ^ 0x90e) >>> 0);
-    for (let i = 0; i < pores; i++) {
-      const x = rect.x + pr.next() * rect.w;
-      const y = rect.y + pr.next() * rect.h;
-      const r = u * (0.03 + pr.next() * 0.035);
-      const d = pass === 0 ? 0 : -r * 0.9;
-      c.moveTo(x + d + r, y + d);
-      c.arc(x + d, y + d, r, 0, TAU);
-    }
-    c.fill();
+  c.fillStyle = rgba(dark, 0.12);
+  c.beginPath();
+  const pr = createRng(((seed * 97) ^ 0x90e) >>> 0);
+  for (let i = 0; i < pores; i++) {
+    const x = rect.x + pr.next() * rect.w;
+    const y = rect.y + pr.next() * rect.h;
+    const r = u * (0.03 + pr.next() * 0.04);
+    c.moveTo(x + r, y);
+    c.arc(x, y, r, 0, TAU);
   }
+  c.fill();
 
   // fine wrinkles: horizontal creases under the lower lid, crow's-feet laterally, a few on the upper lid
   const wr = 1 - swell * 0.8;
@@ -255,40 +244,55 @@ export function drawLidShadows(ctx: CanvasRenderingContext2D, g: EyeGeometry, s:
   ctx.save();
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  // the globe curves away toward the canthi: darker and pinker there (fixed to the orbit)
-  ctx.save();
-  ctx.translate(cx, cy);
-  ctx.scale(1, 0.62);
-  const curve = ctx.createRadialGradient(0, 0, u * 7.5, 0, 0, u * 17);
-  curve.addColorStop(0, 'rgba(176,128,120,0)');
-  curve.addColorStop(0.6, 'rgba(176,128,120,0.16)');
-  curve.addColorStop(1, 'rgba(150,96,92,0.44)');
-  ctx.fillStyle = curve;
-  ctx.fillRect(-u * 18, -u * 16, u * 36, u * 32);
-  ctx.restore();
-  // shadow band of the upper lid and lashes, about 1.8 mm deep
-  ctx.strokeStyle = 'rgba(70,40,35,0.11)';
-  for (const wid of [3.8, 2.4, 1.2, 0.5]) {
-    ctx.lineWidth = u * wid;
-    ctx.beginPath();
-    smoothOpenPath(ctx, upper);
-    ctx.stroke();
+  // lid shadows are soft: paint them small and let the upscale blur them (no banding, no ctx.filter)
+  let bx0 = Infinity;
+  let by0 = Infinity;
+  let bx1 = -Infinity;
+  let by1 = -Infinity;
+  for (const [x, y] of upper) {
+    bx0 = Math.min(bx0, x);
+    bx1 = Math.max(bx1, x);
+    by0 = Math.min(by0, y);
   }
-  ctx.strokeStyle = 'rgba(80,44,40,0.08)';
-  for (const wid of [1.3, 0.5]) {
-    ctx.lineWidth = u * wid;
-    ctx.beginPath();
-    smoothOpenPath(ctx, lower);
-    ctx.stroke();
-  }
-  // canthal shadows
-  for (const [c, r, a] of [[g.medialCanthus, 4.6, 0.26], [g.lateralCanthus, 5.2, 0.3]] as const) {
-    const gr = ctx.createRadialGradient(c[0], c[1], 0, c[0], c[1], u * r);
-    gr.addColorStop(0, `rgba(72,34,34,${a})`);
-    gr.addColorStop(1, 'rgba(72,34,34,0)');
-    ctx.fillStyle = gr;
-    ctx.fillRect(c[0] - u * r, c[1] - u * r, u * r * 2, u * r * 2);
-  }
+  for (const [, y] of lower) by1 = Math.max(by1, y);
+  softPaint(ctx, { x: bx0 - u, y: by0 - u, w: bx1 - bx0 + u * 2, h: by1 - by0 + u * 2 }, u * 0.14, (b) => {
+    b.lineCap = 'round';
+    b.lineJoin = 'round';
+    // the globe curves away toward the canthi: darker and pinker there (fixed to the orbit)
+    b.save();
+    b.translate(cx, cy);
+    b.scale(1, 0.8);
+    const curve = b.createRadialGradient(0, 0, u * 9, 0, 0, u * 17);
+    curve.addColorStop(0, 'rgba(184,140,132,0)');
+    curve.addColorStop(0.5, 'rgba(184,140,132,0.1)');
+    curve.addColorStop(1, 'rgba(160,108,102,0.36)');
+    b.fillStyle = curve;
+    b.fillRect(-u * 18, -u * 16, u * 36, u * 32);
+    b.restore();
+    // shadow band of the upper lid and lashes, about 1.8 mm deep
+    b.strokeStyle = 'rgba(70,40,35,0.115)';
+    for (const wid of [3.7, 2.7, 1.8, 1.0, 0.5]) {
+      b.lineWidth = u * wid;
+      b.beginPath();
+      smoothOpenPath(b, upper);
+      b.stroke();
+    }
+    b.strokeStyle = 'rgba(80,44,40,0.075)';
+    for (const wid of [1.5, 0.8]) {
+      b.lineWidth = u * wid;
+      b.beginPath();
+      smoothOpenPath(b, lower);
+      b.stroke();
+    }
+    // canthal shadows
+    for (const [c, r, a] of [[g.medialCanthus, 4.2, 0.22], [g.lateralCanthus, 5.0, 0.28]] as const) {
+      const gr = b.createRadialGradient(c[0], c[1], 0, c[0], c[1], u * r);
+      gr.addColorStop(0, `rgba(72,34,34,${a})`);
+      gr.addColorStop(1, 'rgba(72,34,34,0)');
+      b.fillStyle = gr;
+      b.fillRect(c[0] - u * r, c[1] - u * r, u * r * 2, u * r * 2);
+    }
+  }, 1, 'source-over', 'low');
   // fine shadows of the lashes on the upper globe
   if (s.lidAperture > 0.2) {
     const set = lashSet(s.irisSeed);
@@ -304,7 +308,7 @@ export function drawLidShadows(ctx: CanvasRenderingContext2D, g: EyeGeometry, s:
     ctx.fill();
   }
 
-  if ((s.chemosis ?? 0) > 0 && !g.fornix) drawChemosisFold(ctx, g.lower, u, s.chemosis ?? 0);
+  if ((s.chemosis ?? 0) > 0 && !g.fornix) drawChemosisFold(ctx, g.lower, u, s.chemosis ?? 0, [g.ix, g.iy, g.irisR * g.foreX, g.irisR * g.foreY]);
 
   // tear meniscus: a wet strip along the lower lid margin, a thinner one under the upper lid
   const watery = s.discharge === 'watery';
@@ -318,16 +322,16 @@ export function drawLidShadows(ctx: CanvasRenderingContext2D, g: EyeGeometry, s:
   smoothOpenPath(ctx, body);
   ctx.stroke();
   const edge = offset(lower, -u * (mh + 0.04));
-  const glint = 0.55 + 0.12 * Math.sin(t * 2.1);
-  ctx.lineWidth = Math.max(0.7, u * 0.08);
-  ctx.strokeStyle = `rgba(255,255,255,${(glint * men).toFixed(3)})`;
-  ctx.beginPath();
-  smoothOpenPath(ctx, edge.slice(9, Math.round(edge.length * 0.5)));
-  ctx.stroke();
-  ctx.strokeStyle = `rgba(255,255,255,${(glint * 0.6 * men).toFixed(3)})`;
-  ctx.beginPath();
-  smoothOpenPath(ctx, edge.slice(Math.round(edge.length * 0.56), -6));
-  ctx.stroke();
+  const glint = 0.42 + 0.1 * Math.sin(t * 2.1);
+  const n = edge.length;
+  softStroke(ctx, edge.slice(8, -5), u * 0.22, [255, 255, 255], 0.2 * men, 2);
+  ctx.lineWidth = Math.max(0.6, u * 0.06);
+  for (const [f0, f1, k] of [[0.34, 0.5, 1], [0.56, 0.68, 0.7], [0.74, 0.8, 0.5]] as const) {
+    ctx.strokeStyle = `rgba(255,255,255,${(glint * k * men).toFixed(3)})`;
+    ctx.beginPath();
+    smoothOpenPath(ctx, edge.slice(Math.round(n * f0), Math.round(n * f1)));
+    ctx.stroke();
+  }
   ctx.strokeStyle = 'rgba(255,255,255,0.25)';
   ctx.lineWidth = u * 0.15;
   ctx.beginPath();
@@ -346,7 +350,7 @@ function lashSet(seed: number): LashSet {
   const hit = lashSets.get(seed);
   if (hit) return hit;
   const rng = createRng(((seed * 31) ^ 0x1a5) >>> 0);
-  const build = (from: number, to: number, gap: [number, number], len: [number, number], w: [number, number], maxClump: number, medialFrom: number): Lash[] => {
+  const build = (from: number, to: number, gap: [number, number], len: [number, number], w: [number, number], maxClump: number, medialFrom: number, spread: number): Lash[] => {
     const out: Lash[] = [];
     // upper lid runs lateral (0) → medial (1); clumps of 1–4 lashes that converge toward their tips
     for (let pos = from; pos < to; pos += rng.float(gap[0], gap[1])) {
@@ -358,16 +362,16 @@ function lashSet(seed: number): LashSet {
       for (let j = 0; j < n; j++) {
         const d = j - (n - 1) / 2;
         out.push({
-          u: pos + d * 0.0065, row: rng.int(0, 2), len: clumpLen * rng.float(0.8, 1.2), w: rng.float(w[0], w[1]),
-          fan: clumpFan - d * 0.09, dip: rng.float(0.1, 0.3), tone: rng.pick([0, 0, 1, 1, 2]),
+          u: pos + d * 0.0065, row: rng.int(0, 2), len: clumpLen * rng.float(0.72, 1.2), w: rng.float(w[0], w[1]),
+          fan: clumpFan - d * spread * rng.float(0.6, 1.4), dip: rng.float(0.02, 0.15), tone: rng.pick([0, 0, 1, 1, 2]),
         });
       }
     }
     return out;
   };
   const set: LashSet = {
-    upper: build(0.05, 0.95, [0.013, 0.031], [2.7, 4.5], [0.07, 0.11], 4, 0.62),
-    lower: build(0.12, 0.9, [0.02, 0.05], [1.2, 2.3], [0.045, 0.075], 3, 0.55),
+    upper: build(0.045, 0.95, [0.01, 0.025], [2.5, 4.1], [0.06, 0.095], 4, 0.62, 0.04),
+    lower: build(0.1, 0.9, [0.015, 0.042], [0.9, 2.2], [0.035, 0.055], 2, 0.55, 0.14),
   };
   if (lashSets.size >= 32) lashSets.delete(lashSets.keys().next().value as number);
   lashSets.set(seed, set);
@@ -405,7 +409,8 @@ function drawLashes(ctx: CanvasRenderingContext2D, g: EyeGeometry, s: EyeState, 
   const u = g.pxmm;
   const set = lashSet(s.irisSeed);
   // as the lid closes the lashes swing down over the lower lid
-  const open = Math.max(0, Math.min(1, (s.lidAperture - 0.05) / 0.85));
+  const o01 = Math.max(0, Math.min(1, (s.lidAperture - 0.05) / 0.4));
+  const open = o01 * o01 * (3 - 2 * o01);
   const lift = -0.3 + 1.08 * open;
   for (let tone = 0; tone < 3; tone++) {
     ctx.fillStyle = LASH_TONES[tone]!;
@@ -424,7 +429,7 @@ function drawLashes(ctx: CanvasRenderingContext2D, g: EyeGeometry, s: EyeState, 
     ctx.fill();
   }
   // lower lashes: fewer, shorter, finer, pointing down and out
-  ctx.fillStyle = 'rgba(48,33,25,0.78)';
+  ctx.fillStyle = 'rgba(52,36,28,0.66)';
   ctx.beginPath();
   for (const l of set.lower) {
     // the lower curve runs medial (0) → lateral (1)
@@ -450,8 +455,8 @@ export function drawLidMargins(ctx: CanvasRenderingContext2D, g: EyeGeometry, s:
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
-  // lower lid margin: a wet, pale-pink, flat strip about 1.2 mm deep
-  const marginW = u * 1.15;
+  // lower lid margin: a wet, pale-pink, flat strip about 1.2 mm deep, seen foreshortened
+  const marginW = u * 1.0;
   const lowerOuter = offset(lower, marginW);
   // evenly spaced copies of the lid lines for placing lashes, orifices and flakes
   const lashLine = offset(g.lower, marginW);
@@ -460,42 +465,44 @@ export function drawLidMargins(ctx: CanvasRenderingContext2D, g: EyeGeometry, s:
   smoothOpenPath(ctx, lower);
   smoothOpenPath(ctx, [...lowerOuter].reverse(), false);
   ctx.closePath();
-  ctx.fillStyle = rgba(mix([217, 162, 155], [208, 110, 104], red * 0.75), 0.94);
+  ctx.fillStyle = rgba(mix(mix(tone, [217, 162, 155], 0.7), [204, 112, 106], red * 0.6), 0.92);
   ctx.fill();
-  // wet posterior edge → skin at the lash line
-  softStroke(ctx, offset(lower, u * 0.2), u * 0.5, mix([201, 138, 134], [196, 72, 70], red * 0.8), 0.6, 2);
-  softStroke(ctx, lowerOuter.slice(1, -1), u * 0.7, mix(tone, [214, 150, 140], 0.35 + red * 0.2), 0.75, 3);
+  // wet posterior edge → skin at the lash line (no hard outline on either side)
+  softStroke(ctx, offset(lower, u * 0.18), u * 0.45, mix([201, 138, 134], [190, 84, 80], red * 0.8), 0.42, 2);
+  softStroke(ctx, lowerOuter, u * 0.9, mix(tone, [214, 150, 140], 0.25 + red * 0.25), 0.62, 3);
   // grey line, then the glossy mucocutaneous junction where the meniscus sits
-  ctx.strokeStyle = 'rgba(150,130,130,0.14)';
+  ctx.strokeStyle = 'rgba(150,130,130,0.12)';
   ctx.lineWidth = Math.max(0.5, u * 0.07);
   ctx.beginPath();
-  smoothOpenPath(ctx, offset(lower.slice(3, -3), u * 0.62));
+  smoothOpenPath(ctx, offset(lower.slice(6, -3), u * 0.55));
   ctx.stroke();
-  ctx.strokeStyle = 'rgba(255,255,255,0.38)';
-  ctx.lineWidth = Math.max(0.6, u * 0.09);
+  ctx.strokeStyle = 'rgba(255,255,255,0.2)';
+  ctx.lineWidth = Math.max(0.6, u * 0.07);
   ctx.beginPath();
-  smoothOpenPath(ctx, offset(lower.slice(2, -2), u * 0.04));
+  smoothOpenPath(ctx, offset(lower.slice(6, -3), u * 0.05));
   ctx.stroke();
   // meibomian orifices: tiny, slightly irregular, unevenly spaced (capped with cream plugs when inflamed)
   const orifices = rng.int(25, 30);
-  ctx.fillStyle = red ? 'rgba(238,224,170,0.85)' : 'rgba(240,220,200,0.36)';
+  ctx.fillStyle = red ? 'rgba(236,222,176,0.7)' : 'rgba(240,220,200,0.36)';
   ctx.beginPath();
   for (let i = 0; i < orifices; i++) {
     const [x, y] = lerpPt(g.lower, 0.09 + (0.84 * (i + rng.float(-0.3, 0.3))) / (orifices - 1));
-    const r = Math.max(0.5, u * (red ? rng.float(0.07, 0.13) : rng.float(0.035, 0.05)));
-    const yy = y + u * (0.36 + rng.float(-0.05, 0.05));
+    const r = Math.max(0.5, u * (red ? rng.float(0.05, 0.1) : rng.float(0.035, 0.05)));
+    const yy = y + u * (0.32 + rng.float(-0.05, 0.05));
     ctx.moveTo(x + r, yy);
     ctx.arc(x, yy, r, 0, TAU);
   }
   ctx.fill();
 
   // upper lid margin: thin, mostly hidden behind the lashes
-  if (red) softStroke(ctx, offset(upper, -u * 0.55), u * 1.5, [200, 78, 76], 0.4, 3);
-  ctx.strokeStyle = red ? 'rgba(128,52,48,0.9)' : 'rgba(90,58,50,0.9)';
-  ctx.lineWidth = u * 0.5;
+  if (red) softStroke(ctx, offset(upper, -u * 0.5), u * 1.3, [196, 96, 92], 0.34, 3);
+  ctx.strokeStyle = red ? 'rgba(128,52,48,0.7)' : 'rgba(90,58,50,0.62)';
+  ctx.lineWidth = u * 0.34;
   ctx.beginPath();
-  smoothOpenPath(ctx, offset(upper, -u * 0.18));
+  // the lash-bearing part only: the margin fades out before the medial canthus
+  smoothOpenPath(ctx, offset(upper.slice(0, -7), -u * 0.12));
   ctx.stroke();
+  softStroke(ctx, offset(upper.slice(-9, -2), -u * 0.1), u * 0.3, red ? [128, 52, 48] : [110, 72, 62], 0.3, 2);
   if (red) {
     // blepharitis: fine telangiectatic vessels crossing the margins
     ctx.strokeStyle = 'rgba(176,36,44,0.55)';
@@ -521,16 +528,16 @@ export function drawLidMargins(ctx: CanvasRenderingContext2D, g: EyeGeometry, s:
   if (red) {
     // scales and collarettes: irregular cream flakes cuffing the lash bases
     const lset = lashSet(s.irisSeed);
-    ctx.fillStyle = 'rgba(240,228,188,0.88)';
+    ctx.fillStyle = 'rgba(236,224,186,0.72)';
     ctx.beginPath();
     const flake = (x: number, y: number) => {
-      const rx = u * rng.float(0.1, 0.2);
-      const ry = u * rng.float(0.06, 0.12);
+      const rx = u * rng.float(0.09, 0.2);
+      const ry = u * rng.float(0.05, 0.1);
       ctx.moveTo(x + rx, y);
       ctx.ellipse(x, y, rx, ry, rng.float(-0.6, 0.6), 0, TAU);
     };
     for (let i = 0; i < lset.upper.length; i += 2) {
-      if (rng.chance(0.3)) continue;
+      if (rng.chance(0.45)) continue;
       const [x, y] = lerpPt(upLine, lset.upper[i]!.u);
       flake(x + rng.float(-0.1, 0.1) * u, y - u * rng.float(0.15, 0.5));
     }
@@ -614,27 +621,57 @@ export function drawStringyMucus(ctx: CanvasRenderingContext2D, g: EyeGeometry):
   const { pxmm: u } = g;
   const rng: Rng = createRng(0x5791);
   const base = g.fornix ?? g.lower;
-  ctx.save();
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
+  const strands: { pts: Pt[]; w: number }[] = [];
   for (let k = 0; k < 3; k++) {
-    const a = 0.16 + k * 0.22 + rng.float(-0.04, 0.04);
-    const seg = base.slice(Math.round(base.length * a), Math.round(base.length * (a + rng.float(0.2, 0.32))));
+    const a = 0.14 + k * 0.24 + rng.float(-0.04, 0.04);
+    const seg = base.slice(Math.round(base.length * a), Math.round(base.length * (a + rng.float(0.2, 0.3))));
     if (seg.length < 3) continue;
     // lying in the meniscus, one end lifting onto the bulbar conjunctiva
-    const lift = u * (g.fornix ? 0.25 : 0.45);
-    const rise = k === 1 ? u * rng.float(1.2, 2.0) : u * rng.float(0.1, 0.5);
-    const pts = seg.map(([x, y], i) => {
+    const lift = u * (g.fornix ? 0.3 : rng.float(0.5, 0.9));
+    const rise = k === 1 ? u * rng.float(1.2, 2.0) : u * rng.float(0.2, 0.7);
+    const pts: Pt[] = [];
+    for (let i = 0; i < seg.length; i++) {
       const q = i / (seg.length - 1);
-      return [x + rng.float(-0.15, 0.15) * u, y - lift - rise * q * q + Math.sin(i * 1.3 + k) * u * 0.16] as Pt;
-    });
-    const w = u * rng.float(0.26, 0.4);
-    softStroke(ctx, pts, w * 1.5, [150, 140, 130], 0.16, 2);
-    softStroke(ctx, pts, w, [245, 245, 240], 0.72, 3);
-    ctx.strokeStyle = 'rgba(255,255,255,0.8)';
-    ctx.lineWidth = Math.max(0.6, u * 0.05);
+      const [x, y] = seg[i]!;
+      pts.push([x + rng.float(-0.15, 0.15) * u, y - lift - rise * q * q + Math.sin(i * 1.3 + k) * u * 0.18]);
+    }
+    strands.push({ pts, w: u * rng.float(0.28, 0.42) });
+  }
+  let x0 = Infinity;
+  let y0 = Infinity;
+  let x1 = -Infinity;
+  let y1 = -Infinity;
+  for (const st of strands) for (const [x, y] of st.pts) {
+    x0 = Math.min(x0, x);
+    x1 = Math.max(x1, x);
+    y0 = Math.min(y0, y);
+    y1 = Math.max(y1, y);
+  }
+  if (!strands.length) return;
+  softPaint(ctx, { x: x0 - u, y: y0 - u, w: x1 - x0 + u * 2, h: y1 - y0 + u * 2 }, u * 0.05, (b) => {
+    b.lineCap = 'round';
+    b.lineJoin = 'round';
+    for (const st of strands) {
+      softStroke(b, st.pts, st.w * 1.7, [150, 138, 128], 0.14, 2);
+      softStroke(b, st.pts, st.w, [245, 245, 240], 0.7, 3);
+      // ropy: it thickens into beads here and there
+      b.fillStyle = 'rgba(246,246,240,0.5)';
+      for (let i = 1; i < st.pts.length - 1; i += 2) {
+        const [x, y] = st.pts[i]!;
+        b.beginPath();
+        b.ellipse(x, y, st.w * rng.float(0.7, 1.3), st.w * rng.float(0.4, 0.62), rng.float(-0.4, 0.4), 0, TAU);
+        b.fill();
+      }
+    }
+  });
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = 'rgba(255,255,255,0.6)';
+  ctx.lineWidth = Math.max(0.6, u * 0.04);
+  for (const st of strands) {
+    const m = st.pts.length >> 1;
     ctx.beginPath();
-    smoothOpenPath(ctx, offset(pts.slice(1, -1), -w * 0.18));
+    smoothOpenPath(ctx, offset(st.pts.slice(Math.max(0, m - 2), m + 2), -st.w * 0.2));
     ctx.stroke();
   }
   ctx.restore();
