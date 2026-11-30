@@ -6,6 +6,7 @@
  * clinicians say it that way (MGD, KP, SUN, Van Herick, TBUT, IOL).
  */
 import { isolateLtrRuns, type StainPattern } from '@core';
+import { tidy } from './typo';
 
 /** Menu sign & grade names by full path ("cornea/epithelium/dendrite", "chamber/cells/2"). */
 export const LABEL_HE: Record<string, string> = {
@@ -111,7 +112,7 @@ export const REGION_HE = {
 export const TECHNIQUE_HE = { diffuse: 'מפוזרת', broad: 'רחבה', section: 'חתך', conical: 'חרוט', retro: 'רטרו' } as const;
 
 /** Where to look and how to light it, per sign family (mirrors techniqueHint in model.ts). */
-export const HINT_HE = {
+export const HINT_HE = tidy({
   vanHerick: 'חתך דק (כ-0.15 מ״מ), הזרוע ב-45–⁠60°, מכוון אל הלימבוס הטמפורלי.',
   cellsFlare: isolateLtrRuns('אורות החדר כבויים, חרוט של 1 מ״מ, הגדלה 25×, זרוע ב-45–⁠60°, מכוון דרך האישון.'),
   hypopyonHyphema: 'קרן רחבה או מפוזרת: בגלל הכבידה המפלס נאסף בחלק התחתון של הלשכה.',
@@ -125,9 +126,9 @@ export const HINT_HE = {
   palpebral: isolateLtrRuns('מושכים את העפעף התחתון למטה (V) ובוחנים את הלחמית הפלפברלית באור מפוזר בהגדלה 16× ומעלה: פפילות הן אריחים אדומים עם כלי דם במרכז, זקיקים הם בליטות חיוורות שכלי הדם מקיפים את בסיסן.'),
   upperTarsal: 'הופכים את העפעף העליון (U) ובוחנים את הלחמית הטרסלית באור מפוזר: פפילות ענק הן "אבני מרצפת" שטוחות בקוטר 1 מ״מ ומעלה, עם ריר ביניהן.',
   fallback: 'שנו את הקרן, ההגדלה או המסנן והסתכלו שוב.',
-} as const;
+} as const);
 
-export const PEARL_HE: Record<string, string> = {
+export const PEARL_HE: Record<string, string> = tidy({
   'lids/anterior-blepharitis': 'צווארונים (שרוולי פסולת) בבסיס הריסים. מקרצפים, קומפרסים חמים, ואם זה נמשך מטפלים בדמודקס.',
   'lids/meibomian-dysfunction': 'פתחי מייבום סתומים ומכוסים וסרט דמעות מקציף ולא יציב: הסיבה השכיחה ביותר לעין יבשה אידוית.',
   'lids/chalazion': 'גוש קשה וללא כאב בעפעף, מבלוטת מייבום חסומה. קומפרסים חמים; ניקוז או חיתוך אם הוא נשאר.',
@@ -163,12 +164,12 @@ export const PEARL_HE: Record<string, string> = {
   'lens/nuclear-sclerosis': 'עכירות צהובה-חומה במרכז עם סטייה לקוצר ראייה; בחתך הגרעין בולט כרצועה בהירה.',
   'lens/cortical-cataract': 'חישורים לבנים מההיקף שמטילים טריזים כהים ברטרו-אילומינציה.',
   'lens/posterior-subcapsular': 'פלאק גרגירי בגב העדשה: סנוור באור חזק; סטרואידים וסוכרת הם הגורמים הקלאסיים.',
-};
+});
 
 export interface KindInfoHe { label: string; why: string }
 
 /** Keys mirror teach.ts's Kind. */
-export const KIND_HE: Record<string, KindInfoHe> = {
+export const KIND_HE: Record<string, KindInfoHe> = tidy({
   normal: { label: 'קטע קדמי תקין', why: 'עפעפיים ולחמית לבנים ורגועים, קרנית צלולה, לשכה עמוקה ורגועה (Van Herick 4) ועדשה צלולה.' },
   uveitis: { label: 'יובאיטיס קדמית', why: 'תאים ופלייר בלשכה עם הזרקה ציליארית, לעיתים KP או סינכיות: דלקת תוך-עינית. מטפלים בסטרואיד ובמרחיב-אישון משתק, ומחפשים את הסיבה.' },
   'angle-closure': { label: 'סגירת זווית חריפה', why: 'Van Herick דרגה 1, קרנית מעורפלת, הזרקה ציליארית ואישון באמצע הרחבה: הזווית נסגרה. חירום, מורידים את הלחץ עכשיו.' },
@@ -186,11 +187,11 @@ export const KIND_HE: Record<string, KindInfoHe> = {
   sch: { label: 'דימום תת-לחמיתי', why: 'כתם דם שטוח עם גבול חד מתחת לעין רגועה אחרת. שפיר; מחפשים גורם כמו ולסלבה או הפרעת דימום.' },
   keratoconus: { label: 'קרטוקונוס', why: 'הידלדלות חרוטית עם טבעת Fleischer וקווי Vogt. מפנים לטופוגרפיה של הקרנית ושוקלים קרוס-לינקינג.' },
   hyphema: { label: 'היפמה טראומטית', why: 'דם בשכבות בלשכה אחרי מכה. מגנים על העין, מושיבים את המטופל, בודקים IOP וזווית.' },
-};
+});
 
 export interface StainHe { label: string; short: string; card: string; meaning: string; dx: string }
 
-export const STAIN_HE: Record<StainPattern, StainHe> = {
+export const STAIN_HE: Record<StainPattern, StainHe> = tidy({
   none: {
     label: 'ללא צביעה', short: 'אין', card: 'אין', dx: 'אפיתל תקין ושלם',
     meaning: 'אפיתל שלם לא סופג צבע: פני השטח בריאים.',
@@ -227,7 +228,7 @@ export const STAIN_HE: Record<StainPattern, StainHe> = {
     label: 'צביעה מקומית סביב גוף זר', short: 'מקומית (גוף זר)', card: 'מקומית', dx: 'גוף זר נעוץ בקרנית',
     meaning: 'כתם עגול קטן סביב פירור: גוף זר נעוץ (חפשו טבעת חלודה).',
   },
-};
+});
 
 /** Practice patients: Israeli names, jobs and a line of behaviour, written for the patient's gender. */
 export const PEOPLE_HE = {
@@ -247,7 +248,7 @@ export const PEOPLE_HE = {
   ] as [string, string][],
 };
 
-export const SLIT_TEXT_HE = {
+export const SLIT_TEXT_HE = tidy({
   title: 'מנורת סדק',
   instructions: 'מאירים את העין בקרן המתאימה, עוברים מהעפעפיים ועד העדשה, ולוחצים על כל סימן כדי לתת לו שם ודרגה.',
   teaches: [
@@ -257,16 +258,16 @@ export const SLIT_TEXT_HE = {
     isolateLtrRuns('משקעים קרטיים (KP) יושבים על האנדותל ונראים בפרללפיפד או בחתך בהגדלה 16× ומעלה'),
     'אור כחול-קובלט מאיר פלואורסצאין וטבעות ברזל; אור חסר-אדום מכהה כלי דם',
   ],
-};
+});
 
-export const FLUO_TEXT_HE = {
+export const FLUO_TEXT_HE = tidy({
   title: 'פלואורסצאין',
   instructions: 'מטפטפים טיפה, ממצמצים כדי להפיץ אותה, מאירים באור כחול-קובלט עם המסנן הצהוב: נותנים שם לצביעה ומודדים את זמן קריסת סרט הדמעות.',
   teaches: [
     'טיפה קטנה אחת של פלואורסצאין, ואז מצמוץ כדי לפזר אותה; יותר מדי צבע מציף ומטשטש את הניגודיות',
     'האור הכחול-קובלט מעורר את הצבע והמסנן הצהוב חוסם את הסנוור, ולכן הצביעה זוהרת בירוק',
     'דפוסי הצביעה מצביעים על הגורם: דנדריט = הרפס סימפלקס, נקודתית תחתונה = עין יבשה, קווית = שחיקה או גוף זר מתחת לעפעף',
-    'TBUT, זמן קריסת סרט הדמעות: השניות מהמצמוץ ועד הכתם הכהה הראשון. מתחת ל-10 שניות זה מופחת',
+    'TBUT, זמן שבירת הדמעות: השניות מהמצמוץ ועד הכתם הכהה הראשון. מתחת ל-10 שניות זה מופחת',
     'לוקחים ממוצע של שלוש מדידות ולא נוגעים בעין או בעפעפיים',
   ],
-};
+});

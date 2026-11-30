@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { modeText, abandonRun, advanceRun, type CaseSession, type ClinicalCase, type GameServices, type SceneProps } from '@core';
+import { modeText, abandonRun, advanceRun, unitsOf, type CaseSession, type ClinicalCase, type GameServices, type SceneProps } from '@core';
 import {
   Button, Divider, GlassPanel, GradeStamp, Icon, Kbd, Screen, cx, palette, useLocale, useReducedMotion, useSignal, useStrings,
 } from '@ui-kit';
@@ -110,9 +110,10 @@ function ResultsView({ services, kase, session, timeout }: { services: GameServi
   const reduced = useReducedMotion();
   const t = useStrings(S);
   const locale = useLocale();
+  const units = unitsOf(useSignal(services.settings));
   const review = useMemo(
-    () => buildReview({ kase, session, timeout, locale, diagnosis: (id) => services.registries.diagnoses.get(id) }),
-    [kase, session],
+    () => buildReview({ kase, session, timeout, locale, units, diagnosis: (id) => services.registries.diagnoses.get(id) }),
+    [kase, session, units],
   );
   useReportOnce(services, review, session);
   const { b, hit, skip, instant } = useBeats(review, reduced);

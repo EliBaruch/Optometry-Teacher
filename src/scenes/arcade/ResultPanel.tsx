@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'preact/hooks';
-import type { MiniGameResult, PracticeScenario } from '@core';
-import { Badge, Button, CountUp, Icon, Kbd, RingMeter, cx, useStrings } from '@ui-kit';
+import { convertAcuityText, unitsOf, type MiniGameResult, type PracticeScenario } from '@core';
+import { Badge, Button, CountUp, Icon, Kbd, RingMeter, cx, useOptionalServices, useStrings } from '@ui-kit';
 import { MEDAL_COLOR, medalFor, type Difficulty } from './logic';
 import { S } from './strings';
 
@@ -26,6 +26,9 @@ export function ResultPanel(props: {
   onExit: () => void;
 }) {
   const t = useStrings(S);
+  // Acuity and distances in the player's units (Settings); the arcade is left before the setting can change.
+  const units = unitsOf(useOptionalServices()?.settings.get());
+  const cv = (text: string) => convertAcuityText(text, units);
   const dl = t.diffLevel[props.diff.id];
   const { result, scenario, score, isBest, firstPlay, previousBest, bestAccuracy } = props.outcome;
   const acc = Math.max(0, Math.min(1, result.accuracy || 0));
@@ -72,7 +75,7 @@ export function ResultPanel(props: {
 
         <div class="arcade-result__answer">
           <div class="lm-eyebrow">{t.answer}</div>
-          <p>{scenario.answer}</p>
+          <p>{cv(scenario.answer)}</p>
         </div>
 
         {result.findings.length > 0 && (
@@ -80,7 +83,7 @@ export function ResultPanel(props: {
             {result.findings.slice(0, 8).map((f, i) => (
               <li key={i} class={cx('arcade-finding', `is-${f.flag}`)} style={{ '--f': FLAG_COLOR[f.flag], '--i': i }}>
                 <span class="arcade-finding__label">{f.label}{f.eye ? <small> {f.eye}</small> : null}</span>
-                <span class="arcade-finding__value lm-num">{f.value}</span>
+                <span class="arcade-finding__value lm-num">{cv(f.value)}</span>
               </li>
             ))}
           </ul>

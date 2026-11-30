@@ -1,5 +1,5 @@
 import type { Ref } from 'preact';
-import { Button, Kbd } from '@ui-kit';
+import { Button, GuideWhy, Kbd } from '@ui-kit';
 import { Dial } from './Dial';
 import type { TestMode } from './patient';
 import { iso } from './strings';
@@ -13,6 +13,8 @@ export interface ConsoleProps {
   sweeping: boolean;
   busy: boolean;
   remaining242: number;
+  /** locations still waiting while an auto sweep runs */
+  sweepLeft: number;
   onSweep: () => void;
   onStop: () => void;
   stimRef: Ref<HTMLSpanElement>;
@@ -23,6 +25,8 @@ export interface ConsoleProps {
 export function Console(p: ConsoleProps) {
   const t = useVf();
   const locale = useVfLocale();
+  // never a silently dead button: a sweep that cannot start says why, beside the button
+  const blocked = p.remaining242 === 0 || p.busy;
   return (
     <div class="vf-console">
       <div class="vf-console__row">
@@ -65,15 +69,19 @@ export function Console(p: ConsoleProps) {
       </div>
       <div class="vf-console__row">
         {p.sweeping ? (
-          <Button variant="glass" size="sm" icon="x" sfx={false} onClick={p.onStop} data-testid="vf-stop">{t.stopSweep}</Button>
+          <>
+            <Button variant="glass" size="sm" icon="x" sfx={false} onClick={p.onStop} data-testid="vf-stop">{t.stopSweep}</Button>
+            <span class="vf-console__keys" role="status">{t.sweepLeft(p.sweepLeft)}</span>
+          </>
         ) : (
           <Button
             variant="glass"
             size="sm"
             icon="play"
             sfx={false}
-            onClick={p.onSweep}
-            disabled={p.remaining242 === 0 || p.busy}
+            aria-disabled={blocked ? 'true' : undefined}
+            aria-describedby={blocked ? 'vf-sweep-why' : undefined}
+            onClick={() => { if (!blocked) p.onSweep(); }}
             data-testid="vf-sweep"
           >
             {iso(locale, t.autoSweep(p.remaining242))}
@@ -81,6 +89,7 @@ export function Console(p: ConsoleProps) {
         )}
         <span class="vf-console__keys"><Kbd>A</Kbd> {t.keySweep} · <Kbd>G</Kbd> {t.keyGreyDb}</span>
       </div>
+      {blocked && <GuideWhy id="vf-sweep-why">{p.remaining242 === 0 ? t.whySweepDone : t.whySweepBusy}</GuideWhy>}
     </div>
   );
 }

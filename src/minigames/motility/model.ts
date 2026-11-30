@@ -121,6 +121,20 @@ export function nodeNear(u: number, v: number, radius = 0.22): GazeNode | null {
   return best;
 }
 
+/**
+ * Nearest diagnostic position within `px` pixels of the wand on a stage of w x h pixels (null when between positions).
+ * The stage maps u to 0.4 w and v to 0.38 h, so a fixed pixel radius is as fair on a short phone stage as on a desktop one.
+ */
+export function nodeNearPx(u: number, v: number, w: number, h: number, px = 30): GazeNode | null {
+  if (!(w > 0 && h > 0)) return nodeNear(u, v);   // not laid out yet (or no layout at all)
+  let best: GazeNode | null = null, bd = px;
+  for (const n of NODES) {
+    const d = Math.hypot((u - n.u) * 0.4 * w, (v - n.v) * 0.38 * h);
+    if (d <= bd) { best = n; bd = d; }
+  }
+  return best;
+}
+
 export type DiplopiaKind = 'horizontal' | 'vertical' | 'oblique';
 export interface Misalignment { dx: number; dy: number; kind: DiplopiaKind | null; prismH: number; prismV: number }
 const DEG = Math.PI / 180;

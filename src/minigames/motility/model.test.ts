@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildFindings, createRng } from '@core';
-import { BLUR_REPORT_D, PUSHUP_FAR_CM, classifyMotility, convTruth, ConvSim, convergenceDeg, defocusD, expectedPushupD, eyeGazeAt, misalignment, multiplierGrid, recoveryFor, trueGrid } from './model';
+import { BLUR_REPORT_D, NODES, nodeNearPx, PUSHUP_FAR_CM, classifyMotility, emptyGrid, convTruth, ConvSim, convergenceDeg, defocusD, expectedPushupD, eyeGazeAt, misalignment, multiplierGrid, recoveryFor, trueGrid } from './model';
 import { motilityScenario, convergenceScenario, classifyConvergence, motilityChallenge, convergenceChallenge } from './practice';
 import { reportConvergence, reportMotility } from './report';
 import { GAZE_IDS } from './model';
@@ -198,5 +198,42 @@ describe('missed deficits', () => {
     expect(missedDeficitShare(allZero, truth)).toBe(1);
     expect(motilityAccuracy({ grading: 0.9, visited: 9, seconds: 30, missedShare: 1 })).toBeLessThanOrEqual(0.5);
     expect(missedDeficitShare(truth, truth)).toBe(0);
+  });
+});
+
+describe('"Record anyway" and untouched cells', () => {
+  it('an untouched grid is the all-full chart: right for a normal patient, a missed deficit for an abnormal one', () => {
+    const normal = trueGrid(buildFindings(30));
+    expect(gradingScore(emptyGrid(), normal)).toBe(1);
+    expect(missedDeficitShare(emptyGrid(), normal)).toBe(0);
+    const palsy = trueGrid(buildFindings(60, { motility: { versions: { left: { OD: 0, OS: -3 }, upLeft: { OD: 0, OS: -2 } } } }));
+    expect(gradingScore(emptyGrid(), palsy)).toBeLessThan(0.75);
+    expect(missedDeficitShare(emptyGrid(), palsy)).toBe(1);
+    // ...so a completed sweep with nothing graded caps technique at 50 %
+    expect(motilityAccuracy({ grading: gradingScore(emptyGrid(), palsy), visited: 9, seconds: 20, missedShare: 1 })).toBeLessThanOrEqual(0.5);
+  });
+  it('recording with nothing done is a finite score, not a crash', () => {
+    const t = motilityAccuracy({ grading: gradingScore(emptyGrid(), trueGrid(buildFindings(30))), visited: 0, seconds: 0, missedShare: 0 });
+    expect(t).toBeGreaterThanOrEqual(0);
+    expect(t).toBeLessThan(0.8);
+    expect(convergenceAccuracy({ breakErr: null, recoveryErr: null, breakCm: 6, recoveryCm: 7.5, ampErr: [null, null], fastShare: 0, trials: 1 })).toBeLessThan(0.2);
+  });
+  it('the nine positions are laid out as the examiner sees them: the patient\'s right on the examiner\'s left, keypad numbers', () => {
+    const at = (id: string) => NODES.find((n) => n.id === id)!;
+    expect([at('right').u, at('right').key]).toEqual([-1, '4']);
+    expect([at('left').u, at('left').key]).toEqual([1, '6']);
+    expect([at('upRight').u, at('upRight').v, at('upRight').key]).toEqual([-1, -1, '7']);
+    expect([at('downLeft').u, at('downLeft').v, at('downLeft').key]).toEqual([1, 1, '3']);
+  });
+});
+
+describe('resting on a position', () => {
+  it('a fixed pixel radius finds the position on a short phone stage as well as on a desktop one', () => {
+    // 339 x 147 px stage: a 12 px slip down from position 6 is still position 6, and the middle of the stage is the centre one
+    expect(nodeNearPx(1, 12 / (0.38 * 147), 339, 147)?.key).toBe('6');
+    expect(nodeNearPx(0, 0, 339, 147)?.key).toBe('5');
+    expect(nodeNearPx(0.5, 0.5, 339, 147)).toBeNull();
+    // never ambiguous: each of the nine is the nearest to its own point
+    for (const n of NODES) expect(nodeNearPx(n.u, n.v, 339, 147)?.id).toBe(n.id);
   });
 });

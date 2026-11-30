@@ -5,6 +5,7 @@ export * from './rng';
 export * from './clinical';
 export * from './clinical-defaults';
 export * from './va';
+export * from './units';
 export * from './case';
 export * from './tests';
 export * from './ports';

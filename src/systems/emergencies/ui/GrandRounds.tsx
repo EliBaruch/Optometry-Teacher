@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks';
-import { playSingleCase, type GameServices } from '@core';
+import { convertAcuityText, playSingleCase, type GameServices } from '@core';
 import { Badge, Button, Icon, useInterval, useReducedMotion, useRegistry, useSignal, useStrings } from '@ui-kit';
 import { AvatarBust } from '@render';
 import {
@@ -7,6 +7,7 @@ import {
 } from '../logic';
 import { statsSlot } from '../state';
 import { S } from '../strings';
+import { useUnits } from './units';
 import './widgets.css';
 
 /** The best possible Grand Rounds bonus (a flawless work-up) — shown as "up to". */
@@ -33,6 +34,7 @@ export function GrandRoundsBanner({ services }: { services: GameServices }) {
   const cases = useRegistry(services.registries.cases);
   const stats = useSignal(statsSlot(services));
   const reduced = useReducedMotion();
+  const units = useUnits();
   const [now, setNow] = useState(() => services.clock.now());
   useInterval(() => setNow(services.clock.now()), 30000);
 
@@ -64,7 +66,7 @@ export function GrandRoundsBanner({ services }: { services: GameServices }) {
           {p.name}, <span class="lm-num">{p.age}</span>
           {p.occupation && <span class="cr-grand__job"><span class="cr-grand__sep"> · </span>{p.occupation}</span>}
         </h3>
-        <blockquote class="cr-grand__quote">“{clip(kase.chiefComplaint, 132)}”</blockquote>
+        <blockquote class="cr-grand__quote">“{clip(convertAcuityText(kase.chiefComplaint, units), 132)}”</blockquote>
         <div class="cr-grand__meta">
           <span class="cr-grand__pill cr-grand__pill--red">
             <Icon name="clock" size={13} /> <span class="lm-num">{formatClock(kase.emergency?.timeLimitSec ?? 0)}</span> {tx.clockWord}

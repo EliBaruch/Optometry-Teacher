@@ -6,7 +6,7 @@
  * It only DISPLAYS time — the exam scene enforces the timeout. Time left always comes from the
  * case session (`session.countdown()`), never from the wall clock.
  */
-import { countdownUsedSec, pickStrings, testText, type Locale, type ClinicalCase, type GameServices, type ScoreBreakdown, type Urgency } from '@core';
+import { convertAcuityText, countdownUsedSec, pickStrings, testText, unitsOf, type Locale, type ClinicalCase, type GameServices, type ScoreBreakdown, type Urgency } from '@core';
 import { prefersReducedMotion } from '@ui-kit';
 import {
   classify, clockPhase, confirmLine, grandRoundsCase, grandRoundsClaimed, heartbeatIntervalMs, intensity, keyRedFlag,
@@ -200,6 +200,8 @@ export function startEngine(services: GameServices, opts: EngineOptions = {}): (
     for (const m of earned) bus.emit('achievement:unlocked', { ...m, system: SYSTEM_ID });
   };
 
+  /** Case text quoted in a toast, with acuity in the player's notation (Settings). */
+  const unitsText = (text: string | undefined) => (text === undefined ? text : convertAcuityText(text, unitsOf(services.settings.get())));
   const teach = (outcome: Exclude<Outcome, 'saved'>, kase: ClinicalCase | undefined, chosenDx?: string) => {
     if (!kase) return;
     bus.emit('toast', {
@@ -207,7 +209,7 @@ export function startEngine(services: GameServices, opts: EngineOptions = {}): (
         dxName: dxName(kase.diagnosis),
         urgency: kase.urgency,
         // Over-triage was safe: no red-flag lecture, just the calibration.
-        flag: outcome === 'over-triaged' ? undefined : keyRedFlag(kase),
+        flag: outcome === 'over-triaged' ? undefined : unitsText(keyRedFlag(kase)),
         chosenDxName: chosenDx ? dxName(chosenDx) : undefined,
       }, services.locale),
       icon: outcome === 'over-triaged' || outcome === 'referred' ? 'info' : 'alert',

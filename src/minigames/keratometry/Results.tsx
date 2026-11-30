@@ -4,11 +4,11 @@
  */
 import { useState } from 'preact/hooks';
 import { EYES, type Keratometry, type PerEye } from '@core';
-import { Button, Icon, RingMeter } from '@ui-kit';
+import { Button, Icon, ReviewDone, RingMeter } from '@ui-kit';
 import { fmtCornealCyl, fmtReading, normalizeK } from './optics';
 import type { Challenge } from './practice';
 import { useLocale, useT } from './locale';
-import type { Assessment } from './scoring';
+import { kTolerance, type Assessment } from './scoring';
 
 export function ChallengeCard(props: { challenge: Challenge; onAnswer: (correct: boolean) => void; onNext: () => void }) {
   const { challenge: c } = props;
@@ -61,7 +61,8 @@ function fmtErr(v: number): string {
   return v < 0.005 ? '0.00 D' : `${v.toFixed(2)} D`;
 }
 
-export function Debrief(props: { assessment: Assessment; truth: PerEye<Keratometry>; practice: boolean; challengeCorrect: boolean | null; onDone: () => void }) {
+/** The review after Record: the result is already charted, so it ends with one plain Done. */
+export function Debrief(props: { assessment: Assessment; truth: PerEye<Keratometry>; challengeCorrect: boolean | null; onDone: () => void }) {
   const { assessment: a } = props;
   const t = useT();
   const locale = useLocale();
@@ -96,7 +97,7 @@ export function Debrief(props: { assessment: Assessment; truth: PerEye<Keratomet
                   <p class="kr-db__note">{fmtCornealCyl(tr, locale)} · {t.mireChart[tr.mires]}</p>
                   {ea && (
                     <p class="kr-db__chips">
-                      <span class={ea.kErr <= 0.13 ? 'is-ok' : 'is-off'}>ΔK {fmtErr(ea.kErr)}</span>
+                      <span class={ea.kErr <= kTolerance(tr.mires) + 1e-9 ? 'is-ok' : 'is-off'}>ΔK {fmtErr(ea.kErr)}</span>
                       <span class={ea.axisErr === null || ea.axisErr <= (ea.axisTol ?? 0) ? 'is-ok' : 'is-off'}>{ea.axisErr === null ? t.axisNa : t.axisOff(ea.axisErr)}</span>
                       <span class={ea.focusOk ? 'is-ok' : 'is-off'}>{ea.focusOk ? t.inFocus : t.outFocus}</span>
                       <span class={ea.miresOk ? 'is-ok' : 'is-off'}>{ea.miresOk ? t.miresGraded : t.miresOff}</span>
@@ -107,9 +108,7 @@ export function Debrief(props: { assessment: Assessment; truth: PerEye<Keratomet
             );
           })}
         </div>
-        <div class="kr-card__actions">
-          <Button variant="primary" icon="check" onClick={props.onDone} autoFocus>{props.practice ? t.finish : t.backToExam}</Button>
-        </div>
+        <ReviewDone locale={locale} onDone={props.onDone} />
       </div>
     </div>
   );

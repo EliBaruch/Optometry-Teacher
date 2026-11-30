@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Eye, Locale, PatientFindings, RevealedFinding } from '@core';
-import { Button, Kbd, RingMeter } from '@ui-kit';
-import type { CvClass, CvEye, Interpretation, Score } from './clinical';
+import { Button, Kbd, ReviewDone, RingMeter } from '@ui-kit';
+import type { Interpretation, Score } from './clinical';
 import { eyeVision } from './clinical';
 import { PlateCanvas } from './PlateBook';
 import type { PlateStore } from './store';
@@ -39,66 +39,19 @@ export function Tutorial(props: { onClose: () => void; locale?: Locale }) {
   );
 }
 
-// ───────────────────────────────────────────── classify
-
-const CLASSES: CvClass[] = ['normal', 'protan', 'deutan', 'tritan', 'acquired'];
-const EYE_IDS: CvEye[] = ['OD', 'OS', 'OU'];
-
-export function ClassifyPanel(props: { initial: Interpretation | null; onBack: () => void; onSubmit: (i: Interpretation) => void; onPick: () => void; locale?: Locale }) {
-  const t = T(props.locale ?? 'en');
-  const [type, setType] = useState<CvClass | null>(props.initial?.type ?? null);
-  const [eye, setEye] = useState<CvEye | null>(props.initial?.eye ?? null);
-  const ready = type === 'normal' || (type !== null && eye !== null);
-  const first = useRef<HTMLDivElement>(null);
-  useEffect(() => first.current?.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true }), []);
-  return (
-    <div class="cv-overlay" role="dialog" aria-modal="true" aria-labelledby="cv-cls-title">
-      <div class="cv-sheetpanel cv-classify">
-        <header class="cv-sheetpanel__head">
-          <div class="cv-eyebrow">{t.interpretation}</div>
-          <h3 id="cv-cls-title" class="cv-sheetpanel__title">{t.classifyTitle}</h3>
-        </header>
-        <div class="cv-choicegroup" role="radiogroup" aria-label={t.typeAria} ref={first}>
-          {CLASSES.map((c) => (
-            <button key={c} type="button" role="radio" aria-checked={type === c} class={`cv-choice cv-choice--${c} ${type === c ? 'is-on' : ''}`}
-              onClick={() => { setType(c); props.onPick(); }}>
-              <span class="cv-choice__swatch" aria-hidden="true" />
-              <span class="cv-choice__label">{t.classLabel[c]}</span>
-              <span class="cv-choice__hint">{t.classHint[c]}</span>
-            </button>
-          ))}
-        </div>
-        <div class={`cv-eyegroup ${type === 'normal' ? 'is-off' : ''}`} role="radiogroup" aria-label={t.affectedEye}>
-          <span class="cv-eyegroup__label">{t.affectedEye}</span>
-          {EYE_IDS.map((id) => (
-            <button key={id} type="button" role="radio" aria-checked={eye === id} disabled={type === 'normal'}
-              class={`cv-pill ${eye === id && type !== 'normal' ? 'is-on' : ''}`} onClick={() => { setEye(id); props.onPick(); }}>
-              {id === 'OU' ? t.bothEyes : id}
-            </button>
-          ))}
-        </div>
-        <footer class="cv-sheetpanel__foot">
-          <Button variant="ghost" sfx={false} icon="chevron-left" onClick={props.onBack}>{t.back}</Button>
-          <Button variant="primary" sfx={false} icon="check" disabled={!ready} onClick={() => type && props.onSubmit({ type, eye: type === 'normal' ? null : eye })}>
-            {t.sign}
-          </Button>
-        </footer>
-      </div>
-    </div>
-  );
-}
-
 // ───────────────────────────────────────────── reveal
 
 export interface RevealProps {
   truth: Interpretation;
-  given: Interpretation;
+  /** null when recorded without an interpretation */
+  given: Interpretation | null;
   score: Score;
   lines: RevealedFinding[];
   findings: PatientFindings;
   store: PlateStore;
   mode: 'case' | 'practice';
-  onContinue: () => void;
+  /** The review's one Done (the result was recorded at Record). */
+  onDone: () => void;
   locale?: Locale;
 }
 
@@ -116,8 +69,8 @@ function verdict(score: Score, t: ReturnType<typeof T>): { title: string; tone: 
   return { title: t.vNot, tone: 'bad' };
 }
 
-const describeAnswer = (i: Interpretation, t: ReturnType<typeof T>) =>
-  i.type === 'normal' ? t.normalWord : `${t.classLabel[i.type]} · ${i.eye === 'OU' ? t.bothEyesLc : i.eye ?? '—'}`;
+const describeAnswer = (i: Interpretation | null, t: ReturnType<typeof T>) =>
+  !i ? t.noAnswer : i.type === 'normal' ? t.normalWord : `${t.classLabel[i.type]} · ${i.eye === 'OU' ? t.bothEyesLc : i.eye ?? '—'}`;
 
 export function RevealPanel(p: RevealProps) {
   const loc = p.locale ?? 'en';
@@ -128,8 +81,6 @@ export function RevealPanel(p: RevealProps) {
   const vision = eyeVision(p.findings, affected);
   const blur = Math.max(0, Math.min(6, (vision.va - 0.2) * 5));
   const [sim, setSim] = useState(true);
-  const cont = useRef<HTMLDivElement>(null);
-  useEffect(() => cont.current?.querySelector<HTMLButtonElement>('.lm-btn--primary')?.focus({ preventScroll: true }), []);
   const parts = p.score.parts;
   const rows: [string, string, boolean | null][] = [
     [t.rInterp, parts.type === 1 ? t.vCorrectWord : parts.type > 0 ? t.vHalf : t.vMissed, parts.type === 1],
@@ -139,7 +90,8 @@ export function RevealPanel(p: RevealProps) {
   ];
   return (
     <div class="cv-overlay" role="dialog" aria-modal="true" aria-labelledby="cv-rev-title">
-      <div class={`cv-sheetpanel cv-reveal cv-reveal--${v.tone}`}>
+      <div class={`cv-sheetpanel cv-reveal cv-review cv-reveal--${v.tone}`}>
+        <div class="cv-review__body">
         <div class="cv-reveal__top">
           <RingMeter value={p.score.accuracy} size={92} thickness={7} accent={v.tone === 'good' ? 'var(--lm-gold)' : v.tone === 'warn' ? 'var(--lm-abnormal)' : 'var(--lm-critical)'} ariaLabel={t.techniqueAria}>
             <span class="cv-reveal__pct">{Math.round(p.score.accuracy * 100)}</span>
@@ -183,9 +135,9 @@ export function RevealPanel(p: RevealProps) {
           ))}
         </ul>
         <p class="cv-reveal__note">{t.disclaimer}</p>
-        <footer class="cv-sheetpanel__foot" ref={cont}>
-          <Button variant="primary" sfx={false} trailingIcon="arrow-right" onClick={p.onContinue}>{p.mode === 'practice' ? t.finish : t.closeChart}</Button>
-        </footer>
+        </div>
+        {/* The result is already recorded: one plain Done ends the review, always in view below the scrolling body. */}
+        <ReviewDone locale={loc} onDone={p.onDone} class="cv-review__done" />
       </div>
     </div>
   );

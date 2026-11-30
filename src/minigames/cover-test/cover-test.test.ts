@@ -218,3 +218,33 @@ describe('rest position shows a tropia without any cover', () => {
     expect(turnToGaze('OD', s.pos.OD.h, 0).x).toBe(0);
   });
 });
+
+describe('record with nothing done', () => {
+  it('scores as not done, without a crash (the Record gate offers "Record anyway")', () => {
+    const t = resolve({ horizontal: 12, vertical: 0, type: 'tropia', deviatingEye: 'OS' });
+    expect(totalScore([t, t], [null, null], [null, null])).toEqual({ accuracy: 0, perfect: false });
+    expect(scoreCall(t, null).score).toBe(0);
+    expect(techniqueScore(null, t)).toBe(0);
+  });
+});
+
+describe('manual swings (COV-7)', () => {
+  it('a hand swing from one eye to the other counts as an alternate, never as an uncover', () => {
+    const s = sim({ horizontal: 8, vertical: 0, type: 'phoria' });
+    // the paddle crosses the gap between the eyes in about 0.03 s: far below the 0.17 s that reads as "uncovered"
+    cover(s, 'OD'); run(s, 1);
+    for (const e of ['OS', 'OD', 'OS'] as Eye[]) {
+      cover(s, null); run(s, 0.03);
+      cover(s, e); run(s, 1);
+    }
+    expect(s.stats.alt).toBe(3);
+    expect(s.stats.uncovered).toEqual({ OD: 0, OS: 0 });
+    expect(examined(s.stats)).toBe(false);
+  });
+  it('a paddle that stays away from both eyes for 0.2 s or more is an uncover', () => {
+    const s = sim({ horizontal: 8, vertical: 0, type: 'phoria' });
+    cover(s, 'OD'); run(s, 1);
+    cover(s, null); run(s, 0.4);
+    expect(s.stats.uncovered.OD).toBe(1);
+  });
+});

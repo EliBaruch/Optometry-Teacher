@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { DEFAULT_UNITS, snellen, type UnitSystem } from '@core';
 import type { BlurKernel } from './optics';
 import { ChartPainter, type ChartFrame } from './chart';
 import { useT } from './strings';
@@ -10,6 +11,8 @@ export interface ChartViewProps {
   badge?: string | null;
   /** small read-out over the chart's corner (phones, where the label row is dropped) */
   caption?: string;
+  /** the player's acuity notation for the line labels (6/x or 20/x) */
+  units?: UnitSystem;
 }
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -35,7 +38,7 @@ function lerpFrame(a: ChartFrame, b: ChartFrame, t: number): ChartFrame {
 }
 
 /** The patient's view of the projected chart, with eased focus changes. */
-export function ChartView({ frame, reducedMotion, badge, caption }: ChartViewProps) {
+export function ChartView({ frame, reducedMotion, badge, caption, units = DEFAULT_UNITS }: ChartViewProps) {
   const t = useT();
   const wrap = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -113,7 +116,7 @@ export function ChartView({ frame, reducedMotion, badge, caption }: ChartViewPro
       {!frame.dark && frame.layout !== 'balance' && (
         <div class="php-chart__labels" aria-hidden="true">
           {labels.map((l) => (
-            <span key={l.denom} style={{ top: `${l.y + l.h / 2}px` }}>20/{l.denom}</span>
+            <span key={l.denom} style={{ top: `${l.y + l.h / 2}px` }}>{snellen(l.denom, units)}</span>
           ))}
         </div>
       )}

@@ -168,11 +168,21 @@ export interface SessionLog {
   redCapDone: boolean;
   /** player's red-saturation match (0..100) if made */
   redCapMatch?: number;
-  answer: Interpretation;
+  /** null when the player recorded without naming a type ("Record anyway"): scores as not answered. */
+  answer: Interpretation | null;
   timeMs: number;
 }
 
 const COVER_KINDS: readonly PlateKind[][] = [['demo'], ['transform', 'vanish', 'path', 'hidden'], ['classify'], ['tritan']];
+
+/** The red-green screening plates that count towards an eye's screen (the record sheet marks them). */
+export const SCREENING_KINDS: readonly PlateKind[] = COVER_KINDS[1]!;
+export const isScreeningPlate = (kind: PlateKind | undefined): boolean => !!kind && SCREENING_KINDS.includes(kind);
+
+/** Screening plates answered by one eye (`shown` holds answered plates only). */
+export function screeningAnswered(shown: readonly number[]): number {
+  return shown.filter((i) => isScreeningPlate(BOOKLET[i]?.kind)).length;
+}
 
 /** 0..1 completeness of the plates shown to one eye. */
 export function eyeCoverage(shown: readonly number[], unable: boolean): number {
@@ -230,8 +240,8 @@ export function needsRedCap(f: PatientFindings): boolean {
 export function scoreSession(f: PatientFindings, log: SessionLog): Score {
   const truth = interpret(f);
   const plates = canonicalPlates();
-  const type = typeCredit(truth.type, log.answer.type);
-  const eye = eyeCredit(truth, log.answer);
+  const type = log.answer ? typeCredit(truth.type, log.answer.type) : 0;
+  const eye = log.answer ? eyeCredit(truth, log.answer) : 0;
   const coverage = (eyeCoverage(log.shown.OD, scoreEye(plates, eyeVision(f, 'OD')).unable) + eyeCoverage(log.shown.OS, scoreEye(plates, eyeVision(f, 'OS')).unable)) / 2;
   // An interpretation signed before both eyes were screened is a guess: its credit shrinks with the coverage.
   const screened = unscreenedEyes(f, log.shown).length === 0;

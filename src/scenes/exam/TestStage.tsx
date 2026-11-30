@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ClinicalCase, GameServices, MiniGameModule, MiniGameResult } from '@core';
-import { pickStrings, TEST_CATALOG } from '@core';
-import { Button, Icon, Modal, isIconName } from '@ui-kit';
+import { pickStrings, TEST_CATALOG, unitsOf } from '@core';
+import { Button, Icon, Modal, isIconName, type RecordingContext } from '@ui-kit';
 import { S } from './strings';
 import { testName } from './logic';
 
@@ -33,6 +33,11 @@ export interface TestStageProps {
  * Hosts one mini-game in a large modal stage. Owns the mount / cleanup lifecycle:
  * `done` is honoured once, cleanup always runs, and a game that throws in mount()
  * never takes the scene down — the player can skip or ask the technician.
+ *
+ * A result is safe from the first Record: a game built on ui-kit's guidance hands its result over
+ * through `onRecord` the moment the player records, and shows its review afterwards. The stage keeps
+ * that result and delivers it however the review ends: its Done button (`done`), the close button,
+ * Escape, the backdrop or system Back. Nothing after Record can lose it, and it is delivered once.
  */
 export function TestStage({ services, kase, mg, reduced, techOk, onResult, onTech, onClose, onTutorial, clock }: TestStageProps) {
   // The modal mounts its body a beat after `open` flips, so track the host element in state.
@@ -40,6 +45,14 @@ export function TestStage({ services, kase, mg, reduced, techOk, onResult, onTec
   const [failed, setFailed] = useState(false);
   const latest = useRef({ onResult, onTutorial });
   latest.current = { onResult, onTutorial };
+  /** Hands over a result that was recorded but whose review is still open; set while a game is mounted. */
+  const deliverRecorded = useRef<() => boolean>(() => false);
+  /** False once the whole exam room is going away: then the result is written without the flourish. */
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   // Keep the last instrument around so the title doesn't vanish during the exit animation.
   const last = useRef<MiniGameModule | null>(null);
   if (mg) last.current = mg;
@@ -50,16 +63,30 @@ export function TestStage({ services, kase, mg, reduced, techOk, onResult, onTec
     setFailed(false);
     let alive = true;
     let finished = false;
+    let recorded: MiniGameResult | null = null;
     let cleanup: (() => void) | undefined;
+    const deliver = (result: MiniGameResult) => {
+      if (finished) return;
+      finished = true;
+      const withId = { ...result, testId: result.testId ?? mg.id };
+      if (mounted.current) latest.current.onResult(withId, el.closest<HTMLElement>('.lm-modal__panel'));
+      else {
+        // The exam room itself is closing with a recorded review still open: keep the result.
+        try { services.session.recordTest(withId); } catch (err) { console.error('[exam] recordTest on leave', err); }
+      }
+    };
+    deliverRecorded.current = () => {
+      if (!recorded || finished) return false;
+      deliver(recorded);
+      return true;
+    };
     // Mount on the next task, never inside Preact's render/effect flush: Preact may flush pending
     // effects at the start of a re-render, and a game that calls render() synchronously there would
     // corrupt the outer component's hook state ("Hook can only be invoked from render methods").
     const start = () => {
     if (!alive) return;
     try {
-      cleanup = mg.mount(
-        el,
-        {
+      const ctx: RecordingContext = {
           testId: mg.id,
           patient: kase.patient,
           findings: kase.findings,
@@ -70,17 +97,20 @@ export function TestStage({ services, kase, mg, reduced, techOk, onResult, onTec
           fx: services.fx,
           reducedMotion: reduced,
           locale: services.locale,
+          units: unitsOf(services.settings.get()),
           onTutorial: (open) => {
             if (alive) latest.current.onTutorial?.(!!open);
           },
-        },
-        (result) => {
-          if (finished || !alive || !result) return;
-          finished = true;
-          const panel = el.closest<HTMLElement>('.lm-modal__panel');
-          latest.current.onResult({ ...result, testId: result.testId ?? mg.id }, panel);
-        },
-      );
+          // First Record: the result is final and kept from here on (see the note on this component).
+          onRecord: (result) => {
+            if (alive && !finished && !recorded && result) recorded = result;
+          },
+      };
+      cleanup = mg.mount(el, ctx, (result) => {
+        if (finished || !alive) return;
+        const final = recorded ?? result;
+        if (final) deliver(final);
+      });
     } catch (err) {
       console.error(`[exam] ${mg.id} failed to start`, err);
       setFailed(true);
@@ -101,6 +131,9 @@ export function TestStage({ services, kase, mg, reduced, techOk, onResult, onTec
       clearTimeout(timer);
       window.removeEventListener('error', onError);
       window.removeEventListener('unhandledrejection', onRejection);
+      // Closed with a recorded review still open (any way other than its Done button): chart it now.
+      deliverRecorded.current();
+      deliverRecorded.current = () => false;
       alive = false;
       // A game torn down with its how-to overlay still open must not leave the clock held.
       latest.current.onTutorial?.(false);
@@ -118,7 +151,7 @@ export function TestStage({ services, kase, mg, reduced, techOk, onResult, onTec
   return (
     <Modal
       open={!!mg}
-      onClose={onClose}
+      onClose={() => { if (!deliverRecorded.current()) onClose(); }}
       size="stage"
       flush
       icon={shown && isIconName(shown.id) ? shown.id : undefined}

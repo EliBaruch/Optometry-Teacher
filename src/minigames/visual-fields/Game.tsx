@@ -1,41 +1,41 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { EYES, otherEye, type Eye, type MiniGameContext, type MiniGameResult, type SfxId } from '@core';
-import { Button, Icon, Kbd, useTutorialPause } from '@ui-kit';
-import type { BowlLiveRef } from './Bowl';
-import { DebriefPane, InterpretPane, TestPane } from './Panes';
+import { EYES, otherEye, type Eye, type MiniGameContext, type MiniGameDone, type MiniGameResult, type SfxId } from '@core';
+import { GuideShell, Kbd, buildGuide, guideDir, guideStrings, useHowTo, useRecordOnce, type GuideAction, type GuideStepInput } from '@ui-kit';
+import { Bowl, type BowlLiveRef } from './Bowl';
+import { Console } from './Console';
+import { InterpretPane } from './Panes';
 import { Printout } from './Printout';
-import { Tutorial, tutorialSeen } from './Tutorial';
-import { usePrintSize } from './usePrintSize';
-import { localise, patternOf, type Localisation, type Pattern } from './interpret';
+import { Review } from './Review';
+import { Tutorial } from './Tutorial';
+import type { EyeWork, VfScores } from './types';
+import { livePlotSize, readPlotSize, useBox } from './usePrintSize';
+import { FAMILY_SIDES, localise, patternOf, type Localisation, type Pattern } from './interpret';
 import { grid242, pointKey, type FieldPoint } from './model';
-import { makeResponder, MAX_DB, type PointResult, type Responder, type TestMode } from './patient';
+import { makeResponder, MAX_DB, type Responder, type TestMode } from './patient';
 import { reportFor, fieldOf } from './report';
 import { iso, vfT } from './strings';
 import { VfLocale } from './useVf';
 import { FAST_POINT_MS, Runner } from './runner';
-import { classifyScore, localisationScore, MIN_POINTS, scoreExam, techniqueScore, type ExamScore, type TechniqueScore } from './scoring';
+import { classifyScore, localisationScore, MIN_POINTS, scoreExam, techniqueScore, type TechniqueScore } from './scoring';
 
 type Phase = 'test' | 'interpret' | 'debrief';
 
-interface EyeWork {
-  results: Map<string, PointResult>;
-  catches: { trials: number; losses: number };
-  stimuli: number;
-}
+const TUT_KEY = 'lumen.visual-fields.tutorial.v1';
+
+/** A pattern is named when its family is chosen and, for a family with sides, the side too. */
+const patternDone = (p: Pattern | null): boolean => !!p && (FAMILY_SIDES[p.family].length === 0 || !!p.side);
 
 export interface GameProps {
   ctx: MiniGameContext;
-  finish: (r: MiniGameResult) => void;
+  done: MiniGameDone;
 }
 
-export function Game({ ctx, finish }: GameProps) {
+export function Game({ ctx, done }: GameProps) {
   const locale = ctx.locale;
   const t = vfT(locale);
+  const g = guideStrings(locale);
   const t0 = useRef(performance.now());
-  const finished = useRef(false);
   const rootRef = useRef<HTMLDivElement>(null);
-  const recordRef = useRef<HTMLDivElement>(null);
-  const sideRef = useRef<HTMLElement>(null);
   const plotsRef = useRef<HTMLDivElement>(null);
   const stimRef = useRef<HTMLSpanElement>(null);
   const meterRef = useRef<HTMLSpanElement>(null);
@@ -59,7 +59,6 @@ export function Game({ ctx, finish }: GameProps) {
   const bump = () => setVersion((v) => v + 1);
   // Plotted-point counts live in React state so every control that depends on them re-renders.
   const [counts, setCounts] = useState<Record<Eye, number>>({ OD: 0, OS: 0 });
-  const [tab, setTab] = useState<'bowl' | 'plot'>('bowl');
   const [eye, setEye] = useState<Eye>('OD');
   const [phase, setPhase] = useState<Phase>('test');
   const [mode, setMode] = useState<TestMode>('threshold');
@@ -69,15 +68,18 @@ export function Game({ ctx, finish }: GameProps) {
   const [busy, setBusy] = useState(false);
   const [fresh, setFresh] = useState<string | null>(null);
   const [glance, setGlance] = useState<{ x: number; y: number } | null>(null);
-  const [tutorial, setTutorial] = useState(() => !tutorialSeen());
-  // The exam room holds the case clock while this overlay is open (see ui-kit useTutorialPause).
-  useTutorialPause(ctx, tutorial);
+  // The how-to: opens the first time, reopens from the shell's "How to" button, holds the case clock while open.
+  const howTo = useHowTo(ctx, TUT_KEY);
+  // The result goes to the host at the first Record; the review's Done only closes the test.
+  const chart = useRecordOnce(ctx, done);
   const [picks, setPicks] = useState<Record<Eye, Pattern | null>>({ OD: null, OS: null });
   const [loc, setLoc] = useState<Localisation | null>(null);
-  const [scores, setScores] = useState<{ technique: Record<Eye, TechniqueScore>; classify: Record<Eye, number>; exam: ExamScore } | null>(null);
+  const [scores, setScores] = useState<VfScores | null>(null);
   const [examTime, setExamTime] = useState(0);
   const timers = useRef<number[]>([]);
-  const printSize = usePrintSize(phase === 'test' ? sideRef : plotsRef, phase);
+  const stage = useBox(rootRef);
+  const plotsBox = useBox(plotsRef, phase);
+  const printSize = phase === 'test' ? livePlotSize(stage) : readPlotSize(plotsBox);
 
   const play = (id: SfxId, opts?: { volume?: number; pitch?: number }) => {
     try {
@@ -90,14 +92,9 @@ export function Game({ ctx, finish }: GameProps) {
     timers.current.push(window.setTimeout(fn, ms));
   };
   useEffect(() => () => {
-    timers.current.forEach((t) => clearTimeout(t));
+    timers.current.forEach((x) => clearTimeout(x));
     runner.cancel();
   }, []);
-
-  useEffect(() => {
-    const b = rootRef.current?.querySelector('.vf__body');
-    if (b) b.scrollTop = 0;
-  }, [phase]);
 
   const truthLoc = useMemo(
     () => localise(patternOf(fieldOf(ctx.findings, 'OD'), 'OD'), patternOf(fieldOf(ctx.findings, 'OS'), 'OS')),
@@ -107,6 +104,7 @@ export function Game({ ctx, finish }: GameProps) {
   const remaining242 = grid242(eye).filter((p) => !w.results.has(pointKey(p))).length;
   const enoughFor = (e: Eye) => counts[e] >= MIN_POINTS;
   const canInterpret = EYES.every(enoughFor);
+  const inTest = phase === 'test' && !howTo.open;
 
   // ── engine tick (called by the bowl's RAF)
   const onFrame = (now: number) => {
@@ -152,7 +150,7 @@ export function Game({ ctx, finish }: GameProps) {
   };
 
   const test = (p: FieldPoint) => {
-    if (phase !== 'test' || sweeping) return;
+    if (!inTest || sweeping) return;
     if (runner.enqueue(responders[eye], p, mode, offset)) {
       live.current.queued = runner.queued();
       setBusy(true);
@@ -161,7 +159,7 @@ export function Game({ ctx, finish }: GameProps) {
   };
 
   const sweep = () => {
-    if (phase !== 'test' || runner.busy) return;
+    if (!inTest || runner.busy) return;
     const pts = grid242(eye).filter((p) => !w.results.has(pointKey(p)));
     if (!pts.length) return;
     runner.fast = true;
@@ -184,17 +182,19 @@ export function Game({ ctx, finish }: GameProps) {
     play('back', { volume: 0.5 });
   };
 
+  const stopRunner = () => {
+    runner.cancel();
+    runner.speed = 1;
+    runner.fast = false;
+    live.current.queued = [];
+    live.current.flash = null;
+    setSweeping(false);
+    setBusy(false);
+  };
+
   const switchEye = (e: Eye) => {
     if (e === eye) return;
-    if (phase === 'test') {
-      runner.cancel();
-      runner.speed = 1;
-      runner.fast = false;
-      live.current.queued = [];
-      live.current.flash = null;
-      setSweeping(false);
-      setBusy(false);
-    }
+    if (phase === 'test') stopRunner();
     setEye(e);
     setFresh(null);
     play('lens-click', { pitch: e === 'OD' ? 1 : 1.12 });
@@ -208,15 +208,16 @@ export function Game({ ctx, finish }: GameProps) {
 
   const toInterpret = () => {
     if (!canInterpret || phase !== 'test') return;
-    runner.cancel();
-    live.current.queued = [];
-    setSweeping(false);
-    setBusy(false);
-    setExamTime(performance.now() - t0.current);
+    stopRunner();
     setEye('OD');
     setFresh(null);
     setPhase('interpret');
     play('reveal', { volume: 0.6 });
+  };
+  const backToTest = () => {
+    if (phase !== 'interpret') return;
+    setPhase('test');
+    play('back', { volume: 0.5 });
   };
 
   const pickPattern = (p: Pattern) => {
@@ -229,51 +230,57 @@ export function Game({ ctx, finish }: GameProps) {
     play('select', { pitch: 1.1 });
   };
 
-  const interpretDone = EYES.every((e) => picks[e]) && !!loc;
+  const resultOf = (s: VfScores, timeMs: number): MiniGameResult => ({
+    testId: 'visual-fields',
+    accuracy: Math.round(s.exam.accuracy * 1000) / 1000,
+    timeMs: Math.round(timeMs),
+    findings: reportFor(ctx.findings, locale),
+    perfect: s.exam.perfect,
+  });
 
+  /** Record: called by the shell, at once when nothing is missing or after "Record anyway". Works with nothing done. */
   const record = () => {
-    if (!interpretDone || phase !== 'interpret') return;
+    if (phase === 'debrief') return;
+    stopRunner();
     const technique = {} as Record<Eye, TechniqueScore>;
     const classify = {} as Record<Eye, number>;
     for (const e of EYES) {
       const truth = fieldOf(ctx.findings, e);
+      // an eye with no points, a pattern not named or no site chosen scores as not done (0), never an error
       technique[e] = techniqueScore([...work.current[e].results.values()], truth, e);
       classify[e] = classifyScore(picks[e], patternOf(truth, e));
     }
     const exam = scoreExam({ technique, classify, localisation: localisationScore(loc, truthLoc) });
-    setScores({ technique, classify, exam });
+    const s: VfScores = { technique, classify, exam };
+    const time = Math.max(0, performance.now() - t0.current - howTo.heldMs());
+    setScores(s);
+    setExamTime(time);
+    // The result is final here and goes to the chart now; the review after it only explains.
+    chart.record(resultOf(s, time));
     setPhase('debrief');
     play('stamp');
     later(() => play(exam.classify >= 0.999 && loc === truthLoc ? 'success' : 'fail', { volume: 0.7 }), 260);
-    const r = recordRef.current?.getBoundingClientRect();
+    const r = rootRef.current?.getBoundingClientRect();
     if (exam.perfect && r) {
-      ctx.fx.burst(r.left + r.width / 2, r.top, { kind: 'sparks', count: 30, color: '#5c87ff' });
+      ctx.fx.burst(r.left + r.width / 2, r.top + r.height * 0.4, { kind: 'sparks', count: 30, color: '#5c87ff' });
       play('sparkle');
     } else if (loc !== truthLoc) {
       ctx.fx.shake(ctx.reducedMotion ? 0 : 0.3, 220);
     }
     if (practice && r) {
       const ok = loc === truthLoc;
-      ctx.fx.floatText(ok ? t.floatOk : t.floatNo, r.left + r.width / 2, r.top - 10, { color: ok ? '#059669' : '#e11d48' });
+      ctx.fx.floatText(ok ? t.floatOk : t.floatNo, r.left + r.width / 2, r.top + r.height * 0.4, { color: ok ? '#059669' : '#e11d48' });
     }
   };
 
-  const complete = () => {
-    if (finished.current || !scores) return;
-    finished.current = true;
-    play('stamp');
-    finish({
-      testId: 'visual-fields',
-      accuracy: Math.round(scores.exam.accuracy * 1000) / 1000,
-      timeMs: Math.round(examTime),
-      findings: reportFor(ctx.findings, locale),
-      perfect: scores.exam.perfect,
-    });
+  /** The review's one Done. */
+  const finish = () => {
+    if (scores) chart.finish(resultOf(scores, examTime));
   };
 
-  // shortcuts (when focus is inside the game)
+  // shortcuts (when focus is inside the game and no card is open)
   const onKey = (e: KeyboardEvent): boolean => {
-    if (e.ctrlKey || e.metaKey || e.altKey) return false;
+    if (e.ctrlKey || e.metaKey || e.altKey || howTo.open || phase === 'debrief') return false;
     const k = e.key.toLowerCase();
     if (phase === 'test') {
       if (k === 't') changeMode('threshold');
@@ -288,163 +295,136 @@ export function Game({ ctx, finish }: GameProps) {
     e.preventDefault();
     return true;
   };
+  /** The shell passes every key that bubbles up; the bowl, the knob and typing handle their own. */
+  const onShellKey = (e: KeyboardEvent) => {
+    const tg = e.target as HTMLElement | null;
+    if (tg?.closest('.vf-dial__knob, .vf-bowl__dish, .vf-review, .vf-tutorial')) return;
+    if (tg && (tg.tagName === 'INPUT' || tg.tagName === 'TEXTAREA')) return;
+    onKey(e);
+  };
 
-  useEffect(() => {
-    const el = rootRef.current;
-    if (!el) return;
-    const h = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement | null;
-      if (t?.closest('.vf-dial__knob, .vf-tutorial, .vf-bowl__dish')) return;
-      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
-      onKey(e);
-    };
-    el.addEventListener('keydown', h);
-    return () => el.removeEventListener('keydown', h);
-  });
+  // ── the step model: the one source of the next-step line, the checklist, blocked reasons and the Record gate.
+  // Order = the recommended order: test both eyes, name each eye's pattern, then place the lesion.
+  const waiting = phase === 'test';
+  const steps: GuideStepInput[] = [
+    ...EYES.map((e): GuideStepInput => ({
+      id: `${e}:test`, eye: e, label: t.stepTest(MIN_POINTS, t.eyeName[e]), detail: t.detailTest(counts[e], MIN_POINTS),
+      done: counts[e] >= MIN_POINTS, value: iso(locale, `${counts[e]} ${t.pts}`),
+    })),
+    ...EYES.map((e): GuideStepInput => ({
+      id: `${e}:pattern`, eye: e, label: t.stepPattern(t.eyeName[e]), detail: waiting ? t.detailPatternWait : t.detailPattern,
+      done: patternDone(picks[e]), value: patternDone(picks[e]) ? t.famLabel[picks[e]!.family] : undefined,
+    })),
+    { id: 'loc', label: t.stepLoc, detail: waiting ? t.detailLocWait : t.detailLoc, done: !!loc, value: loc ? t.locLabel[loc] : undefined },
+  ];
+  // Guidance follows the eye on the instrument while it still has work in this phase; else it points at the other eye.
+  const openHere = (e: Eye) => (phase === 'test' ? counts[e] < MIN_POINTS : !patternDone(picks[e]));
+  // (Both eyes plotted but still on the bowl: the next step is the first eye's pattern, whichever eye the bowl shows.)
+  const guideEye: Eye = phase === 'test' && canInterpret
+    ? (EYES.find((e) => !patternDone(picks[e])) ?? eye)
+    : openHere(eye) ? eye : openHere(otherEye(eye)) ? otherEye(eye) : eye;
+  const guide = buildGuide({ steps, eye: guideEye });
+  // The pathway joins the list once both patterns are named, and then stays (a later change of pattern must not make it flicker away).
+  const shown = useRef(false);
+  if (EYES.every((e) => patternDone(picks[e])) || loc) shown.current = true;
+  const pathwayShown = shown.current;
+  const cur = guide.current;
+  const curEye = cur?.eye === 'OD' || cur?.eye === 'OS' ? cur.eye : null;
 
-  const statusText = (() => {
-    if (phase === 'interpret') {
-      const missing = EYES.filter((e) => !picks[e]);
-      if (missing.length) return t.stNamePattern(missing.join(locale === 'he' ? ' · ' : ' and '));
-      return loc ? t.stReady : t.stWhere;
-    }
-    if (phase === 'debrief') return t.stDebrief;
-    if (sweeping) return t.stSweep(runner.queued().length);
-    if (!enoughFor(eye)) return t.stNeed(MIN_POINTS, w.results.size, t.eyeName[eye]);
-    if (!enoughFor(otherEye(eye))) return t.stNext(t.eyeName[otherEye(eye)]);
-    return t.stBoth;
-  })();
-
-  const instruction =
-    phase === 'test'
-      ? t.instrTest(t.eyeName[otherEye(eye)])
-      : phase === 'interpret'
-        ? t.instrInterpret
-        : t.instrDebrief;
+  // ── the pinned action of this state
+  const goTo = (e: Eye): GuideAction => ({ label: `${g.goToEye[e]} (${e})`, icon: 'arrow-right', onPress: () => switchEye(e) });
+  const action: GuideAction | null = phase === 'test'
+    ? canInterpret
+      ? { label: t.btnInterpret, icon: 'arrow-right', onPress: toInterpret }
+      : curEye && curEye !== eye && counts[eye] >= MIN_POINTS
+        ? goTo(curEye)
+        // Blocked, with the reason beside it: which eye still needs how many points.
+        : { label: t.btnInterpret, icon: 'arrow-right', needs: EYES.map((e) => `${e}:test`), onPress: toInterpret }
+    : phase === 'interpret' && curEye && curEye !== eye
+      ? goTo(curEye)
+      : null;
+  const secondary: GuideAction | null = phase === 'interpret' ? { label: t.btnBack, icon: 'chevron-left', onPress: backToTest } : null;
 
   const printout = (e: Eye, big: boolean) => (
-      <Printout
-        key={e}
-        eye={e}
-        results={work.current[e].results}
-        version={version + (e === 'OS' ? 100000 : 0)}
-        view={view}
-        size={printSize}
-        fresh={phase === 'test' && e === eye ? fresh : null}
-        stimuli={work.current[e].stimuli}
-        catches={work.current[e].catches}
-        truth={phase === 'debrief' ? fieldOf(ctx.findings, e) : null}
-        reduced={ctx.reducedMotion}
-        active={big && e === eye}
-        onClick={big && phase === 'interpret' ? () => switchEye(e) : undefined}
+    <Printout
+      key={e}
+      eye={e}
+      results={work.current[e].results}
+      version={version + (e === 'OS' ? 100000 : 0)}
+      view={view}
+      size={printSize}
+      fresh={phase === 'test' && e === eye ? fresh : null}
+      stimuli={work.current[e].stimuli}
+      catches={work.current[e].catches}
+      truth={null}
+      reduced={ctx.reducedMotion}
+      active={big && e === eye}
+      onClick={big && phase === 'interpret' ? () => switchEye(e) : undefined}
+    />
+  );
+
+  const status = (
+    <div class="vf-status" dir="ltr">
+      {EYES.map((e) => {
+        const ready = phase === 'test' ? enoughFor(e) : patternDone(picks[e]);
+        return (
+          <span key={e} class={`vf-status__e${ready ? ' is-done' : ''}${e === eye ? ' is-cur' : ''}`}>
+            <b>{e}</b>
+            <span><bdi>{phase === 'test' || !picks[e] ? `${counts[e]} ${t.pts}` : t.famLabel[picks[e]!.family]}</bdi></span>
+          </span>
+        );
+      })}
+    </div>
+  );
+
+  const viewSlot = phase === 'test' ? (
+    <section class="vf__stage">
+      <Bowl
+        eye={eye} results={w.results} version={version} live={live.current} patient={ctx.patient} findings={ctx.findings}
+        interactive={!sweeping && !howTo.open} reduced={ctx.reducedMotion} glance={glance} onFrame={onFrame} onTest={test} onKey={onKey}
       />
+    </section>
+  ) : (
+    <section class="vf__plots" ref={plotsRef}>
+      <div class="vf__plots-row" dir="ltr">{printout('OS', true)}{printout('OD', true)}</div>
+      <p class="vf__plots-note">{t.plotsNote}<span class="vf__plots-key"> · <bdi><Kbd>G</Kbd> {t.plotsKey}</bdi></span></p>
+    </section>
   );
 
   return (
     <VfLocale.Provider value={locale}>
-    <div class={`vf vf--${phase}${ctx.reducedMotion ? ' is-reduced' : ''}`} ref={rootRef}>
-      <header class="vf__head">
-        <div class="vf__title">
-          <Icon name="visual-fields" size={20} class="vf__title-icon" />
-          <div>
-            <h2>{t.title}</h2>
-            <p>{instruction}</p>
-          </div>
-        </div>
-        <div class="vf-eyes" role="tablist" aria-label={t.eyeAria} dir="ltr">
-          {EYES.map((e) => {
-            const done = phase === 'test' ? enoughFor(e) : !!picks[e];
-            return (
-              <button
-                key={e}
-                type="button"
-                role="tab"
-                aria-selected={eye === e}
-                class={`vf-eyes__btn${eye === e ? ' is-on' : ''}${done ? ' is-done' : ''}`}
-                onClick={() => switchEye(e)}
-                data-testid={`vf-eye-${e}`}
-              >
-                <span class="vf-eyes__code">{e}</span>
-                <span class="vf-eyes__name">{e === 'OD' ? t.eyeRight : t.eyeLeft}</span>
-                {done && <Icon name="check" size={13} class="vf-eyes__check" />}
-              </button>
-            );
-          })}
-        </div>
-      </header>
-
-      <p class="vf__line" data-testid="vf-line">{instruction}</p>
-      {phase === 'test' && (
-        <div class="vf-tabs" role="tablist" aria-label={t.viewAria}>
-          {(['bowl', 'plot'] as const).map((tb) => (
-            <button key={tb} type="button" role="tab" aria-selected={tab === tb} class={tab === tb ? 'is-on' : ''} data-testid={`vf-tab-${tb}`} onClick={() => { setTab(tb); play('click'); requestAnimationFrame(() => { const b = rootRef.current?.querySelector('.vf__body'); if (b) b.scrollTop = 0; }); }}>
-              {tb === 'bowl' ? t.tabBowl : t.tabPlot(counts[eye])}
-            </button>
-          ))}
-        </div>
-      )}
-      {phase === 'test' ? (
-        <TestPane
-          tab={tab}
-          eye={eye}
-          sideRef={sideRef}
-          bowl={{ results: w.results, version, live: live.current, patient: ctx.patient, findings: ctx.findings, interactive: !sweeping, reduced: ctx.reducedMotion, glance, onFrame, onTest: test, onKey }}
-          printout={printout(eye, false)}
-          view={view}
-          onView={(v) => { setView(v); play('click'); }}
-          console={{ mode, onMode: changeMode, offset, onOffset: (v) => { setOffset(v); play('dial', { volume: 0.5, pitch: 0.8 + v / 20 }); }, sweeping, busy, remaining242, onSweep: sweep, onStop: stop, stimRef, meterRef }}
-        />
-      ) : (
-        <div class="vf__body vf__body--read">
-          <section class="vf__plots" ref={plotsRef}>
-            <div class="vf__plots-row" dir="ltr">{printout('OS', true)}{printout('OD', true)}</div>
-            <p class="vf__plots-note">{t.plotsNote} · <bdi class="vf__plots-key"><Kbd>G</Kbd> {t.plotsKey}</bdi></p>
-          </section>
-          <aside class="vf__side vf__side--read">
-            {phase === 'interpret' && (
-              <InterpretPane eye={eye} picks={picks} loc={loc} practice={practice} onPick={pickPattern} onLoc={pickLoc} onEye={switchEye} />
-            )}
-            {phase === 'debrief' && scores && (
-              <DebriefPane ctx={ctx} picks={picks} loc={loc} truthLoc={truthLoc} scores={scores} />
-            )}
-          </aside>
-        </div>
-      )}
-
-      <footer class="vf__foot">
-        <div class="vf-progress">
-          {EYES.map((e) => {
-            const n = counts[e];
-            const done = phase === 'test' ? n >= MIN_POINTS : !!picks[e];
-            return (
-              <span key={e} class={`vf-progress__pip${done ? ' is-done' : ''}${eye === e ? ' is-cur' : ''}`}>
-                <i /><bdi>{e}</bdi> <b>{n}</b>
-              </span>
-            );
-          })}
-          <span class="vf-progress__txt" aria-live="polite">{iso(locale, statusText)}</span>
-        </div>
-        <div ref={recordRef}>
-          {phase === 'test' && (
-            <Button variant="primary" icon="arrow-right" sfx={false} disabled={!canInterpret} onClick={toInterpret} data-testid="vf-interpret">
-              {t.btnInterpret}
-            </Button>
-          )}
-          {phase === 'interpret' && (
-            <Button variant="primary" icon="check" sfx={false} disabled={!interpretDone} onClick={record} data-testid="vf-record">
-              {t.btnRecord}
-            </Button>
-          )}
-          {phase === 'debrief' && (
-            <Button variant="primary" icon="arrow-right" sfx={false} onClick={complete} data-testid="vf-finish">
-              {practice ? t.btnFinish : t.btnAdd}
-            </Button>
-          )}
-        </div>
-      </footer>
-
-      {tutorial && <Tutorial reducedMotion={ctx.reducedMotion} onClose={() => { setTutorial(false); play('click'); }} />}
-    </div>
+      <GuideShell
+        ctx={ctx} class={`vf vf--${phase}${ctx.reducedMotion ? ' is-reduced' : ''}`} rootRef={rootRef} onKeyDown={onShellKey}
+        title={t.title} icon="visual-fields"
+        guide={guide}
+        howTo={howTo} tutorial={<Tutorial reducedMotion={ctx.reducedMotion} onClose={() => { howTo.close(); rootRef.current?.focus({ preventScroll: true }); }} />}
+        eye={{ value: eye, onChange: switchEye }}
+        action={action} secondary={secondary} onRecord={record}
+        status={status} view={viewSlot} controlsLabel={t.controls} busy={phase === 'debrief'}
+        overlay={phase === 'debrief' && scores ? (
+          <Review ctx={ctx} work={work.current} picks={picks} loc={loc} truthLoc={truthLoc} scores={scores} view={view} onView={() => setView((v) => (v === 'grey' ? 'numeric' : 'grey'))} onDone={finish} />
+        ) : null}
+      >
+        {phase === 'test' ? (
+          <>
+            <div class="vf-printwrap">
+              {printout(eye, false)}
+              <div class="vf-viewtoggle" role="group" aria-label={t.printView} dir={guideDir(locale)}>
+                <button type="button" class={view === 'grey' ? 'is-on' : ''} aria-pressed={view === 'grey'} onClick={() => { setView('grey'); play('click'); }}>{t.grey}</button>
+                <button type="button" class={view === 'numeric' ? 'is-on' : ''} aria-pressed={view === 'numeric'} onClick={() => { setView('numeric'); play('click'); }}>{t.numeric}</button>
+              </div>
+            </div>
+            <Console
+              mode={mode} onMode={changeMode}
+              offset={offset} onOffset={(v) => { setOffset(v); play('dial', { volume: 0.5, pitch: 0.8 + v / 20 }); }}
+              sweeping={sweeping} busy={busy} remaining242={remaining242} sweepLeft={runner.queued().length}
+              onSweep={sweep} onStop={stop} stimRef={stimRef} meterRef={meterRef}
+            />
+          </>
+        ) : (
+          <InterpretPane eye={eye} picks={picks} loc={loc} practice={practice} showPathway={pathwayShown} onPick={pickPattern} onLoc={pickLoc} />
+        )}
+      </GuideShell>
     </VfLocale.Provider>
   );
 }

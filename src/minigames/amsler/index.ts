@@ -20,7 +20,7 @@ const amsler: MiniGameModule = {
   text: { he: AMSLER_TEXT },
   mount(host, ctx, done) {
     let called = false;
-    const finish = (r: MiniGameResult) => {
+    const once = (r: MiniGameResult) => {
       if (called) return;
       called = true;
       done(r);
@@ -28,7 +28,7 @@ const amsler: MiniGameModule = {
     const root = document.createElement('div');
     root.className = 'amsler-host';
     host.appendChild(root);
-    render(h(AmslerGame, { ctx, finish }), root);
+    render(h(AmslerGame, { ctx, done: once }), root);
     return () => {
       render(null, root);
       root.remove();

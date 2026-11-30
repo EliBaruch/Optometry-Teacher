@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { buildFindings, createRng } from '@core';
 import phoropter from './index';
+import { S } from './strings';
 import { balance, compareLenses, duochrome, readChart } from './patient';
 import { makeEyeModel } from './optics';
 import { makeChallenge, makeScenario } from './practice';
@@ -35,5 +36,15 @@ describe('phoropter Hebrew edition', () => {
     const c = makeChallenge(s.findings, createRng('c'), 'he');
     expect(hasHebrew(c.question)).toBe(true);
     expect(c.options.every(hasHebrew)).toBe(true);
+  });
+  it('line breaks: a closing quote stays with its word and a number with its unit', () => {
+    const he = Object.values(S.he).flatMap((v) => (typeof v === 'string' ? [v] : []));
+    // no break opportunity before a closing quote mark, none between a number and "D"
+    for (const text of he) {
+      expect(text, text).not.toMatch(/[^\s\u2060]״(?:[\s.,:;!?)]|$)/);
+      expect(text, text).not.toMatch(/\d D(?![A-Za-z])/);
+    }
+    expect(S.he.detailPowerOff).toContain('\u2060״');
+    expect(S.he.detailPowerOn).not.toMatch(/\d D\b/);
   });
 });

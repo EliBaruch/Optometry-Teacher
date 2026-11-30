@@ -74,7 +74,7 @@ Buttons: Next patient / Codex entry / Back to hub.
 | `arcade` | Mini-game practice: every registered mini-game with `practice()`, high scores per game. |
 | `codex` | Encyclopedia of diagnoses; locked until encountered; mastery % from LearningPort. |
 | `profile` | Player profile: stats, rank, `profile` HUD slot sections. |
-| `settings` | Volume, reduced motion, metric VA, high contrast, reset save, export/import. |
+| `settings` | Volume, reduced motion, units (metric 6/6 by default, as in Israel; US 20/20 by choice), high contrast, reset save, export/import. |
 Engagement systems register their own scenes (e.g. `career`, `boutique`, `rivals`, `gallery`, `lounge`).
 
 ## 6. Modes (`src/modes/<id>`)

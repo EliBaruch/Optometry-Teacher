@@ -55,6 +55,17 @@ describe('technique', () => {
   });
 });
 
+describe('nothing done (Record anyway)', () => {
+  it('no points, no pattern, no site: every part scores as not done and nothing throws', () => {
+    const t = techniqueScore([], 'left-hemianopia', 'OD');
+    expect(t).toMatchObject({ points: 0, coverage: 0, hits: 0, score: 0 });
+    expect(classifyScore(null, { family: 'hemianopia', side: 'left' })).toBe(0);
+    expect(localisationScore(null, 'retro-right')).toBe(0);
+    const exam = scoreExam({ technique: { OD: t, OS: techniqueScore([], 'full', 'OS') }, classify: { OD: 0, OS: 0 }, localisation: 0 });
+    expect(exam).toMatchObject({ accuracy: 0, perfect: false });
+  });
+});
+
 describe('classification & localisation', () => {
   it('exact, wrong side, related, unrelated', () => {
     expect(classifyScore({ family: 'arcuate', side: 'superior' }, { family: 'arcuate', side: 'superior' })).toBe(1);
@@ -62,6 +73,8 @@ describe('classification & localisation', () => {
     expect(classifyScore({ family: 'quadrantanopia', side: 'superior-left' }, { family: 'hemianopia', side: 'left' })).toBe(0.3);
     expect(classifyScore({ family: 'central' }, { family: 'hemianopia', side: 'left' })).toBe(0);
     expect(classifyScore(null, { family: 'full' })).toBe(0);
+    // a family named without its side (Record anyway before choosing it) earns the family credit only
+    expect(classifyScore({ family: 'hemianopia' }, { family: 'hemianopia', side: 'left' })).toBe(0.5);
   });
   it('wrong hemisphere gets partial credit', () => {
     expect(localisationScore('retro-left', 'retro-right')).toBe(0.4);

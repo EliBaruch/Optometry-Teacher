@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks';
-import { Button, Icon } from '@ui-kit';
+import { Icon, ReviewDone } from '@ui-kit';
 import type { Challenge } from './practice';
 import { goodSwings, SWINGS_NEEDED, type Assessment, type Call, type Tech } from './scoring';
 import { condWord } from './words';
@@ -25,7 +25,6 @@ export function Debrief({ teach, assessment: a, tech, truthCall, challenge, onFi
   const [pick, setPick] = useState<number | null>(null);
   const answered = pick !== null;
   const correct = challenge ? pick === challenge.correct : null;
-  const canFinish = !challenge || answered;
   const notes: string[] = [];
   const good = goodSwings(tech.swings);
   if (good < SWINGS_NEEDED) notes.push(t.notesFewSwings(good, SWINGS_NEEDED));
@@ -77,9 +76,8 @@ export function Debrief({ teach, assessment: a, tech, truthCall, challenge, onFi
             {answered && <p class="pu-quiz__why" aria-live="polite"><b>{correct ? t.correct : t.notQuite}</b>{challenge.explain}</p>}
           </div>
         )}
-        <div class="pu-card__actions">
-          <Button variant="primary" size="md" icon="check" disabled={!canFinish} onClick={() => onFinish(correct)} autoFocus={!challenge}>{t.finish}</Button>
-        </div>
+        {/* The result is already recorded: one plain Done ends the review (an unanswered quiz changes nothing). */}
+        <ReviewDone locale={locale} onDone={() => onFinish(correct)} />
       </div>
     </div>
   );

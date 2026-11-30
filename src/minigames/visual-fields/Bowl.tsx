@@ -67,7 +67,7 @@ export function Bowl(props: BowlProps) {
     if (!el) return;
     const measure = () => {
       const r = el.getBoundingClientRect();
-      setSize(Math.max(200, Math.floor(Math.min(r.width, r.height))));
+      setSize(Math.max(140, Math.floor(Math.min(r.width, r.height))));
     };
     measure();
     const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
@@ -211,7 +211,7 @@ export function Bowl(props: BowlProps) {
       </div>
 
       <div class="vf-readout" aria-live="off" dir="auto">
-        {shown ? describePoint(shown, props.eye, locale) : props.interactive ? t.chooseLoc : '—'}
+        {shown ? describePoint(shown, props.eye, locale) : '—'}
       </div>
 
       <div class="vf-buzzer">

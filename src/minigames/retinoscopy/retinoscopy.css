@@ -1,73 +1,57 @@
-/* Retinoscopy — Clinic Glass: glass controls around a crisp dark reflex screen (clinically true). */
+/* Retinoscopy — Clinic Glass: glass controls around a crisp dark reflex screen (clinically true).
+   The frame (next-step line, eye switch, checklist, how-to, pinned actions, Record) is ui-kit's GuideShell:
+   this file styles only the instrument view and the controls. It must never hide guidance, pin or
+   stick anything over the controls, or make a region scroll (see docs/DESIGN_SYSTEM.md, Mini-game guidance). */
 
 .rt-host { position: relative; }
 .rt-root {
   --rt-gold: var(--lm-brand-700);
-  --rt-ice: #0284c7;
+  --rt-ice: #7dd3fc;
   --rt-red: #ff5a2a;
-  position: absolute; inset: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 10px;
-  container-type: inline-size; container-name: rt;
-  color: var(--lm-ink); font-family: var(--lm-font-ui, system-ui, sans-serif);
-  background: transparent;
-  overflow: hidden; outline: none;
+  /* phones: a third of the stage shows the reflex; the dial and the lens fit together under it */
+  --lm-guide-view-share: 36%;
 }
-.rt-root button:not(.lm-btn) { font: inherit; color: inherit; }
 .rt-num { font-family: var(--lm-font-num, sans-serif); font-variant-numeric: tabular-nums; }
 .rt-eyebrow { margin: 0; font: 700 var(--lm-fs-2xs, 11px)/1.2 var(--lm-font-ui); letter-spacing: 0.14em; text-transform: uppercase; color: var(--lm-brand-700); }
 .rt-k { margin: 0; font: 700 0.64rem/1 var(--lm-font-ui); letter-spacing: 0.13em; text-transform: uppercase; color: var(--lm-ink-3); }
 .rt-big { margin: 0; font-size: 1.32rem; font-weight: 600; line-height: 1.05; color: var(--lm-ink); letter-spacing: var(--lm-tracking-display, -0.02em); }
 .rt-sub { margin: 0; font-size: 0.74rem; color: var(--lm-ink-3); }
 
-/* ── header ─────────────────────────────────────────────────────────────── */
-.rt-head {
-  display: flex; align-items: center; gap: 14px; padding: 8px 14px; min-width: 0; margin: 10px 16px 0;
-  border-radius: var(--lm-r-pill); background: var(--lm-glass); backdrop-filter: var(--lm-glass-blur); -webkit-backdrop-filter: var(--lm-glass-blur);
-  box-shadow: var(--lm-glass-highlight), var(--lm-glass-shadow);
-}
-.rt-head__title { display: flex; align-items: center; gap: 8px; flex: none; font: 800 1.05rem/1.1 var(--lm-font-display); letter-spacing: var(--lm-tracking-display, -0.02em); color: var(--lm-ink); }
-.rt-head__title svg { color: var(--lm-brand-600); }
-.rt-head__hint {
-  flex: 1; min-width: 0; margin: 0; padding-inline-start: 14px; border-inline-start: 1px solid var(--lm-rule);
-  font-size: var(--lm-fs-sm, 13.5px); line-height: 1.35; color: var(--lm-ink-2);
-  animation: rt-fade-in var(--lm-dur-med, 380ms) var(--lm-ease-out) both;
-}
-.rt-seg {
-  display: flex; align-items: center; gap: 3px; padding: 3px; border-radius: var(--lm-r-pill); flex: none;
-  background: var(--lm-surface-3); box-shadow: inset 0 0 0 1px var(--lm-border), inset 0 1px 3px rgba(10, 22, 51, 0.08);
-}
-.rt-seg__b {
-  display: inline-flex; align-items: center; gap: 5px; min-height: 32px; padding: 0 14px; border: 0; border-radius: var(--lm-r-pill);
-  background: transparent; cursor: pointer; font-family: var(--lm-font-num) !important; font-weight: 700; font-size: 0.86rem;
-  letter-spacing: 0.04em; color: var(--lm-ink-3) !important;
-  transition: background var(--lm-dur-ui) var(--lm-ease-out), color var(--lm-dur-ui) var(--lm-ease-out), box-shadow var(--lm-dur-ui) var(--lm-ease-out);
-}
-.rt-seg__b:hover:not(:disabled) { color: var(--lm-ink) !important; background: rgba(255, 255, 255, 0.6); }
-.rt-seg__b.is-on {
-  color: #fff !important; background: var(--lm-accent-gradient);
-  box-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.45), 0 4px 12px -4px rgba(34, 87, 240, 0.55);
-}
-.rt-seg__b:disabled { cursor: default; opacity: 0.6; }
-.rt-seg__b.is-on:disabled { opacity: 1; }
-.rt-seg__b:focus-visible { outline: 2px solid var(--lm-brand-600); outline-offset: 2px; }
-.rt-seg__ok { width: 14px; height: 14px; color: var(--lm-normal); }
-.rt-seg__b.is-on .rt-seg__ok { color: #fff; }
-
-/* ── stage ──────────────────────────────────────────────────────────────── */
-.rt-stage {
-  display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(300px, 0.95fr); gap: 16px; align-items: stretch;
-  min-height: 0; padding: 12px 16px;
-}
+/* ── the instrument view (never scrolls: the shell keeps it beside the pinned actions) ── */
 .rt-scope {
   position: relative; display: grid; place-items: center; min-height: 0; min-width: 0; border-radius: var(--lm-r-xl, 28px);
   background: radial-gradient(55% 55% at 50% 50%, rgba(255, 110, 60, 0.08), transparent 70%), linear-gradient(180deg, #121a2e, #070b17);
   box-shadow: 0 0 0 6px rgba(255, 255, 255, 0.55), 0 0 0 7px var(--lm-border-strong), var(--lm-shadow-3);
-  container-type: size;
+  container-type: size; margin: 7px;
 }
-.rt-scope.is-switching .rt-bezel {
+.rt-scope.is-switching .rt-bezel { animation: rt-blink 520ms var(--lm-ease-out) both; }
+.rt-bezel {
   position: relative; width: min(100cqw - 24px, 100cqh - 24px); aspect-ratio: 1; border-radius: 50%;
   box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.22), 0 0 0 4px rgba(255, 255, 255, 0.06), 0 24px 50px -20px rgba(0, 0, 0, 0.8);
   background: #000;
 }
+/* labels on the dark screen */
+.rt-scope__eye {
+  position: absolute; top: 12px; left: 14px; font: 700 1.3rem/1 var(--lm-font-num); letter-spacing: 0.06em; color: rgba(255, 255, 255, 0.72);
+}
+.rt-scope__wd, .rt-scope__lock, .rt-guide {
+  position: absolute; display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 999px;
+  font: 700 0.7rem/1 var(--lm-font-ui); color: #eaf0ff; background: rgba(7, 11, 23, 0.78); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.26);
+}
+.rt-scope__wd { bottom: 12px; left: 14px; }
+.rt-scope__wd svg { width: 13px; height: 13px; color: var(--rt-ice); }
+.rt-scope__lock { top: 12px; right: 14px; color: var(--lm-ink); background: var(--lm-vivid-green); box-shadow: none; animation: rt-pop 360ms var(--lm-ease-spring) both; }
+.rt-scope__lock svg { width: 12px; height: 12px; }
+.rt-guide { top: 12px; right: 14px; letter-spacing: 0.1em; box-shadow: inset 0 0 0 1px currentColor; transition: color 160ms, box-shadow 160ms; }
+.rt-guide i { font-style: normal; letter-spacing: -0.12em; }
+.rt-guide--with { color: var(--rt-ice); }
+.rt-guide--against { color: #fbbf24; }
+.rt-guide--skew { color: #f9a8d4; }
+.rt-guide--neutral { color: #6ee7b7; box-shadow: inset 0 0 0 1px currentColor, 0 0 18px rgba(110, 231, 183, 0.45); }
+/* what the last lock found, and the first-sweep tip: on the view, so they are seen wherever the panel is scrolled */
+.rt-scope__say { position: absolute; left: 12px; right: 12px; bottom: 44px; display: grid; justify-items: center; pointer-events: none; }
+.rt-scope__say p { margin: 0; max-width: 100%; padding: 6px 12px; border-radius: 14px; font-size: 0.76rem; line-height: 1.3; text-align: center; background: rgba(7, 11, 23, 0.82); }
+.rt-scope__tip { color: #eaf0ff; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.26); animation: rt-pulse 2.4s ease-in-out infinite; }
 .rt-aperture { position: absolute; inset: 0; border-radius: 50%; overflow: hidden; touch-action: none; cursor: ew-resize; }
 .rt-aperture.is-sweeping { cursor: grabbing; }
 .rt-aperture__cv { display: block; width: 100%; height: 100%; touch-action: none; user-select: none; -webkit-user-select: none; }
@@ -77,12 +61,7 @@
 }
 .rt-ring[data-on='0'] { display: none; }
 
-/* ── control panel ──────────────────────────────────────────────────────── */
-.rt-panel {
-  display: flex; flex-direction: column; gap: 10px; min-height: 0; min-width: 0; padding: 12px 14px; overflow: auto;
-  border-radius: var(--lm-r-xl, 28px); background: var(--lm-glass); backdrop-filter: var(--lm-glass-blur); -webkit-backdrop-filter: var(--lm-glass-blur);
-  box-shadow: var(--lm-glass-highlight), var(--lm-glass-shadow);
-}
+/* ── controls (inside the shell's scrolling panel) ─────────────────────── */
 .rt-row--dial { display: flex; align-items: center; gap: 14px; }
 .rt-dial {
   flex: none; width: clamp(104px, 17cqw, 132px); aspect-ratio: 1; cursor: grab; touch-action: none; outline: none; border-radius: 50%;
@@ -101,6 +80,7 @@
 .rt-dial__arrow { fill: var(--lm-brand-700); }
 .rt-dial__read { font: 700 10px var(--lm-font-num, sans-serif); fill: #fff; text-anchor: middle; pointer-events: none; }
 .rt-dialinfo { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.rt-dialinfo__v { display: flex; flex-direction: column; gap: 4px; margin: 0; }
 .rt-toggles { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
 .rt-toggle {
   display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 11px; border: 0; border-radius: 999px; cursor: pointer;
@@ -117,7 +97,8 @@
 
 /* lens drum */
 .rt-lens { display: flex; flex-direction: column; gap: 6px; }
-.rt-lens__meta { display: flex; align-items: baseline; justify-content: space-between; }
+.rt-lens__meta { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; }
+.rt-lens__lab { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
 .rt-lens__v { font-size: 1.5rem; }
 .rt-drum {
   position: relative; height: 50px; border-radius: 14px; overflow: hidden; cursor: ew-resize; touch-action: none; outline: none;
@@ -164,7 +145,7 @@
 .rt-jewel:active:not(:disabled) { transform: scale(0.92); }
 .rt-jewel:disabled { opacity: 0.4; cursor: default; }
 .rt-jewel:focus-visible { outline: 2px solid var(--lm-brand-600); outline-offset: 2px; }
-.rt-rack__spam { margin-inline-start: auto; font-size: 0.68rem; color: var(--lm-ink-3); letter-spacing: 0.04em; }
+.rt-rack__spam { font-size: 0.68rem; line-height: 1.1; color: var(--lm-ink-3); letter-spacing: 0.04em; }
 .rt-rack__spam b { color: var(--lm-brand-700); }
 
 /* chips */
@@ -196,20 +177,14 @@
 .rt-wd { display: flex; flex-direction: column; gap: 5px; }
 .rt-net { display: flex; align-items: baseline; gap: 10px; margin: 0; }
 .rt-net b { font-size: 1.15rem; font-weight: 700; color: var(--lm-ink); }
-.rt-note { margin: 0; font-size: 0.74rem; line-height: 1.35; animation: rt-fade-in 300ms var(--lm-ease-out) both; }
-.rt-note--ok { color: var(--lm-normal); }
-.rt-note--warn { color: var(--lm-abnormal); }
-.rt-lock { margin-top: auto; display: flex; flex-direction: column; gap: 4px; align-items: stretch; }
-.rt-redo { align-self: center; border: 0; background: none; cursor: pointer; font-size: 0.72rem !important; color: var(--lm-ink-3) !important; text-decoration: underline; text-underline-offset: 3px; }
-.rt-redo:hover:not(:disabled) { color: var(--lm-ink) !important; }
+.rt-note { animation: rt-fade-in 300ms var(--lm-ease-out) both; }
+.rt-note--ok { color: #6ee7b7; box-shadow: inset 0 0 0 1px rgba(110, 231, 183, 0.5); }
+.rt-note--warn { color: #fcd34d; box-shadow: inset 0 0 0 1px rgba(252, 211, 77, 0.5); }
 
-/* ── footer ─────────────────────────────────────────────────────────────── */
-.rt-foot {
-  display: flex; align-items: center; gap: 14px; padding: 8px 14px; margin: 0 16px 10px; margin-bottom: max(10px, var(--lm-safe-bottom, 0px));
-  border-radius: var(--lm-r-pill); background: var(--lm-glass); backdrop-filter: var(--lm-glass-blur); -webkit-backdrop-filter: var(--lm-glass-blur);
-  box-shadow: var(--lm-glass-highlight), var(--lm-glass-shadow);
-}
-.rt-progress { flex: 1; display: flex; gap: 10px; flex-wrap: wrap; min-width: 0; }
+/* ── results so far (the shell's status slot) ──────────────────────────── */
+.rt-progress { display: flex; gap: 10px; min-width: 0; white-space: nowrap; }
+/* OD stays on the left in every edition; in Hebrew the pair still sits at the start (right) of the bar */
+.rt-root[dir='rtl'] .rt-progress { justify-content: flex-end; }
 .rt-progress__e {
   display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px 5px 6px; border-radius: 999px; font-size: 0.78rem; color: var(--lm-ink-3);
   background: rgba(255, 255, 255, 0.6); box-shadow: inset 0 0 0 1px var(--lm-border);
@@ -299,32 +274,40 @@
   .rt-root *, .rt-root *::before, .rt-root *::after { animation-duration: 1ms !important; transition-duration: 1ms !important; }
 }
 
-/* ── responsive ─────────────────────────────────────────────────────────── */
-@container rt (max-width: 760px) {
-  .rt-head { flex-wrap: wrap; gap: 6px 10px; padding: 8px 12px; }
-  .rt-head__hint { order: 3; flex-basis: 100%; padding-inline-start: 0; border-inline-start: 0; font-size: 0.8rem; }
-  .rt-head__title { margin-inline-end: auto; }
-  .rt-stage { grid-template-columns: 1fr; grid-template-rows: auto auto; gap: 10px; padding: 8px 10px; overflow-y: auto; align-content: start; }
-  .rt-scope { position: sticky; top: 0; z-index: 3; height: min(80cqw, 38vh); }
-  .rt-bezel { width: min(100cqw - 16px, 100cqh - 16px); }
-  .rt-panel { overflow: visible; padding: 10px 12px; gap: 8px; }
-  .rt-foot { gap: 10px; padding: 8px 10px; padding-bottom: max(8px, var(--lm-safe-bottom, 0px)); }
-  .rt-progress { gap: 6px; }
-  .rt-progress__e { padding: 4px 8px 4px 4px; font-size: 0.7rem; }
+/* ── responsive (the shell stacks view over controls on phones; only sizes change here) ── */
+@container lm-guide (max-width: 720px) {
+  .rt-scope { margin: 5px; border-radius: 22px; }
+  .rt-bezel { width: min(100cqw - 14px, 100cqh - 14px); }
+  .rt-scope__eye { font-size: 1.05rem; top: 9px; left: 11px; }
+  .rt-scope__wd { bottom: 9px; left: 10px; }
+  /* a phone view is short and wide: the note sits in the free corner beside the eye, never over the pupil */
+  .rt-scope__say { left: auto; right: 8px; bottom: 8px; max-width: 44%; justify-items: end; }
+  .rt-scope__say p { padding: 5px 9px; font-size: 0.7rem; }
+  .rt-guide, .rt-scope__lock { top: 9px; right: 10px; }
+  /* the dial and the lens are used together on meridian 1: they must fit the panel together */
+  .rt-dial { width: 86px; }
+  .rt-row--dial { gap: 12px; }
+  .rt-dialinfo__v { flex-direction: row; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; }
+  .rt-toggles { flex-wrap: nowrap; gap: 5px; margin-top: 2px; }
+  .rt-toggle { padding: 0 9px; font-size: 0.7rem !important; white-space: nowrap; }
+  .rt-chips { gap: 5px; }
+  .rt-chip { min-height: 28px; padding: 0 9px; font-size: 0.72rem !important; }
+  .rt-reflex { gap: 5px; }
+  .rt-lens { gap: 5px; }
   .rt-card { padding: 18px 16px 14px; }
 }
-@container rt (max-width: 420px) {
-  .rt-progress__e span { display: none; }
-  .rt-scope__eye { font-size: 1.1rem; top: 8px; left: 10px; }
-  .rt-rack__spam { display: none; }
+/* a short phone stage (a small phone, or a phone in the sandbox): the drum, a second way to set the
+   same lens, gives its room to the lens buttons, so the dial, the lens and the reflex stay on screen together */
+@container lm-guide (max-width: 720px) and (max-height: 660px) {
+  .rt-drum { display: none; }
+  .rt-dial { width: 76px; }
 }
 
 /* Hebrew edition: tracked capitals look wrong on Hebrew letters; Rx strings stay left-to-right */
 :lang(he) .rt-root, :lang(he) .rt-root * { letter-spacing: 0; }
 /* Signed numbers, Rx strings and the instrument faces are Latin/LTR content: keep minus signs and × on the right side. */
 .rt-root .rt-jewel, .rt-root .rt-lens__v, .rt-root .rt-crossv, .rt-root .rt-dial, .rt-root .rt-drum { direction: ltr; unicode-bidi: isolate; }
-@container rt (max-width: 760px) { .rt-head { border-radius: 26px; margin-inline: 10px; } .rt-foot { margin-inline: 10px; } }
 /* a hovered selected control keeps its selected look */
-.rt-chip.is-on:hover:not(:disabled), .rt-seg__b.is-on:hover:not(:disabled) { background: var(--lm-accent-gradient); color: #fff !important; }
+.rt-chip.is-on:hover:not(:disabled) { background: var(--lm-accent-gradient); color: #fff !important; }
 /* dialogs over the dark viewport: near-opaque glass so they read white, not grey */
 .rt-card { background: var(--lm-glass-sheen), rgba(255, 255, 255, 0.95); }

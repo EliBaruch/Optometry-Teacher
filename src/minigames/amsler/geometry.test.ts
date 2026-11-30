@@ -130,6 +130,15 @@ describe('scoring', () => {
     expect(messy.score).toBeLessThan(0.8);
   });
 
+  it('an eye left undone (Record anyway) scores nothing, whatever the truth, and does not throw', () => {
+    for (const t of [{ result: 'normal' as const }, truth]) {
+      const s = scoreEye({ truth: t, marked: createMask(), chosen: null });
+      expect(s).toMatchObject({ score: 0, classOk: false, region: 0, area: 0 });
+    }
+    const exam = scoreExam([0, 1].map(() => scoreEye({ truth, marked: createMask(), chosen: null })), 5000);
+    expect(exam).toEqual({ accuracy: 0, perfect: false });
+  });
+
   it('exam: perfect only when flawless and timely', () => {
     const perfect = scoreEye({ truth, marked: trueRegionMask(truth), chosen: 'metamorphopsia' });
     const normal = scoreEye({ truth: { result: 'normal' }, marked: createMask(), chosen: 'normal' });

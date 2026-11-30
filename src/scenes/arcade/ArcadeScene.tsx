@@ -132,7 +132,6 @@ export function ArcadeScene({ services, params }: SceneProps) {
         icon={mg && isIconName(mg.id) ? mg.id : undefined} accent={diff.accent}>
         {mg && (
           <div class="arcade-stage">
-            <p class="arcade-stage__instructions"><Icon name="info" /> {miniGameText(mg, locale).instructions}</p>
             <Stage key={`${mg.id}:${run}:${diff.id}`} services={services} mg={mg} diff={diff} run={run} reducedMotion={reduced} onDone={onDone} />
             {outcome && (
               <ResultPanel outcome={outcome} diff={diff} harder={harder}

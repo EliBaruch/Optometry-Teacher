@@ -64,7 +64,7 @@ describe('magnifications in Hebrew', () => {
     const withMag = all.filter((s) => /\d×(?![0-9A-Za-z])/.test(s));
     expect(withMag.length).toBeGreaterThanOrEqual(12);
     for (const s of withMag) expect(magnificationsIsolated(s), s).toBe(true);
-    expect(SL.he.regionGuide.cornea).toContain(`ב-${LRI}16×${PDI}:`);
+    expect(SL.he.dtCornea).toContain(`ב-${LRI}16×${PDI}:`);
     expect(HINT_HE.lens).toContain(`${LRI}16×+${PDI}`);
     // The technique hints the game speaks are the isolated ones.
     const { techniqueHint } = await import('./model');

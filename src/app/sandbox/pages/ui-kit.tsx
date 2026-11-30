@@ -1,10 +1,11 @@
 import { useState } from 'preact/hooks';
-import type { GameServices, Grade, RewardGrant } from '@core';
-import { ALL_TESTS, TEST_CATALOG } from '@core';
+import type { Eye, GameServices, Grade, Locale, RewardGrant } from '@core';
+import { ALL_TESTS, EYES, TEST_CATALOG } from '@core';
 import {
   BACKDROP_VARIANTS, Badge, Button, Card, Chip, CountUp, Divider, GlassPanel, GradeStamp, ICON_NAMES, Icon, IconButton,
   Kbd, Modal, Ornament, ProgressBar, RewardChip, RingMeter, Screen, ScrollArea, SpeechBubble, Stars, TabPanel, Tabs,
   ToastHost, Tooltip, setLiteRendering, useLiteRendering, type BackdropVariant, type IconName,
+  GuideShell, ReviewDone, buildGuide, guideDir, guideTarget, type GuideAction, type GuideStepInput, type HowTo,
 } from '@ui-kit';
 import type { SandboxPage } from '../Sandbox';
 
@@ -541,6 +542,15 @@ function UiKitShowcase({ services }: { services: GameServices }) {
               ))}
             </div>
           </GlassPanel>
+
+          {/* ── Mini-game guidance ───────────────────────────────── */}
+          <GlassPanel class="uk-c12" eyebrow="13 — Mini-game guidance" title="One frame for every test" icon="target">
+            <p class="lm-muted" style={{ marginBottom: 14 }}>
+              <code>GuideShell</code>: the next step, the checklist, the pinned actions, the Record gate and the how-to, all from one step model
+              (<code>buildGuide</code>). Recipe: <code>docs/DESIGN_SYSTEM.md</code>, “Mini-game guidance”.
+            </p>
+            <GuidanceDemo services={services} />
+          </GlassPanel>
         </div>
 
         <footer class="uk-footer">
@@ -556,6 +566,107 @@ function UiKitShowcase({ services }: { services: GameServices }) {
         <p>Take a focused history, run the right tests, and make the call: what is it, and how urgently must they be seen?</p>
       </Modal>
     </Screen>
+  );
+}
+
+/* A pretend test (applanation, one eye at a time) that shows every piece of the guidance pattern. */
+const DEMO_TEXT = {
+  en: {
+    title: 'Tonometer', prep: 'Instil the anaesthetic and the dye', prepDetail: 'One drop, then wait for the tear film to turn yellow under the blue light.',
+    centre: 'Centre the mires', centreDetail: 'Move the probe until the two half rings are the same size.',
+    lock: 'Turn the drum and lock the reading', lockDetail: 'The inner edges of the half rings just touch. Then lock.',
+    ou: 'Note the corneal thickness', ouDetail: 'Optional: a thick or thin cornea changes how you read the pressure.',
+    instil: 'Instil the drop', centreBtn: 'Centre the mires', note: 'Note thickness', lockBtn: 'Lock the reading', again: 'Measure this eye again',
+    busyDye: 'Wait: the dye is still spreading.', status: (n: number) => `${n} of 2 eyes locked`, view: 'Instrument view (never scrolls)', reviewTitle: 'Review', reset: 'Start over',
+    howToTitle: 'How to (the game\'s own card)', howToBody: 'This overlay belongs to the game. It opens the first time and again from the "How to" button or the ? key.', close: 'Start',
+    stage: 'Stage', wide: 'Desktop', narrow: 'Phone', lang: 'Language',
+  },
+  he: {
+    title: 'טונומטר', prep: 'טפטפו אלחוש וצבע', prepDetail: 'טיפה אחת, ואז חכו שהדמעות יצהיבו באור הכחול.',
+    centre: 'מרכזו את חצאי הטבעות', centreDetail: 'הזיזו את הגשש עד ששני חצאי הטבעות באותו גודל.',
+    lock: 'סובבו את התוף ונעלו את הקריאה', lockDetail: 'השפות הפנימיות של חצאי הטבעות רק נוגעות. ואז נועלים.',
+    ou: 'רשמו את עובי הקרנית', ouDetail: 'רשות: קרנית עבה או דקה משנה את קריאת הלחץ.',
+    instil: 'טפטוף', centreBtn: 'מרכוז', note: 'רישום עובי', lockBtn: 'נעילת הקריאה', again: 'מדידה מחדש של העין',
+    busyDye: 'רגע: הצבע עוד מתפזר.', status: (n: number) => `${n} מתוך 2 עיניים ננעלו`, view: 'תצוגת המכשיר (לא נגללת)', reviewTitle: 'סיכום', reset: 'מהתחלה',
+    howToTitle: 'איך בודקים (הכרטיס של המשחק)', howToBody: 'השכבה הזאת שייכת למשחק. היא נפתחת בפעם הראשונה, ושוב מכפתור ״איך בודקים״ או במקש ?.', close: 'מתחילים',
+    stage: 'במה', wide: 'מחשב', narrow: 'טלפון', lang: 'שפה',
+  },
+} as const;
+
+function GuidanceDemo({ services }: { services: GameServices }) {
+  const [locale, setLocale] = useState<Locale>(services.locale);
+  const [narrow, setNarrow] = useState(false);
+  const [eye, setEye] = useState<Eye>('OD');
+  const fresh = () => ({ OD: { prep: false, centre: false, lock: false }, OS: { prep: false, centre: false, lock: false } });
+  const [done, setDone] = useState(fresh);
+  const [ou, setOu] = useState(false);
+  const [dye, setDye] = useState(false);
+  const [help, setHelp] = useState(false);
+  const [recorded, setRecorded] = useState(false);
+  const t = DEMO_TEXT[locale];
+  const set = (k: 'prep' | 'centre' | 'lock', v = true) => setDone((d) => ({ ...d, [eye]: { ...d[eye], [k]: v } }));
+
+  // 1. the step model, derived from state on every render
+  const steps: GuideStepInput[] = [
+    ...EYES.flatMap((e): GuideStepInput[] => [
+      { id: `${e}:prep`, eye: e, label: t.prep, detail: t.prepDetail, done: done[e].prep },
+      { id: `${e}:centre`, eye: e, label: t.centre, detail: t.centreDetail, done: done[e].centre },
+      { id: `${e}:lock`, eye: e, label: t.lock, detail: t.lockDetail, done: done[e].lock, value: done[e].lock ? '16 mmHg' : undefined },
+    ]),
+    { id: 'cct', label: t.ou, detail: t.ouDetail, done: ou, optional: true },
+  ];
+  const guide = buildGuide({ steps, eye });
+  // 2. the pinned step action of this state: blocked by steps (needs) or by anything else (blocked)
+  const cur = done[eye];
+  const action: GuideAction | null = cur.lock ? null
+    : { label: t.lockBtn, icon: 'lock', step: `${eye}:lock`, needs: [`${eye}:prep`, `${eye}:centre`], blocked: dye ? t.busyDye : null, onPress: () => set('lock') };
+  const secondary: GuideAction | null = cur.lock ? { label: t.again, icon: 'refresh', onPress: () => setDone((d) => ({ ...d, [eye]: { prep: false, centre: false, lock: false } })) } : null;
+  const howTo: HowTo = { open: help, show: () => setHelp(true), close: () => setHelp(false), heldMs: () => 0 };
+  const ctx = { locale, reducedMotion: false, audio: services.audio };
+  const locked = EYES.filter((e) => done[e].lock).length;
+  const card = { width: 'min(420px, 100%)', padding: 20, borderRadius: 24, background: '#fff', boxShadow: 'var(--lm-shadow-3)', display: 'grid', gap: 10 } as const;
+  const scrim = { position: 'absolute', inset: 0, zIndex: 9, display: 'grid', placeItems: 'center', padding: 16, background: 'rgba(238, 242, 250, 0.7)' } as const;
+
+  return (
+    <div class="lm-stack">
+      <div class="uk-row">
+        <span class="lm-eyebrow">{t.lang}</span>
+        <Chip selected={locale === 'en'} onClick={() => setLocale('en')}>English</Chip>
+        <Chip selected={locale === 'he'} onClick={() => setLocale('he')}>עברית</Chip>
+        <span class="uk-sep" />
+        <span class="lm-eyebrow">{t.stage}</span>
+        <Chip selected={!narrow} onClick={() => setNarrow(false)}>{t.wide}</Chip>
+        <Chip selected={narrow} onClick={() => setNarrow(true)}>{t.narrow} 390 × 640</Chip>
+        <Chip selected={dye} onClick={() => setDye((v) => !v)}>blocked: free-text reason</Chip>
+      </div>
+      <div style={{ position: 'relative', height: narrow ? 640 : 520, width: narrow ? 390 : '100%', maxWidth: '100%', marginInline: 'auto', borderRadius: 28, overflow: 'hidden', background: 'var(--lm-canvas)', boxShadow: 'inset 0 0 0 1px var(--lm-border)' }} dir="ltr">
+        <GuideShell
+          ctx={ctx} title={t.title} icon="tonometry" guide={guide}
+          howTo={howTo}
+          tutorial={<div style={scrim} dir={guideDir(locale)}><div style={card}><h3>{t.howToTitle}</h3><p>{t.howToBody}</p><Button variant="primary" onClick={() => setHelp(false)}>{t.close}</Button></div></div>}
+          eye={{ value: eye, onChange: setEye }}
+          action={action} secondary={secondary}
+          onRecord={() => setRecorded(true)}
+          status={<Badge tone={locked === 2 ? 'normal' : 'info'}>{t.status(locked)}</Badge>}
+          view={<div style={{ display: 'grid', placeItems: 'center', borderRadius: 24, color: '#eaf0ff', background: 'linear-gradient(180deg, #121a2e, #070b17)', font: '600 13px var(--lm-font-ui)' }}><span dir={guideDir(locale)}>{t.view} · <bdi>{eye}</bdi></span></div>}
+          overlay={recorded ? (
+            <div style={scrim} dir={guideDir(locale)}>
+              <div style={card}>
+                <h3>{t.reviewTitle}</h3>
+                <p class="lm-muted">{t.status(locked)}</p>
+                <ReviewDone locale={locale} onDone={() => { setRecorded(false); setDone(fresh()); setOu(false); setEye('OD'); }} />
+              </div>
+            </div>
+          ) : null}
+        >
+          {/* 3. every control carries the id of the step it serves */}
+          <div {...guideTarget(`${eye}:prep`)}><Button block icon="plus" disabled={cur.prep} onClick={() => set('prep')}>{t.instil}</Button></div>
+          <div {...guideTarget(`${eye}:centre`)}><Button block icon="target" disabled={cur.centre} onClick={() => set('centre')}>{t.centreBtn}</Button></div>
+          {['a', 'b', 'c'].map((k) => <div key={k} style={{ height: 70, borderRadius: 16, background: 'rgba(255,255,255,.55)', boxShadow: 'inset 0 0 0 1px var(--lm-border)' }} />)}
+          <div {...guideTarget('cct')}><Button block icon="info" disabled={ou} onClick={() => setOu(true)}>{t.note}</Button></div>
+        </GuideShell>
+      </div>
+    </div>
   );
 }
 

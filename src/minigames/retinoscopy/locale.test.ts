@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { buildFindings, createRng } from '@core';
 import retinoscopy from './index';
+import { S } from './strings';
 import { makeChallenge, makeScenario } from './practice';
 import { report } from './report';
 
@@ -23,6 +24,15 @@ describe('retinoscopy Hebrew edition', () => {
       const c = makeChallenge(s.findings, 67, createRng(seed), 'he');
       expect(hasHebrew(c.question)).toBe(true);
       expect(hasHebrew(c.explain)).toBe(true);
+    }
+  });
+  it('line breaks: "D" never wraps alone from its number, a closing quote stays with its word', () => {
+    expect(S.he.errorD('0.00')).toContain('0.00\u00A0D');
+    expect(S.he.errorD('0.00')).not.toMatch(/\d D/);
+    for (const v of Object.values(S.he)) {
+      if (typeof v !== 'string') continue;
+      expect(v, v).not.toMatch(/\d D(?![A-Za-z])/);
+      expect(v, v).not.toMatch(/[^\s\u2060]״(?:[\s.,:;!?)]|$)/);
     }
   });
 });

@@ -10,7 +10,7 @@
  *   residual M < 0 → the eye is left myopic (blur, accommodation cannot help — "fogged")
  *   residual M > 0 → the eye is left hyperopic (a young eye accommodates it away — over-minus hides)
  */
-import type { Refraction } from '@core';
+import { snellen as snellenLine, type Refraction, type UnitSystem } from '@core';
 
 export interface Lens {
   sphere: number;
@@ -244,8 +244,14 @@ export function smallestLine(va: number): ChartLine | null {
   return best;
 }
 
-export function snellen(va: number): string {
+/** The smallest line read, in the player's notation (6/x metric, 20/x US); 'CF' off the chart. */
+export function snellen(va: number, units: UnitSystem = 'us'): string {
   const l = smallestLine(va);
-  if (!l) return va >= 1.5 ? 'CF' : '20/400';
-  return `20/${l.denom}`;
+  if (!l) return va >= 1.5 ? 'CF' : snellenLine(400, units);
+  return snellenLine(l.denom, units);
+}
+
+/** What the patient resolves now, for the "sees ≈" readout: below the top line it reads "<6/60". */
+export function seesText(va: number, units: UnitSystem = 'us'): string {
+  return va >= 1.25 ? `<${snellenLine(200, units)}` : snellen(va, units);
 }

@@ -79,9 +79,9 @@ Countdown lengths are `emergencyCountdownSec(difficulty)` in `core/scoring.ts` (
 180 s above); each timed case states its own `emergency.timeLimitSec`, and `src/app/countdown.test.tsx`
 keeps the two in step. Emergency par is 60% of the countdown.
 
-Mini-games report their how-to overlay with `useTutorialPause(ctx, open)` (ui-kit), which calls
-`ctx.onTutorial(open)`; the exam room turns that into the `'tutorial'` hold. Every mini-game with a
-tutorial must call it.
+Mini-games hold their how-to with `useHowTo(ctx, storageKey)` (ui-kit guidance), which reports it
+through `useTutorialPause` and so calls `ctx.onTutorial(open)`; the exam room turns that into the
+`'tutorial'` hold. A game does not call `useTutorialPause` itself.
 
 ### A shift survives a reload (`core/play-state.ts`)
 

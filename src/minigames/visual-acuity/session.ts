@@ -3,7 +3,7 @@
  * open, building an AcuityRecord from them, Snellen "−2 / +1" notation and
  * the off-chart ladder responses (count fingers → hand motion → light).
  */
-import { pickStrings, type Locale, type Rng } from '@core';
+import { pickStrings, snellen, type Locale, type Rng, type UnitSystem } from '@core';
 import { levelLabel, type ChartKind, type ChartLine } from './charts';
 import { achievesLevel, LOW_VISION } from './notation';
 import type { OpenEyes } from './optics';
@@ -75,11 +75,56 @@ export function recordFull(lines: readonly ChartLine[], level: number, log: Leve
   return chart === 'etdrs' ? `${feet} (${metric}) · logMAR ${levelLabel(lines, level).logmar}` : `${feet} (${metric})`;
 }
 
-/** Human name of a dial level, e.g. "20/40 line" or "Counts fingers". */
-export function levelName(lines: readonly ChartLine[], level: number, locale: Locale = 'en'): string {
+/** Human name of a dial level, e.g. "20/40 line" (or "6/12 line") or "Counts fingers". */
+export function levelName(lines: readonly ChartLine[], level: number, locale: Locale = 'en', units: UnitSystem = 'us'): string {
   const t = pickStrings(S, locale);
-  if (level >= 0) return t.lineName(lines[level]!.label);
+  if (level >= 0) return t.lineName(snellen(lines[level]!.feet, units));
   return t.lowVision[LOW_VISION[-1 - level]!.code];
+}
+
+/** A dial level in the player's notation: "6/12" / "20/40", or the off-chart code (CF, HM, LP, NLP). */
+export function levelText(lines: readonly ChartLine[], level: number, units: UnitSystem): string {
+  return level >= 0 ? snellen(lines[level]!.feet, units) : levelLabel(lines, level).feet;
+}
+
+/** Clinical notation for the screen, in the player's units: "6/12 −1" / "20/40 −1", "CF". */
+export function notationIn(lines: readonly ChartLine[], level: number, log: LevelLog | undefined, units: UnitSystem): string {
+  return recordNotation(lines, level, log, units === 'metric');
+}
+
+/** The chart entry for the screen, in the player's units only: "6/12 −1", "6/12 · logMAR 0.30" on ETDRS, "CF". */
+export function fullIn(lines: readonly ChartLine[], level: number, log: LevelLog | undefined, chart: ChartKind, units: UnitSystem): string {
+  const base = notationIn(lines, level, log, units);
+  return level >= 0 && chart === 'etdrs' ? `${base} · logMAR ${levelLabel(lines, level).logmar}` : base;
+}
+
+/**
+ * The threshold this log proves: the smallest level read (more than half right) whose next smaller
+ * level was tried and missed, or the bottom line read. Off the chart the same holds for the ladder
+ * (CF read and the top line missed…); NLP is proven by a light that is not seen. Null while nothing
+ * is proven yet.
+ */
+export function provenThreshold(log: LevelLog | undefined, nLines: number): number | null {
+  if (!log) return null;
+  let best: number | null = null;
+  for (const [level, e] of log) {
+    if (level === LADDER_MIN) {
+      if (e.passed) best = best === null ? level : Math.max(best, level);
+      continue;
+    }
+    if (level === LADDER_MIN + 1 && !e.passed) best = best === null ? LADDER_MIN : Math.max(best, LADDER_MIN);
+    if (!e.passed) continue;
+    const below = log.get(level + 1);
+    if (level >= nLines - 1 || (below && !below.passed)) best = best === null ? level : Math.max(best, level);
+  }
+  return best;
+}
+
+/** True when the top chart line was asked and missed and nothing at all was read yet: time to go off the chart. */
+export function topLineMissed(log: LevelLog | undefined): boolean {
+  if (!log) return false;
+  const top = log.get(0);
+  return !!top && !top.passed && ![...log.values()].some((e) => e.passed);
 }
 
 export interface LadderReading {

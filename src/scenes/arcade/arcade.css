@@ -82,10 +82,7 @@
 /* ── Stage (inside the stage modal) ───────────────────────────────────── */
 .arcade-modal .lm-modal__body { display: flex; }
 .arcade-stage { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.arcade-stage__instructions {
-  display: flex; align-items: center; gap: 8px; padding: var(--lm-sp-2) var(--lm-sp-6) var(--lm-sp-3); font-size: var(--lm-fs-sm); color: var(--lm-ink-2);
-}
-.arcade-stage__instructions svg { color: var(--lm-accent-text); flex: none; }
+/* No instruction line above the game: every test says what to do next in its own guidance bar (ui-kit GuideShell). */
 .arcade-stage__host-wrap { position: relative; flex: 1; min-height: 0; }
 .arcade-stage__host { position: absolute; inset: 0; overflow: hidden; }
 .arcade-stage__failed {
@@ -151,7 +148,6 @@
   .arcade-card__body { flex: 1 1 0; min-width: 0; }
   .arcade-card__teach { display: none; }
   .arcade-card__foot { flex-basis: 100%; }
-  .arcade-stage__instructions { padding: var(--lm-sp-2) var(--lm-sp-4); }
   .arcade-result { padding: var(--lm-sp-2); align-items: end; }
   .arcade-result__card { padding: var(--lm-sp-5); gap: var(--lm-sp-4); }
   .arcade-result__top { gap: var(--lm-sp-4); }

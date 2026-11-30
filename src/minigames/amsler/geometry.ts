@@ -257,6 +257,9 @@ export function scoreEye({ truth, marked, chosen }: EyeScoreInput): EyeScore {
   const cls = classOf(truth);
   const classOk = chosen === cls;
   const area = maskArea(marked);
+  // "Record anyway" with this eye untouched: nothing was classified and nothing marked, so nothing is credited
+  // (an empty map would otherwise look like a perfect, clean one on a truly normal grid).
+  if (chosen === null && area === 0) return { score: 0, classOk: false, iou: cls === 'normal' ? null : 0, region: 0, area: 0 };
   if (cls === 'normal') {
     // A clean grid should stay clean: stray marks are false positives.
     const region = area < 0.004 ? 1 : Math.max(0, 1 - area * 10);

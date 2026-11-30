@@ -1,4 +1,4 @@
-import { TEST_CATALOG, type MiniGameResult, type RevealedFinding, type TestId } from '@core';
+import { TEST_CATALOG, type MiniGameResult, type RevealedFinding, type TestId, type UnitSystem } from '@core';
 import { Badge, GlassPanel, Icon, isIconName, useLocale, useStrings, type IconName } from '@ui-kit';
 import { S } from './strings';
 import { localizeFinding } from './chartHe';
@@ -15,8 +15,10 @@ export function ChartPanel(props: {
   testsDone: Partial<Record<TestId, MiniGameResult>>;
   fresh: ReadonlySet<string>;
   pulse: number;
+  /** Acuity notation and distances for the values (the chart itself keeps the canonical text). */
+  units?: UnitSystem;
 }) {
-  const { chart, testsDone, fresh, pulse } = props;
+  const { chart, testsDone, fresh, pulse, units } = props;
   const t = useStrings(S);
   const locale = useLocale();
   const flagWord = { normal: t.flagNormal, abnormal: t.flagAbnormal, critical: t.flagCritical };
@@ -54,7 +56,7 @@ export function ChartPanel(props: {
               </h3>
               <ul class="exm-rows">
                 {g.rows.map((r) => {
-                  const txt = localizeFinding(r, locale);
+                  const txt = localizeFinding(r, locale, units);
                   return (
                     <li key={chartKey(r)} class={`exm-row exm-row--${r.flag}${fresh.has(chartKey(r)) ? ' is-fresh' : ''}`}>
                       <span class="exm-row__flag">

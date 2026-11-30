@@ -1,22 +1,21 @@
-/* Subjective refraction — Clinic Glass: a white-and-silver refractor in a bright exam room. */
+/* Subjective refraction — Clinic Glass: a white-and-silver refractor in a bright exam room.
+   The frame (next-step line, eye switch, checklist, how-to, pinned question and Record) is ui-kit's
+   GuideShell: this file styles only the patient's view and the refractor controls. It never hides
+   guidance, pins anything over the controls or makes a region of the test scroll by itself
+   (docs/DESIGN_SYSTEM.md, "Mini-game guidance"). */
 
+.php-host { position: relative; }
 .php-root {
   --php-brass: var(--lm-brand-500);
   --php-brass-hi: var(--lm-brand-500);
   --php-brass-lo: #1b45c4;
   --php-violet: #7c3aed;
   --php-ice: #0284c7;
-  --php-panel: var(--lm-glass);
-  position: absolute; inset: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto;
-  container-type: size; container-name: php;
-  color: var(--lm-ivory, var(--lm-ink)); font-family: var(--lm-font-ui, system-ui, sans-serif);
-  background:
-    radial-gradient(55% 50% at 10% 6%, rgba(120, 160, 255, 0.34), transparent 70%),
-    radial-gradient(45% 45% at 94% 10%, rgba(110, 220, 235, 0.28), transparent 70%),
-    radial-gradient(50% 50% at 86% 96%, rgba(190, 160, 255, 0.26), transparent 70%),
-    radial-gradient(40% 40% at 6% 96%, rgba(255, 190, 160, 0.2), transparent 70%),
-    var(--lm-canvas);
-  overflow: hidden; outline: none;
+  /* the patient's view is the instrument: give it a little more than half the stage */
+  --lm-guide-view-fr: 1.05fr;
+  --lm-guide-controls-fr: 1fr;
+  /* phones: the chart and the patient's answer on top, the dials under them */
+  --lm-guide-view-share: 42%;
 }
 :where(.php-root button) { font: inherit; color: inherit; }
 .php-num { font-family: var(--lm-font-num, sans-serif); font-variant-numeric: tabular-nums; }
@@ -25,25 +24,7 @@
   color: var(--lm-muted, var(--lm-ink-3));
 }
 
-/* ── header ─────────────────────────────────────────────────────────────── */
-.php-head {
-  display: flex; align-items: center; gap: 14px; padding: 9px 16px; min-width: 0;
-  margin: 12px 14px 0; border-radius: 24px;
-  background: var(--lm-glass); backdrop-filter: var(--lm-glass-blur); -webkit-backdrop-filter: var(--lm-glass-blur);
-  box-shadow: var(--lm-glass-highlight), var(--lm-glass-shadow);
-}
-.php-head__title {
-  display: flex; align-items: center; gap: 8px; flex: none;
-  font: 780 1.15rem/1.1 var(--lm-font-display); letter-spacing: var(--lm-tracking-display);
-}
-.php-head__title .lm-icon, .php-head__title svg { color: var(--lm-brand-600); }
-.php-head__hint {
-  flex: 1; min-width: 0; margin: 0; padding-inline-start: 14px; border-inline-start: 1px solid var(--lm-hairline);
-  font-size: var(--lm-fs-sm, 13.5px); line-height: 1.35; color: var(--lm-ivory-dim, var(--lm-ink-2));
-  animation: php-fade-in var(--lm-dur-med, 380ms) var(--lm-ease-out) both;
-}
-
-/* segmented control (eye selector, JCC mode) */
+/* segmented control (cross-cylinder mode) */
 .php-seg {
   display: flex; align-items: center; gap: 3px; padding: 3px; border-radius: 12px; flex: none;
   background: rgba(10, 22, 51, 0.074); box-shadow: inset 0 0 0 1px rgba(10, 22, 51, 0.1), inset 0 2px 6px rgba(10, 22, 51, 0.2);
@@ -68,41 +49,83 @@
 .php-seg__ok { width: 14px; height: 14px; color: var(--lm-normal); }
 .php-seg__b.is-on .php-seg__ok { color: var(--lm-ink); }
 
-/* ── stage ──────────────────────────────────────────────────────────────── */
-.php-stage {
-  display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(300px, 1fr); gap: 14px;
-  min-height: 0; padding: 12px 14px;
+/* ── the patient's view (the shell's view slot: never scrolls) ─────────────── */
+.php-view { display: flex; flex-direction: column; gap: 8px; min-height: 0; min-width: 0; }
+.php-patient { display: flex; align-items: flex-start; gap: 10px; min-height: 76px; }
+.php-patient__avatar { flex: none; width: 64px; height: 64px; border-radius: 50%; filter: drop-shadow(0 0 14px rgba(34, 87, 240, 0.25)); }
+.php-patient__say { flex: 1; min-width: 0; }
+.php-patient__say .lm-speech { padding: 9px 13px 10px; border-radius: 16px; }
+.php-patient__say .lm-speech__text { font-size: 0.98rem; line-height: 1.35; }
+.php-patient__say .lm-speech__speaker { margin-bottom: 2px; }
+.php-you {
+  margin: 8px 0 0; padding: 9px 13px; border-radius: 14px; font: italic 500 0.96rem/1.3 var(--lm-font-display);
+  color: var(--lm-gold-200, var(--lm-brand-500)); background: rgba(34, 87, 240, 0.07); box-shadow: inset 0 0 0 1px rgba(34, 87, 240, 0.25);
+  animation: php-fade-in var(--lm-dur-ui) var(--lm-ease-out) both;
+}
+.php-thinking { display: inline-flex; gap: 5px; margin: 18px 0 0 6px; padding: 10px 14px; border-radius: 14px; background: rgba(255, 255, 255, 0.9); }
+.php-thinking span { width: 7px; height: 7px; border-radius: 50%; background: var(--lm-brand-500); animation: php-dot 1s ease-in-out infinite; }
+.php-thinking span:nth-child(2) { animation-delay: 0.15s; }
+.php-thinking span:nth-child(3) { animation-delay: 0.3s; }
+
+.php-view__label { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 0 4px; }
+.php-view__va { font-size: 0.78rem; color: var(--lm-muted); white-space: nowrap; }
+.php-view__va b { color: var(--lm-ivory); font-size: 0.9rem; }
+.php-view__chart { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.php-view__note {
+  position: absolute; z-index: 3; left: 50%; bottom: 16px; transform: translateX(-50%); max-width: calc(100% - 32px); margin: 0;
+  padding: 6px 12px; border-radius: 14px; font-size: 0.78rem; line-height: 1.3; text-align: center; color: var(--lm-ink);
+  background: rgba(255, 255, 255, 0.92); box-shadow: inset 0 0 0 1px rgba(34, 87, 240, 0.35), var(--lm-shadow-2);
+  animation: php-fade-in var(--lm-dur-ui) var(--lm-ease-out) both;
 }
 
-/* instrument column */
-.php-instr {
-  position: relative; display: flex; flex-direction: column; min-height: 0; min-width: 0; border-radius: var(--lm-r-lg, 20px);
-  background: var(--lm-glass); backdrop-filter: var(--lm-glass-blur); -webkit-backdrop-filter: var(--lm-glass-blur);
-  box-shadow: var(--lm-glass-highlight), var(--lm-glass-shadow); border-radius: 28px; overflow: hidden;
+/* the projected chart inside a bezel */
+.php-chart {
+  position: relative; flex: 1; min-height: 150px; border-radius: 20px; overflow: hidden;
+  background: #f6f8fc;
+  box-shadow:
+    0 0 0 1px rgba(10, 22, 51, 0.18), 0 0 0 4px rgba(255, 255, 255, 0.75),
+    0 24px 50px -18px rgba(10, 22, 51, 0.35);
+  margin: 6px;
 }
-.php-instr__head { display: flex; justify-content: center; padding: 8px 10px 0; }
-.php-instr__body {
-  position: relative; flex: 1; min-height: 180px;
+.php-chart__canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.php-chart__vignette {
+  position: absolute; inset: 0; pointer-events: none;
   background:
-    radial-gradient(46% 38% at 50% 50%, rgba(34, 87, 240, 0.13), transparent 72%),
-    radial-gradient(70% 16% at 50% 100%, rgba(167, 139, 250, 0.16), transparent 75%),
-    repeating-linear-gradient(90deg, rgba(10, 22, 51, 0.018) 0 1px, transparent 1px 38px);
+    radial-gradient(120% 95% at 50% 45%, transparent 58%, rgba(10, 22, 51, 0.046) 100%),
+    linear-gradient(125deg, rgba(10, 22, 51, 0.06), transparent 30%);
 }
-.php-instr__body::after {
-  content: ''; position: absolute; left: 6%; right: 6%; bottom: 0; height: 1px; pointer-events: none;
-  background: linear-gradient(90deg, transparent, rgba(34, 87, 240, 0.5), transparent);
+.php-chart__labels { position: absolute; inset: 0 auto 0 0; width: 0; pointer-events: none; }
+.php-chart__labels span {
+  position: absolute; left: 7px; transform: translateY(-50%); white-space: nowrap;
+  font: 600 9px var(--lm-font-num); letter-spacing: 0.04em; color: var(--lm-ink-3);
 }
-.php-instr__body > .php-phoropter { position: absolute; inset: 4px 8px; width: calc(100% - 16px); height: calc(100% - 8px); }
+.php-chart__labels--balance { inset: 0; width: auto; }
+.php-chart__labels--balance span { left: 50%; transform: translate(-50%, -50%); font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--lm-ink-3); }
+.php-chart__dark { position: absolute; inset: 0; display: grid; place-items: center; color: var(--lm-muted-2); font-size: 0.85rem; letter-spacing: 0.2em; text-transform: uppercase; }
+.php-chart__badge {
+  position: absolute; top: 10px; inset-inline-end: 10px; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%;
+  font: 700 1.4rem/1 var(--lm-font-display); color: var(--lm-gold);
+  background: rgba(255, 255, 255, 0.86); box-shadow: 0 0 0 2px var(--lm-gold), 0 0 18px rgba(34, 87, 240, 0.6);
+  animation: php-pop 320ms var(--lm-ease-spring) both;
+}
 
+.php-chart__cap { display: none; }
+
+/* ── controls (inside the shell's scrolling panel) ──────────────────────── */
 .php-slip {
-  display: flex; align-items: center; gap: 12px; padding: 5px 12px; border-radius: 8px; max-width: 100%; overflow: hidden;
-  background: color-mix(in srgb, var(--lm-vivid-yellow) 55%, #fff); color: var(--lm-ink); border-radius: 999px; padding: 6px 16px;
+  display: flex; align-items: center; flex-wrap: wrap; justify-content: center; gap: 4px 12px; align-self: center; max-width: 100%;
+  padding: 6px 16px; border-radius: 999px; color: var(--lm-ink); font-size: 0.74rem;
+  background: color-mix(in srgb, var(--lm-vivid-yellow) 55%, #fff);
   box-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.8), 0 8px 18px -10px rgba(10, 22, 51, 0.35);
-  font-size: 0.74rem; white-space: nowrap;
 }
 .php-slip__k { font: 700 0.62rem/1 var(--lm-font-ui); letter-spacing: 0.13em; text-transform: uppercase; color: var(--lm-ink-2); }
-.php-slip__v { font-family: var(--lm-font-num); font-variant-numeric: tabular-nums; }
+.php-slip__vs { display: inline-flex; flex-wrap: wrap; gap: 2px 12px; }
+.php-slip__v { font-family: var(--lm-font-num); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .php-slip__v b { color: var(--lm-ink); margin-inline-end: 2px; }
+
+/* the refractor head: what the dials have dialled, and the cross-cylinder's red dot */
+.php-head { position: relative; flex: none; height: clamp(110px, 24cqh, 190px); }
+.php-head > .php-phoropter { position: absolute; inset: 0; width: 100%; height: 100%; }
 
 /* refractor SVG */
 .php-phoropter { display: block; width: 100%; height: 100%; max-height: 100%; overflow: visible; user-select: none; }
@@ -139,14 +162,57 @@
 .php-badge text { font: 700 26px var(--lm-font-display); fill: var(--lm-gold); }
 .php-badge { animation: php-pop 320ms var(--lm-ease-spring) both; transform-box: fill-box; transform-origin: center; }
 
-/* control deck */
-.php-deck {
-  display: flex; align-items: center; justify-content: center; gap: 22px; flex-wrap: wrap;
-  padding: 14px 16px 16px; border-top: 1px solid var(--lm-rule);
-  background: rgba(255, 255, 255, 0.35);
-  border-radius: 0 0 28px 28px;
+/* the three knobs, side by side; each with − / + buttons (a click changes one step) */
+.php-dials { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.php-dialwrap { display: grid; justify-items: center; min-width: 0; padding: 4px 2px; }
+/* ── brass dial ─────────────────────────────────────────────────────────── */
+.php-dial { --php-accent: var(--lm-gold); display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; }
+.php-dial__knob {
+  position: relative; width: 76px; height: 76px; flex: none; border-radius: 50%; cursor: grab; touch-action: none; outline: none;
+  transition: filter var(--lm-dur-ui) var(--lm-ease-out), transform var(--lm-dur-fast) var(--lm-ease-out);
 }
-.php-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 10px; }
+.php-dial--lg .php-dial__knob { width: 88px; height: 88px; }
+.php-dial__knob svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.php-dial__knob:hover { filter: brightness(1.08); }
+.php-dial__knob.is-grabbed { cursor: grabbing; transform: scale(0.97); }
+.php-dial__knob:focus-visible { box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px var(--php-accent), 0 0 22px 4px color-mix(in srgb, var(--php-accent) 45%, transparent); }
+.php-dial__shadow { fill: rgba(10, 22, 51, 0.275); filter: blur(3px); transform: translateY(3px); }
+.php-dial__rim { fill: #e9eef7; stroke: color-mix(in srgb, var(--php-accent) 55%, #fff); stroke-width: 1.5; }
+.php-dial__rot { transform-origin: 50px 50px; transition: transform 160ms var(--lm-ease-out); }
+.php-dial__knurl line { stroke: #aab4c8; stroke-width: 2.2; stroke-linecap: round; }
+.php-dial__face { stroke: #fff; stroke-width: 1; }
+.php-dial__groove { fill: none; stroke: rgba(10, 22, 51, 0.2); stroke-width: 1.2; }
+.php-dial__cap { stroke: rgba(34, 87, 240, 0.4); stroke-width: 1; }
+.php-dial__mark { fill: var(--php-accent); stroke: rgba(10, 22, 51, 0.08); stroke-width: 0.8; filter: drop-shadow(0 0 4px var(--php-accent)); }
+.php-dial__mark--tail { opacity: 0.55; }
+.php-dial__gloss { fill: rgba(255, 255, 255, 0.2); pointer-events: none; }
+.php-dial__meta { display: flex; flex-direction: column; align-items: center; gap: 1px; min-width: 0; text-align: center; }
+.php-dial__label { font: 700 0.68rem/1.2 var(--lm-font-ui); letter-spacing: 0.14em; text-transform: uppercase; color: var(--php-brass); }
+.php-dial__value {
+  font: 700 1.5rem/1.1 var(--lm-font-num); font-variant-numeric: tabular-nums; color: var(--lm-brand-500);
+  
+}
+.php-dial--lg .php-dial__value { font-size: 1.6rem; }
+.php-dial__sub { font-size: 0.7rem; color: var(--lm-muted, var(--lm-ink-3)); }
+.php-dial.is-disabled .php-dial__knob { cursor: not-allowed; filter: saturate(0.4) brightness(0.7); }
+.php-dial.is-disabled .php-dial__value { color: var(--lm-muted);  }
+.php-dial__value { font-size: 1.3rem !important; }
+.php-dial--lg .php-dial__value { font-size: 1.5rem !important; }
+.php-dial__steps { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; flex: none; max-width: 100%; }
+.php-step {
+  min-width: 40px; height: 34px; padding: 0 8px; border: 0; border-radius: 10px; cursor: pointer; touch-action: manipulation;
+  font: 700 1.1rem/1 var(--lm-font-num) !important; color: var(--lm-ivory, var(--lm-ink)) !important;
+  background: linear-gradient(180deg, rgba(10, 22, 51, 0.12), rgba(10, 22, 51, 0.04)); box-shadow: inset 0 0 0 1px rgba(34, 87, 240, 0.3);
+  transition: transform var(--lm-dur-fast) var(--lm-ease-out), background var(--lm-dur-ui) var(--lm-ease-out);
+}
+.php-step:hover:not(:disabled) { background: rgba(34, 87, 240, 0.12); }
+.php-step--fine { min-width: 30px; padding: 0 4px; font-size: 0.74rem !important; color: var(--lm-muted) !important; box-shadow: inset 0 0 0 1px rgba(10, 22, 51, 0.14); }
+.php-step:active:not(:disabled) { transform: scale(0.94); background: rgba(34, 87, 240, 0.22); }
+.php-step:disabled { opacity: 0.4; cursor: default; }
+.php-step:focus-visible { outline: 2px solid var(--lm-gold); outline-offset: 2px; }
+
+/* cross-cylinder and duochrome */
+.php-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 10px; padding: 2px; }
 .php-toggle {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 36px; padding: 0 12px;
   border: 0; border-radius: 10px; cursor: pointer; font-size: 0.82rem; font-weight: 600;
@@ -172,147 +238,25 @@
 .php-nudge button:hover:not(:disabled) { background: rgba(10, 22, 51, 0.12); }
 .php-nudge button:focus-visible { outline: 2px solid var(--lm-gold); outline-offset: 2px; }
 .php-nudge output { min-width: 50px; text-align: center; font-weight: 700; }
+.php-jccdots {
+  flex-basis: 100%; display: flex; align-items: center; justify-content: center; gap: 6px; margin: 0;
+  font: 600 0.76rem/1.3 var(--lm-font-ui); color: var(--lm-ink-2);
+}
+.php-jccdots.is-off { visibility: hidden; } /* an empty readout holding its row, not an instruction */
+.php-jccdots i { width: 9px; height: 9px; border-radius: 50%; background: #e11d48; box-shadow: 0 0 5px rgba(225, 29, 72, 0.7); flex: none; }
 
-/* digital read-out under the refractor head: fills the instrument, mirrors the lens windows */
-.php-readout {
-  position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; gap: 10px; width: min(92%, 560px);
-}
-.php-readout__eye {
-  flex: 1; display: grid; grid-template-columns: 1fr auto; gap: 1px 10px; align-items: baseline; padding: 8px 12px; border-radius: 10px;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.86), rgba(10, 22, 51, 0.08)); box-shadow: inset 0 0 0 1px rgba(34, 87, 240, 0.18), 0 8px 18px -10px #000;
-  opacity: 0.75; transition: opacity var(--lm-dur-med) var(--lm-ease-out), box-shadow var(--lm-dur-med) var(--lm-ease-out);
-}
-.php-readout__eye.is-on { opacity: 1; box-shadow: inset 0 0 0 1px rgba(34, 87, 240, 0.6), 0 0 22px -8px rgba(34, 87, 240, 0.55); }
-.php-readout__k { grid-column: 1 / -1; font: 700 0.6rem/1.2 var(--lm-font-ui); letter-spacing: 0.16em; text-transform: uppercase; color: var(--php-brass); }
-.php-readout__v { font-weight: 700; font-size: 1rem; color: var(--lm-brand-500);  white-space: nowrap; }
-.php-readout__va { font-size: 0.74rem; color: var(--lm-muted); }
+/* both eyes together (optional binocular balance) */
+.php-ou { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.php-balance { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px 16px; padding: 4px; }
 
-/* phone-only controls */
-.php-chart__cap { display: none; }
-.php-tabs, .php-dial__steps { display: none; }
-.php-recorded { position: absolute; inset: 0; z-index: 6; display: grid; place-items: center; pointer-events: none; }
-.php-recorded > span {
-  display: inline-flex; align-items: center; gap: 8px; padding: 10px 18px; border-radius: 999px; white-space: nowrap;
-  font-weight: 600; font-size: 0.9rem; color: var(--lm-normal);
-  background: rgba(255, 255, 255, 0.86); box-shadow: inset 0 0 0 1px rgba(0, 168, 112, 0.5), 0 0 24px -4px rgba(0, 168, 112, 0.5);
-  animation: php-rise var(--lm-dur-reveal) var(--lm-ease-out-expo) both;
-}
+/* the readout in the pinned bar (desktop, where there is room) */
+.php-status { display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; min-width: 0; font-size: 0.76rem; color: var(--lm-ink-3); }
+.php-status__e { display: inline-flex; align-items: baseline; gap: 5px; white-space: nowrap; opacity: 0.75; }
+.php-status__e.is-on { opacity: 1; color: var(--lm-ink); }
+.php-status__e b { font: 700 0.72rem var(--lm-font-num); color: var(--lm-brand-700); }
+.php-status__q { white-space: nowrap; }
 
-/* ── brass dial ─────────────────────────────────────────────────────────── */
-.php-dial { --php-accent: var(--lm-gold); display: flex; align-items: center; gap: 10px; }
-.php-dial__knob {
-  position: relative; width: 88px; height: 88px; flex: none; border-radius: 50%; cursor: grab; touch-action: none; outline: none;
-  transition: filter var(--lm-dur-ui) var(--lm-ease-out), transform var(--lm-dur-fast) var(--lm-ease-out);
-}
-.php-dial--lg .php-dial__knob { width: 112px; height: 112px; }
-.php-dial__knob svg { display: block; width: 100%; height: 100%; overflow: visible; }
-.php-dial__knob:hover { filter: brightness(1.08); }
-.php-dial__knob.is-grabbed { cursor: grabbing; transform: scale(0.97); }
-.php-dial__knob:focus-visible { box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px var(--php-accent), 0 0 22px 4px color-mix(in srgb, var(--php-accent) 45%, transparent); }
-.php-dial__shadow { fill: rgba(10, 22, 51, 0.275); filter: blur(3px); transform: translateY(3px); }
-.php-dial__rim { fill: #e9eef7; stroke: color-mix(in srgb, var(--php-accent) 55%, #fff); stroke-width: 1.5; }
-.php-dial__rot { transform-origin: 50px 50px; transition: transform 160ms var(--lm-ease-out); }
-.php-dial__knurl line { stroke: #aab4c8; stroke-width: 2.2; stroke-linecap: round; }
-.php-dial__face { stroke: #fff; stroke-width: 1; }
-.php-dial__groove { fill: none; stroke: rgba(10, 22, 51, 0.2); stroke-width: 1.2; }
-.php-dial__cap { stroke: rgba(34, 87, 240, 0.4); stroke-width: 1; }
-.php-dial__mark { fill: var(--php-accent); stroke: rgba(10, 22, 51, 0.08); stroke-width: 0.8; filter: drop-shadow(0 0 4px var(--php-accent)); }
-.php-dial__mark--tail { opacity: 0.55; }
-.php-dial__gloss { fill: rgba(255, 255, 255, 0.2); pointer-events: none; }
-.php-dial__meta { display: flex; flex-direction: column; gap: 1px; min-width: 74px; }
-.php-dial__label { font: 700 0.68rem/1.2 var(--lm-font-ui); letter-spacing: 0.14em; text-transform: uppercase; color: var(--php-brass); }
-.php-dial__value {
-  font: 700 1.5rem/1.1 var(--lm-font-num); font-variant-numeric: tabular-nums; color: var(--lm-brand-500);
-  
-}
-.php-dial--lg .php-dial__value { font-size: 1.85rem; }
-.php-dial__sub { font-size: 0.7rem; color: var(--lm-muted, var(--lm-ink-3)); }
-.php-dial.is-disabled .php-dial__knob { cursor: not-allowed; filter: saturate(0.4) brightness(0.7); }
-.php-dial.is-disabled .php-dial__value { color: var(--lm-muted);  }
-
-/* ── patient view column ────────────────────────────────────────────────── */
-.php-view { display: flex; flex-direction: column; gap: 8px; min-height: 0; min-width: 0; }
-.php-patient { display: flex; align-items: flex-start; gap: 10px; min-height: 76px; }
-.php-patient__avatar { flex: none; width: 64px; height: 64px; border-radius: 50%; filter: drop-shadow(0 0 14px rgba(34, 87, 240, 0.25)); }
-.php-patient__say { flex: 1; min-width: 0; }
-.php-patient__say .lm-speech { padding: 9px 13px 10px; border-radius: 16px; }
-.php-patient__say .lm-speech__text { font-size: 0.98rem; line-height: 1.35; }
-.php-patient__say .lm-speech__speaker { margin-bottom: 2px; }
-.php-you {
-  margin: 8px 0 0; padding: 9px 13px; border-radius: 14px; font: italic 500 0.96rem/1.3 var(--lm-font-display);
-  color: var(--lm-gold-200, var(--lm-brand-500)); background: rgba(34, 87, 240, 0.07); box-shadow: inset 0 0 0 1px rgba(34, 87, 240, 0.25);
-  animation: php-fade-in var(--lm-dur-ui) var(--lm-ease-out) both;
-}
-.php-thinking { display: inline-flex; gap: 5px; margin: 18px 0 0 6px; padding: 10px 14px; border-radius: 14px; background: rgba(255, 255, 255, 0.9); }
-.php-thinking span { width: 7px; height: 7px; border-radius: 50%; background: var(--lm-brand-500); animation: php-dot 1s ease-in-out infinite; }
-.php-thinking span:nth-child(2) { animation-delay: 0.15s; }
-.php-thinking span:nth-child(3) { animation-delay: 0.3s; }
-
-.php-view__label { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 0 4px; }
-.php-view__va { font-size: 0.78rem; color: var(--lm-muted); white-space: nowrap; }
-.php-view__va b { color: var(--lm-ivory); font-size: 0.9rem; }
-
-/* the projected chart inside a brass bezel */
-.php-chart {
-  position: relative; flex: 1; min-height: 150px; border-radius: 20px; overflow: hidden;
-  background: #f6f8fc;
-  box-shadow:
-    0 0 0 1px rgba(10, 22, 51, 0.18), 0 0 0 4px rgba(255, 255, 255, 0.75),
-    0 24px 50px -18px rgba(10, 22, 51, 0.35);
-  margin: 6px;
-}
-.php-chart__canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-.php-chart__vignette {
-  position: absolute; inset: 0; pointer-events: none;
-  background:
-    radial-gradient(120% 95% at 50% 45%, transparent 58%, rgba(10, 22, 51, 0.046) 100%),
-    linear-gradient(125deg, rgba(10, 22, 51, 0.06), transparent 30%);
-}
-.php-chart__labels { position: absolute; inset: 0 auto 0 0; width: 0; pointer-events: none; }
-.php-chart__labels span {
-  position: absolute; left: 7px; transform: translateY(-50%); white-space: nowrap;
-  font: 600 9px var(--lm-font-num); letter-spacing: 0.04em; color: var(--lm-ink-3);
-}
-.php-chart__labels--balance { inset: 0; width: auto; }
-.php-chart__labels--balance span { left: 50%; transform: translate(-50%, -50%); font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--lm-ink-3); }
-.php-chart__dark { position: absolute; inset: 0; display: grid; place-items: center; color: var(--lm-muted-2); font-size: 0.85rem; letter-spacing: 0.2em; text-transform: uppercase; }
-.php-chart__badge {
-  position: absolute; top: 10px; inset-inline-end: 10px; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%;
-  font: 700 1.4rem/1 var(--lm-font-display); color: var(--lm-gold);
-  background: rgba(255, 255, 255, 0.86); box-shadow: 0 0 0 2px var(--lm-gold), 0 0 18px rgba(34, 87, 240, 0.6);
-  animation: php-pop 320ms var(--lm-ease-spring) both;
-}
-
-.php-asks { display: flex; gap: 8px; padding: 2px 6px 0; }
-.php-asks .php-ask { flex: 1; }
-.php-ask__n {
-  display: inline-grid; place-items: center; padding: 1px 7px; border-radius: 999px; margin-inline-end: 2px;
-  font: 700 0.72rem/1.4 var(--lm-font-num); color: var(--lm-text-on-gold); background: var(--lm-gold);
-}
-
-/* ── footer ─────────────────────────────────────────────────────────────── */
-.php-foot {
-  display: flex; align-items: center; gap: 14px; padding: 9px 16px;
-  padding-bottom: max(9px, var(--lm-safe-bottom, 0px));
-  margin: 0 14px 12px; border-radius: 999px;
-  background: var(--lm-glass); backdrop-filter: var(--lm-glass-blur); -webkit-backdrop-filter: var(--lm-glass-blur);
-  box-shadow: var(--lm-glass-highlight), var(--lm-glass-shadow);
-}
-.php-progress { flex: 1; display: flex; gap: 16px; flex-wrap: wrap; min-width: 0; }
-.php-pips { display: flex; align-items: center; gap: 4px; opacity: 0.72; transition: opacity var(--lm-dur-ui); }
-.php-pips.is-active { opacity: 1; }
-.php-pips__eye { margin-inline-end: 4px; font: 700 0.8rem var(--lm-font-num); color: var(--lm-brand-700); }
-.php-pip {
-  display: inline-flex; align-items: center; gap: 4px; padding: 3px 7px 3px 5px; border-radius: 999px;
-  font-size: 0.68rem; color: var(--lm-muted); background: rgba(10, 22, 51, 0.04); box-shadow: inset 0 0 0 1px rgba(10, 22, 51, 0.08);
-  transition: color var(--lm-dur-ui), background var(--lm-dur-ui), box-shadow var(--lm-dur-ui);
-}
-.php-pip i { width: 7px; height: 7px; border-radius: 50%; background: rgba(10, 22, 51, 0.2); transition: background var(--lm-dur-ui), box-shadow var(--lm-dur-ui); }
-.php-pip.is-done { color: var(--lm-ink); background: var(--lm-vivid-green); box-shadow: none; }
-.php-pip.is-done i { background: var(--lm-normal); box-shadow: 0 0 8px var(--lm-normal); animation: php-pop 360ms var(--lm-ease-spring) both; }
-.php-steps { font-size: 0.82rem; color: var(--lm-muted); white-space: nowrap; }
-
-/* ── overlays (tutorial, debrief) ───────────────────────────────────────── */
+/* ── overlays (how-to, review) ──────────────────────────────────────────── */
 .php-tut, .php-debrief {
   position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; padding: 16px;
   background: radial-gradient(80% 80% at 50% 45%, rgba(10, 22, 51, 0.066), rgba(255, 255, 255, 0.86));
@@ -339,8 +283,8 @@
 .php-debrief__card { width: min(640px, 100%); padding: 22px 24px 20px; display: flex; flex-direction: column; overflow: hidden; }
 /* the body scrolls on short phone screens; the action button never leaves the card */
 .php-result, .php-challenge { min-height: 0; flex: 1; }
-.php-scroll { display: flex; flex-direction: column; gap: 14px; min-height: 0; overflow: auto; flex: 1; padding: 2px 2px 4px; margin: -2px; }
-.php-challenge .php-scroll { gap: 10px; }
+.php-debrief .php-scroll { display: flex; flex-direction: column; gap: 14px; min-height: 0; overflow: auto; flex: 1; padding: 2px 2px 4px; margin: -2px; }
+.php-debrief .php-challenge .php-scroll { gap: 10px; }
 .php-result__foot { flex: none; padding-top: 10px; }
 .php-challenge { display: flex; flex-direction: column; gap: 10px; }
 .php-challenge__q { margin: 0; font: 780 1.15rem/1.35 var(--lm-font-display); }
@@ -388,7 +332,7 @@
 .php-rx__err .off { color: var(--lm-abnormal); background: rgba(217, 119, 6, 0.1); }
 .php-lessons { margin: 0; padding: 0 0 0 18px; display: flex; flex-direction: column; gap: 5px; font-size: 0.84rem; line-height: 1.5; color: var(--lm-ivory-dim); }
 .php-lessons li::marker { color: var(--lm-brand-700); }
-.php-result__foot { display: flex; justify-content: flex-end; }
+.php-result__foot { display: block; text-align: end; }
 
 /* ── motion ─────────────────────────────────────────────────────────────── */
 @keyframes php-fade-in { from { opacity: 0; } to { opacity: 1; } }
@@ -406,131 +350,63 @@
   .php-root *, .php-root *::before, .php-root *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
 }
 
-/* ── compact / phone (container width) ─────────────────────────────────── */
-@container php (max-width: 820px) {
-  .php-stage { grid-template-columns: minmax(0, 1fr) minmax(260px, 0.85fr); gap: 10px; padding: 10px; }
-  .php-dial--lg .php-dial__knob { width: 92px; height: 92px; }
-  .php-dial__knob { width: 74px; height: 74px; }
-  .php-deck { gap: 12px; }
-}
-.php-short, .php-view__q { display: none; }
-@container php (max-width: 680px) {
-  .php-short { display: inline; }
-  .php-long { display: none; }
-  .php-view__q { display: inline; }
-  .php-head { flex-wrap: wrap; gap: 1px 10px; padding: 5px 12px 5px; margin: 8px 10px 0; }
-  .php-head__title { font-size: 0.98rem; }
-  .php-head .php-seg { padding: 2px; }
-  .php-head__hint {
-    order: 3; flex-basis: 100%; padding: 0; border: 0; font-size: 0.78rem; line-height: 1.3;
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  }
-  :lang(he) .php-head__hint, html[dir='rtl'] .php-head__hint {
-    white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3;
-  }
-  .php-head .php-seg { margin-inline-start: auto; }
-  .php-head .php-seg__b { padding: 0 11px; min-height: 30px; }
-  /* No scrolling: patient strip, chart (takes the slack), asks and the dial deck are all on screen at once. */
-  .php-stage { display: flex; flex-direction: column; gap: 6px; overflow: hidden; padding: 6px 10px 6px; }
-  .php-instr, .php-view { display: contents; }
-  .php-stage > *, .php-instr > *, .php-view > * { flex-shrink: 0; min-width: 0; }
-  .php-patient { order: 1; min-height: 0; gap: 8px; align-items: center; }
+/* ── phones (the shell's container): view above, controls under it ─────────────── */
+@container lm-guide (max-width: 720px) {
+  .php-patient { min-height: 0; gap: 8px; align-items: center; }
   .php-patient__avatar { width: 38px; height: 38px; overflow: hidden; align-self: center; }
   .php-patient__avatar svg { width: 100%; height: 100%; }
   .php-patient__say .lm-speech { padding: 6px 11px 7px; border-radius: 14px; }
   .php-patient__say .lm-speech__text { font-size: 0.86rem; line-height: 1.28; }
-  .php-patient__say .lm-speech__speaker { display: none; }
   .php-you { margin: 0; padding: 7px 11px; font-size: 0.86rem; }
   .php-thinking { margin: 0 0 0 6px; padding: 8px 12px; }
+  .php-view { gap: 4px; }
+  /* the label row is replaced by the caption on the chart: the same "sees ≈" value, in less room */
   .php-view__label { display: none; }
   .php-chart__cap {
     display: block; position: absolute; z-index: 2; inset-inline-end: 6px; bottom: 5px; padding: 2px 9px; border-radius: 999px; pointer-events: none;
     font-size: 0.66rem; font-weight: 700; letter-spacing: 0.04em; color: var(--lm-gold); background: rgba(255, 255, 255, 0.86); box-shadow: inset 0 0 0 1px rgba(34, 87, 240, 0.4);
   }
-  .php-chart { order: 3; flex: 1 1 0; min-height: 96px; height: auto; margin: 3px 4px; }
+  .php-chart { min-height: 90px; margin: 3px 2px; }
   .php-chart__labels span { font-size: 8.5px; left: 5px; }
-  .php-asks { order: 4; padding: 0 4px; gap: 6px; }
-  .php-asks .php-ask { min-width: 0; }
-  .php-asks .lm-btn { min-height: 38px; }
-  .php-deck {
-    order: 5; flex-direction: column; align-items: stretch; flex-wrap: nowrap; gap: 6px; padding: 6px 7px 7px; border: 0; border-radius: 22px;
-    background: var(--lm-glass); box-shadow: var(--lm-glass-highlight), var(--lm-glass-shadow);
-  }
-  /* tabbed deck: only the chosen control is on screen, so the chart keeps its height */
-  .php-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 3px; padding: 2px; border-radius: 999px; background: rgba(10, 22, 51, 0.06); }
-  .php-tab {
-    min-height: 30px; padding: 0 2px; min-width: 0; border: 0; border-radius: 999px; background: transparent; cursor: pointer; white-space: nowrap;
-    font: 700 0.62rem var(--lm-font-ui); letter-spacing: 0.02em; text-transform: uppercase; color: var(--lm-ink-2); overflow: hidden; text-overflow: ellipsis;
-    transition: background var(--lm-dur-ui) var(--lm-ease-out), color var(--lm-dur-ui) var(--lm-ease-out);
-  }
-  .php-tab.is-on { color: var(--lm-text-on-gold, #fff); background: var(--lm-accent-gradient); box-shadow: 0 2px 10px -3px rgba(34, 87, 240, 0.6); }
-  .php-tab:focus-visible { outline: 2px solid var(--lm-gold); outline-offset: 1px; }
-  .php-deck[data-tab="sph"] > [data-pane]:not([data-pane="sph"]),
-  .php-deck[data-tab="cyl"] > [data-pane]:not([data-pane="cyl"]),
-  .php-deck[data-tab="axis"] > [data-pane]:not([data-pane="axis"]),
-  .php-deck[data-tab="tools"] > [data-pane]:not([data-pane="tools"]),
-  .php-deck[data-tab="bal"] > [data-pane]:not([data-pane="bal"]) { display: none; }
-  .php-instr__body { display: none; order: 6; flex: none; min-height: 0; height: 92px; padding: 0; }
-  .php-instr__head, .php-readout { display: none; }
-  .php-dial { flex-direction: row; gap: 10px; width: 100%; padding: 0 2px; }
-  .php-dial__meta { flex: 1; align-items: flex-start; min-width: 0; text-align: start; }
+  /* the refractor head only repeats the dials (and the red dot, written out in the cross-cylinder line) */
+  .php-head { display: none; }
+  .php-slip { font-size: 0.68rem; padding: 4px 12px; gap: 2px 8px; }
+  /* one column, in the order the steps use them: sphere, then the switches, then axis and cylinder,
+     so every step's controls sit together (duochrome = sphere + switch; axis = switch + axis) */
+  .php-dials { display: contents; }
+  .php-dialwrap:nth-child(1) { order: 1; }
+  .php-tools { order: 2; }
+  .php-dialwrap:nth-child(3) { order: 3; }
+  .php-dialwrap:nth-child(2) { order: 4; }
+  .php-ou, .php-balance { order: 5; }
+  .php-dialwrap { justify-items: stretch; padding: 2px; }
+  .php-dial { flex-direction: row; gap: 10px; width: 100%; }
+  .php-dial__meta { flex: 1; align-items: flex-start; text-align: start; }
   .php-dial__sub { display: none; }
-  .php-dial--lg .php-dial__knob, .php-dial__knob { width: 52px; height: 52px; }
-  .php-dial--lg .php-dial__value, .php-dial__value { font-size: 1.3rem; }
+  .php-dial--lg .php-dial__knob, .php-dial__knob { width: 46px; height: 46px; }
+  .php-dial--lg .php-dial__value, .php-dial__value { font-size: 1.15rem !important; }
   .php-dial__label { font-size: 0.6rem; }
-  .php-dial__steps { display: flex; gap: 5px; flex: none; }
-  .php-step {
-    min-width: 46px; height: 42px; padding: 0 8px; border: 0; border-radius: 11px; cursor: pointer; touch-action: manipulation;
-    font: 700 1.25rem/1 var(--lm-font-num) !important; color: var(--lm-ivory) !important;
-    background: linear-gradient(180deg, rgba(10, 22, 51, 0.12), rgba(10, 22, 51, 0.04)); box-shadow: inset 0 0 0 1px rgba(34, 87, 240, 0.3);
-    transition: transform var(--lm-dur-fast) var(--lm-ease-out), background var(--lm-dur-ui) var(--lm-ease-out);
-  }
-  .php-step--fine { min-width: 38px; font-size: 0.82rem !important; color: var(--lm-muted) !important; box-shadow: inset 0 0 0 1px rgba(10, 22, 51, 0.14); }
-  .php-step:active:not(:disabled) { transform: scale(0.94); background: rgba(34, 87, 240, 0.22); }
-  .php-step:disabled { opacity: 0.4; }
-  .php-step:focus-visible { outline: 2px solid var(--lm-gold); outline-offset: 2px; }
-  .php-tools { flex-direction: row; flex-wrap: nowrap; justify-content: center; flex-basis: auto; gap: 6px; min-height: 52px; }
-  .php-tools .lm-kbd, .php-asks .lm-kbd { display: none; }
-  .php-tools .php-seg__k { display: none; }
+  .php-step { min-width: 44px; height: 40px; font-size: 1.2rem !important; }
+  .php-step--fine { min-width: 36px; font-size: 0.8rem !important; }
+  .php-tools { gap: 6px; }
+  .php-tools .lm-kbd { display: none; }
   .php-tools .php-seg--sm .php-seg__b { padding: 0 11px; min-height: 36px; }
-  .php-toggle { min-height: 40px; padding: 0 12px; font-size: 0.8rem; }
-  /* both eyes: the OU knob and the per-eye nudges sit side by side */
-  .php-deck--ou[data-tab="sph"] { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; }
-  .php-deck--ou[data-tab="sph"] > .php-tabs { flex-basis: 100%; }
-  .php-deck--ou[data-tab="sph"] > .php-dial { width: auto; flex: 0 0 auto; }
-  .php-deck--ou[data-tab="sph"] .php-dial__steps { display: none; }
-  .php-deck--ou[data-tab="sph"] .php-dial__meta { min-width: 0; }
-  .php-deck--ou[data-tab="sph"] .php-dial__value { font-size: 0.8rem; }
-  .php-nudges { flex-direction: column; gap: 3px; }
-  .php-nudge { gap: 4px; }
-  .php-nudge__eye { width: auto; }
-  .php-nudge button { min-height: 32px; padding: 0 9px; }
-  .php-nudge output { min-width: 44px; }
-  .php-foot { margin: 0 10px 8px; gap: 8px; padding: 6px 10px; padding-bottom: max(6px, var(--lm-safe-bottom, 0px)); }
-  .php-progress { gap: 0; flex-wrap: nowrap; }
-  .php-progress:not(.php-progress--ou) .php-pips:not(.is-active) { display: none; }
-  .php-progress--ou { flex-direction: column; gap: 3px; }
-  .php-progress--ou .php-pip { padding: 1px 4px 1px 3px; }
-  .php-pips { gap: 3px; opacity: 1; }
-  .php-pips__eye { margin-inline-end: 2px; font-size: 0.74rem; }
-  .php-pip { gap: 3px; padding: 3px 5px 3px 4px; font-size: 0.6rem; letter-spacing: 0.01em; }
-  .php-pip i { width: 6px; height: 6px; }
-  .php-steps { display: none; }
-  .php-foot .lm-btn { padding-inline: 12px; }
+  .php-toggle { min-height: 38px; padding: 0 12px; font-size: 0.8rem; }
+  .php-nudge button { min-height: 34px; }
   .php-challenge__opts, .php-result__eyes { grid-template-columns: 1fr; }
   .php-opt { min-height: 40px; padding: 6px 10px; }
   .php-tut__card, .php-debrief__card { padding: 18px 16px 14px; }
 }
-/* tall phones: the refractor head fits above the dial deck too */
-@container php (max-width: 680px) and (min-height: 760px) {
-  .php-instr__body { display: block; }
-  .php-patient__avatar { width: 54px; height: 54px; }
+/* a laptop at 1280×720: a smaller refractor head and knobs keep the dials and switches in view together */
+@container lm-guide (min-width: 721px) and (max-height: 760px) {
+  .php-head { height: 88px; }
+  .php-dial { gap: 4px; }
+  .php-dial--lg .php-dial__knob { width: 70px; height: 70px; }
+  .php-dial__knob { width: 60px; height: 60px; }
+  .php-dial--lg .php-dial__value, .php-dial__value { font-size: 1.2rem !important; }
+  .php-step { height: 32px; }
 }
-@container php (max-width: 400px) {
-  .php-pip { padding: 3px 4px 3px 3px; font-size: 0.56rem; }
-  .php-slip { font-size: 0.66rem; gap: 8px; }
-}
-@container php (max-width: 680px) and (max-height: 470px) {
+@container lm-guide (max-width: 720px) and (max-height: 640px) {
   .php-patient__avatar { display: none; }
 }
 

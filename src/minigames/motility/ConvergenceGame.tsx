@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import type { Eye, MiniGameContext, MiniGameDone } from '@core';
-import { Button, Icon, ProgressBar, useTutorialPause } from '@ui-kit';
+import type { Eye, MiniGameContext, MiniGameDone, MiniGameResult } from '@core';
+import { GuideShell, Icon, buildGuide, guideDir, guideTarget, useHowTo, useRecordOnce, type GuideAction, type GuideStepInput } from '@ui-kit';
 import { pickStrings } from '@core';
 import { eyeStateFromFindings, nasalSign } from '@render';
 import {
@@ -10,10 +10,10 @@ import { convergenceAccuracy } from './scoring';
 import { reportConvergenceFor } from './report';
 import { S, fixBidi } from './strings';
 import { convergenceChallenge } from './practice';
-import { Debrief, EyePair, Face, openLid, SKIN_HEX, Tutorial, useNudge, type EyeFrame } from './ui';
+import { Debrief, EyePair, Face, openLid, SKIN_HEX, Tutorial, type EyeFrame } from './ui';
 import { PlanView, type PlanState } from './PlanView';
 
-const STEP_TARGETS = ['.mot-ctl', '.mot-stage', '.mot-panel--conv'];
+const TUT_KEY = 'lumen.convergence.tutorial.v1';
 type Phase = 'brk' | 'rec' | 'amp';
 /** Display gain so adduction reads on the face (true angle is small; drawn ~3x so near convergence is obvious). */
 const CONV_VISUAL = 3.0;
@@ -39,20 +39,21 @@ export function ConvergenceGame({ ctx, done }: { ctx: MiniGameContext; done: Min
   }, []);
   const challenge = useMemo(() => (ctx.mode === 'practice' ? convergenceChallenge(f, age, rng.fork('q'), ctx.locale) : null), []);
 
-  const [tutorial, setTutorial] = useState(true);
-
-  // The exam room holds the case clock while this overlay is open (see ui-kit useTutorialPause).
-
-  useTutorialPause(ctx, tutorial);
-  const [phase, setPhase] = useState<Phase>('brk');
+  // The how-to opens the first time and from the shell's "How to"; the exam room's case clock is held while it is open.
+  const howTo = useHowTo(ctx, TUT_KEY);
+  const tutorial = howTo.open;
+  // The result goes to the host at the first Record; the review's Done only closes the test.
+  const chart = useRecordOnce(ctx, done);
   const [ampEye, setAmpEye] = useState<Eye>('OD');
   const [marks, setMarks] = useState<{ brk: number | null; rec: number | null; amp: Partial<Record<Eye, number>> }>({ brk: null, rec: null, amp: {} });
   const [trials, setTrials] = useState(1);
   const [say, setSay] = useState<{ id: number; text: string } | null>(null);
-  const [nudge, setNudge] = useNudge();
-  const [debrief, setDebrief] = useState<{ accuracy: number } | null>(null);
+  const [debrief, setDebrief] = useState<{ accuracy: number; seconds: number } | null>(null);
   const [picked, setPicked] = useState<number | null>(null);
   const [flag, setFlag] = useState<Eye | null>(null);
+  /** Each phase is a step of its own, from what has been marked: break, then recovery, then the push-up of each eye. */
+  const phase: Phase = marks.brk == null ? 'brk' : marks.rec == null ? 'rec' : 'amp';
+  const broken = flag !== null;
 
   const max = phase === 'amp' ? PUSHUP_FAR_CM : 40;
   const rootRef = useRef<HTMLDivElement>(null);
@@ -77,11 +78,10 @@ export function ConvergenceGame({ ctx, done }: { ctx: MiniGameContext; done: Min
   pins.current = { brk: marks.brk, rec: marks.rec };
   live.current.phase = phase; live.current.ampEye = ampEye; live.current.max = max; live.current.tutorial = tutorial; live.current.debrief = !!debrief;
   const startAt = useRef(performance.now());
-  const doneRef = useRef(false);
 
   const play = (id: Parameters<typeof audio.play>[0], o?: { volume?: number; pitch?: number }) => audio.play(id, o);
   const speak = (text: string) => setSay({ id: ++live.current.sayId, text });
-  useEffect(() => { rootRef.current?.focus({ preventScroll: true }); }, []);
+  useEffect(() => { if (!tutorial) rootRef.current?.focus({ preventScroll: true }); }, [tutorial]);
 
   const frame = (dt: number): EyeFrame => {
     const L = live.current, k = c.current;
@@ -166,7 +166,7 @@ export function ConvergenceGame({ ctx, done }: { ctx: MiniGameContext; done: Min
   const retry = () => {
     sim.current = new ConvSim(truth); live.current.prev = 'fused';
     resetTarget(40); c.current.fast = 0; c.current.moving = 0;
-    setMarks((m) => ({ ...m, brk: null, rec: null })); setFlag(null); setPhase('brk'); setTrials((n) => n + 1); setSay(null); setNudge('');
+    setMarks((m) => ({ ...m, brk: null, rec: null })); setFlag(null); setTrials((n) => n + 1); setSay(null);
     play('whoosh', { volume: 0.4 });
   };
 
@@ -175,21 +175,26 @@ export function ConvergenceGame({ ctx, done }: { ctx: MiniGameContext; done: Min
     const d = c.current.d, st = sim.current.state;
     const h = handleRef.current?.getBoundingClientRect();
     const burst = () => h && fx.burst(h.left + h.width / 2, h.top, { kind: 'sparks', count: 8, color: '#2257f0' });
-    setNudge('');
+    // the pinned action explains itself while it is blocked; these guards only back it up
     if (phase === 'brk') {
-      if (st !== 'broken') { setNudge(t.nudgeFused); play('error', { volume: 0.5 }); return; }
-      setMarks((m) => ({ ...m, brk: d })); setPhase('rec'); play('lens-click'); burst();
+      if (st !== 'broken') { play('error', { volume: 0.5 }); return; }
+      setMarks((m) => ({ ...m, brk: d })); play('lens-click'); burst();
     } else if (phase === 'rec') {
-      if (st !== 'fused') { setNudge(t.nudgeOut); play('error', { volume: 0.5 }); return; }
+      if (st !== 'fused') { play('error', { volume: 0.5 }); return; }
       setMarks((m) => ({ ...m, rec: d })); play('lens-click'); burst();
-      setPhase('amp'); resetTarget(PUSHUP_FAR_CM); live.current.blurSaid = false; setSay(null);
+      resetTarget(PUSHUP_FAR_CM); live.current.blurSaid = false; setSay(null);
     } else {
       setMarks((m) => ({ ...m, amp: { ...m.amp, [ampEye]: 100 / d } })); play('lens-click', { pitch: 1.2 }); burst();
-      const other = OTHER(ampEye);
-      if (marks.amp[other] == null) { setAmpEye(other); resetTarget(PUSHUP_FAR_CM); live.current.blurSaid = false; setSay(null); }
     }
   };
+  /** Switch the eye of the push-up (the shell's OD | OS switch, and its "Go to the left eye" hand-over). */
   const chooseEye = (e: Eye) => { if (e === ampEye) return; setAmpEye(e); resetTarget(PUSHUP_FAR_CM); live.current.blurSaid = false; setSay(null); play('lens-click', { volume: 0.5 }); };
+  const remeasure = () => {
+    setMarks((m) => ({ ...m, amp: { ...m.amp, [ampEye]: undefined } }));
+    resetTarget(PUSHUP_FAR_CM); live.current.blurSaid = false; setSay(null); play('back', { volume: 0.5 });
+  };
+  /** B / Space press the shell's pinned step action, so a blocked one explains itself the same way as a click. */
+  const pressAction = () => { rootRef.current?.querySelector<HTMLButtonElement>('[data-testid="guide-action"]')?.click(); };
 
   const onKeyDown = (e: KeyboardEvent) => {
     if (tutorial || debrief) return;
@@ -199,14 +204,21 @@ export function ConvergenceGame({ ctx, done }: { ctx: MiniGameContext; done: Min
       e.preventDefault();
     }
     else if (e.key === 'Shift') c.current.slow = true;
-    else if (e.key === 'b' || e.key === 'B') { mark(); e.preventDefault(); }
-    else if ((e.key === ' ' || e.key === 'Enter') && !(e.target as HTMLElement).closest?.('button')) { mark(); e.preventDefault(); }
+    else if (e.key === 'b' || e.key === 'B') { pressAction(); e.preventDefault(); }
+    else if ((e.key === ' ' || e.key === 'Enter') && !(e.target as HTMLElement).closest?.('button')) { pressAction(); e.preventDefault(); }
     else if ((e.key === 'r' || e.key === 'R') && phase !== 'amp') retry();
   };
-  const onKeyUp = (e: KeyboardEvent) => {
-    if ((e.key === 'ArrowLeft' && c.current.hold === -1) || (e.key === 'ArrowRight' && c.current.hold === 1)) c.current.hold = 0;
-    if (e.key === 'Shift') c.current.slow = false;
-  };
+  // the shell passes key presses only: releasing an arrow (or leaving the window) stops the target
+  useEffect(() => {
+    const up = (e: KeyboardEvent) => {
+      if ((e.key === 'ArrowLeft' && c.current.hold === -1) || (e.key === 'ArrowRight' && c.current.hold === 1)) c.current.hold = 0;
+      if (e.key === 'Shift') c.current.slow = false;
+    };
+    const blur = () => { c.current.hold = 0; c.current.slow = false; };
+    window.addEventListener('keyup', up);
+    window.addEventListener('blur', blur);
+    return () => { window.removeEventListener('keyup', up); window.removeEventListener('blur', blur); };
+  }, []);
   const rulerTo = (clientX: number) => {
     const r = trackRef.current!.getBoundingClientRect();
     c.current.td = Math.max(1.5, Math.min(max, ((clientX - r.left) / r.width) * max));
@@ -227,123 +239,108 @@ export function ConvergenceGame({ ctx, done }: { ctx: MiniGameContext; done: Min
   const amp = (e: Eye) => marks.amp[e];
   // scored on the ruler and in dioptres: a 1 cm slip is several dioptres at high amplitudes
   const ampErr = (e: Eye) => (amp(e) == null ? null : { cm: 100 / amp(e)! - 100 / expectedPushupD(amps[e]), d: amp(e)! - expectedPushupD(amps[e]) });
-  const stepsDone = (marks.brk != null ? 1 : 0) + (marks.rec != null ? 1 : 0) + (amp('OD') != null ? 1 : 0) + (amp('OS') != null ? 1 : 0);
-  const canRecord = marks.brk != null && marks.rec != null && amp('OD') != null && amp('OS') != null;
-  const gateHint = marks.brk == null ? t.gateBreak : marks.rec == null ? t.gateRecovery : t.gateAmp;
-  const record = () => {
-    if (!canRecord) { setNudge(gateHint); play('error', { volume: 0.5 }); return; }
-    const k = c.current;
-    const accuracy = convergenceAccuracy({
-      breakErr: marks.brk! - truth.breakCm, recoveryErr: marks.rec! - truth.recoveryCm, breakCm: truth.breakCm, recoveryCm: truth.recoveryCm,
-      ampErr: [ampErr('OD'), ampErr('OS')], fastShare: k.moving > 0 ? k.fast / k.moving : 0, trials,
-    });
-    play('stamp'); setDebrief({ accuracy });
-  };
-  const finish = () => {
-    if (doneRef.current || !debrief) return;
-    doneRef.current = true;
-    const right = challenge && picked === challenge.correct;
-    const accuracy = Math.max(0, Math.min(1, challenge ? 0.65 * debrief.accuracy + 0.35 * (right ? 1 : 0) : debrief.accuracy));
-    play(accuracy > 0.7 ? 'success' : 'select');
-    done({ testId: 'convergence', accuracy, timeMs: Math.round(performance.now() - startAt.current), findings: reportConvergenceFor(f, ctx.patient, ctx.locale), perfect: accuracy >= 0.95 && amp('OD') != null && amp('OS') != null });
-  };
-  const pick = (i: number) => { setPicked(i); if (challenge) { play(i === challenge.correct ? 'success' : 'fail'); if (i !== challenge.correct) fx.shake(0.4, 200); } };
-
-  const hint = tutorial ? t.watchTutorial
-    : phase === 'brk' ? t.hintBreak
-    : phase === 'rec' ? t.hintRecover
-    : t.hintAmp(OTHER(ampEye));
-  const label = phase === 'brk' ? t.lblBreak : phase === 'rec' ? t.lblRecovered : t.lblBlurry;
   const ticks = Array.from({ length: max + 1 }, (_, i) => i);
   const labelEvery = max > 40 ? 10 : 5;
   const h = hofstetter(age);
+  const dir = guideDir(loc);
 
-  return (
-    <div class="mot-root" ref={rootRef} tabIndex={-1} onKeyDown={onKeyDown} onKeyUp={onKeyUp}>
-      <header class="mot-head">
-        <div class="mot-head__title"><Icon name="convergence" size={20} /> {t.convTitle}</div>
-        <p class="mot-head__hint" key={hint} aria-live="polite">{fixBidi(hint, loc)}</p>
-        {phase === 'amp' ? (
-          <div class="mot-seg" role="group" aria-label={t.eyeUnderTest} dir="ltr">
-            {(['OD', 'OS'] as Eye[]).map((e) => (
-              <button key={e} type="button" class={`mot-seg__b${ampEye === e ? ' is-on' : ''}`} aria-pressed={ampEye === e} onClick={() => chooseEye(e)}>{e}{amp(e) != null ? ' ✓' : ''}</button>
-            ))}
-          </div>
-        ) : null}
-        <button type="button" class="mot-help" onClick={() => setTutorial(true)} aria-label={t.showTutorial}><Icon name="info" size={18} /></button>
-      </header>
-      <div class="mot-main mot-main--conv">
-        <div class="mot-wrap">
-          <div class="mot-sayrow" aria-live="polite">{say ? <div class="mot-say" key={say.id} role="status"><span>{ctx.patient.name.split(' ')[0]}</span>{say.text}</div> : null}</div>
-          <div class="mot-stage mot-stage--conv" dir="ltr" style={{ '--mot-skin': SKIN_HEX[ctx.patient.avatar.skin] } as never}>
-            <Face dy={-8} />
-            <EyePair frame={frame} flag={phase === 'amp' || ctx.mode !== 'practice' ? null : flag} covered={phase === 'amp' ? OTHER(ampEye) : null} />
-            <div ref={beamRef} class="mot-beam" aria-hidden="true" />
-            <div ref={cardRef} class="mot-tcard" aria-hidden="true"><span class="mot-tcard__wand" /><span class="mot-tcard__grip" /><div ref={lettersRef} class="mot-tcard__l">E F P T</div><span ref={chipRef} class="mot-tcard__cm mot-num">{t.cm("40.0")}</span></div>
-          </div>
-          <div class="mot-ruler" aria-label={t.rulerAria} dir="ltr">
-            <div class="mot-ruler__eye" aria-hidden="true"><Icon name="eye" size={20} /><small>{phase === 'amp' ? t.rulerEye : t.rulerNose}</small><span ref={readRef} class="mot-ruler__read mot-num">{t.cm("40.0")}</span></div>
-            <div ref={trackRef} class="mot-ruler__track" onPointerDown={(e) => { (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId); c.current.drag = true; rulerTo(e.clientX); rootRef.current?.focus({ preventScroll: true }); }}
-              onPointerMove={(e) => { if (c.current.drag) rulerTo(e.clientX); }} onPointerUp={() => { c.current.drag = false; }} onPointerCancel={() => { c.current.drag = false; }}
-              onWheel={(e) => { e.preventDefault(); c.current.td += Math.sign(e.deltaY) * 0.5; }}>
-              <div class="mot-scale">
-              <div class="mot-ticks" aria-hidden="true">
-                {ticks.map((t) => <i key={t} class={t % labelEvery === 0 ? 'is-l' : t % 5 === 0 ? 'is-m' : ''} style={{ left: `${(t / max) * 100}%` }}>{t % labelEvery === 0 ? <b>{t}</b> : null}</i>)}
-              </div>
-              {marks.brk != null && phase !== 'amp' ? <span class="mot-pin mot-pin--b" style={{ left: `${(marks.brk / max) * 100}%` }}>B {fmt(marks.brk)}</span> : null}
-              {marks.rec != null && phase !== 'amp' ? <span class="mot-pin mot-pin--r" style={{ left: `${(marks.rec / max) * 100}%` }}>R {fmt(marks.rec)}</span> : null}
-              {phase === 'amp' && amp(ampEye) != null ? <span class="mot-pin mot-pin--b" style={{ left: `${(100 / amp(ampEye)! / max) * 100}%` }}>{fmt(amp(ampEye)!)} D</span> : null}
-              <div ref={handleRef} class="mot-handle" role="slider" aria-label={t.sliderAria} aria-valuemin={1.5} aria-valuemax={max} aria-valuenow={Math.round(c.current.td)}>
-                <span class="mot-handle__card">E</span>
-              </div>
-              </div>
+  // ── the step model: the one source of the next-step line, the checklist and the Record gate.
+  // Break and recovery are done with both eyes together (no eye); the push-up is one step per eye.
+  const steps: GuideStepInput[] = [
+    { id: 'brk', label: t.stepBreak, detail: fixBidi(t.detailBreak, loc), done: marks.brk != null, value: marks.brk != null ? t.cm(fmt(marks.brk)) : undefined },
+    { id: 'rec', label: t.stepRecover, detail: fixBidi(t.detailRecover, loc), done: marks.rec != null, value: marks.rec != null ? t.cm(fmt(marks.rec)) : undefined },
+    ...(['OD', 'OS'] as Eye[]).map((e): GuideStepInput => ({
+      id: `${e}:amp`, eye: e, label: t.stepAmp, detail: fixBidi(t.detailAmp(OTHER(e)), loc), done: amp(e) != null, value: amp(e) != null ? `${fmt(amp(e)!)} D` : undefined,
+    })),
+  ];
+  const guide = buildGuide({ steps, eye: ampEye });
+
+  // ── the pinned step action of this state: its name says which point it marks
+  const action: GuideAction | null = phase === 'brk'
+    ? { label: t.actBreak, icon: 'target', step: 'brk', blocked: broken ? null : t.blockedFused, onPress: mark }
+    : phase === 'rec'
+      ? { label: t.actRecover, icon: 'target', step: 'rec', blocked: broken ? t.blockedOut : null, onPress: mark }
+      : amp(ampEye) != null ? null : { label: t.actBlur, icon: 'target', step: `${ampEye}:amp`, onPress: mark };
+  const secondary: GuideAction | null = phase !== 'amp'
+    ? { label: t.repeat, icon: 'refresh', onPress: retry }
+    : amp(ampEye) != null ? { label: t.remeasure(ampEye), icon: 'refresh', onPress: remeasure } : null;
+
+  /** Record: called by the shell, at once when nothing is missing or after "Record anyway". Works with nothing marked. */
+  const resultOf = (accuracy: number, seconds: number, quiz: boolean | null): MiniGameResult => {
+    const a = quiz === null ? accuracy : 0.65 * accuracy + 0.35 * (quiz ? 1 : 0);
+    const acc = Math.max(0, Math.min(1, a));
+    return { testId: 'convergence', accuracy: acc, timeMs: Math.round(seconds * 1000), findings: reportConvergenceFor(f, ctx.patient, ctx.locale), perfect: acc >= 0.95 && amp('OD') != null && amp('OS') != null && quiz !== false };
+  };
+  const record = () => {
+    if (tutorial || debrief) return;
+    const k = c.current;
+    const accuracy = convergenceAccuracy({
+      breakErr: marks.brk == null ? null : marks.brk - truth.breakCm, recoveryErr: marks.rec == null ? null : marks.rec - truth.recoveryCm, breakCm: truth.breakCm, recoveryCm: truth.recoveryCm,
+      ampErr: [ampErr('OD'), ampErr('OS')], fastShare: k.moving > 0 ? k.fast / k.moving : 0, trials,
+    });
+    const seconds = Math.max(0, (performance.now() - startAt.current - howTo.heldMs()) / 1000);
+    play('stamp');
+    setDebrief({ accuracy, seconds });
+    // the result is final here and goes to the chart now; the review after it only explains
+    chart.record(resultOf(accuracy, seconds, null));
+  };
+  /** The review's one Done. In practice the recognition question may still amend the score. */
+  const finish = () => {
+    if (!debrief) return;
+    const quiz = challenge && picked != null ? picked === challenge.correct : null;
+    const r = resultOf(debrief.accuracy, debrief.seconds, quiz);
+    play(r.accuracy > 0.7 ? 'success' : 'select');
+    chart.finish(r);
+  };
+  const pick = (i: number) => { setPicked(i); if (challenge) { play(i === challenge.correct ? 'success' : 'fail'); if (i !== challenge.correct) fx.shake(0.4, 200); } };
+
+  const view = (
+    <div class="mot-wrap">
+      <div class="mot-sayrow" aria-live="polite" dir={dir}>{say ? <div class="mot-say" key={say.id} role="status"><span>{ctx.patient.name.split(' ')[0]}</span>{say.text}</div> : null}</div>
+      <div class="mot-stage mot-stage--conv" dir="ltr" style={{ '--mot-skin': SKIN_HEX[ctx.patient.avatar.skin] } as never}>
+        <Face dy={-8} />
+        <EyePair frame={frame} flag={phase === 'amp' || ctx.mode !== 'practice' ? null : flag} covered={phase === 'amp' ? OTHER(ampEye) : null} />
+        <div ref={beamRef} class="mot-beam" aria-hidden="true" />
+        <div ref={cardRef} class="mot-tcard" aria-hidden="true"><span class="mot-tcard__wand" /><span class="mot-tcard__grip" /><div ref={lettersRef} class="mot-tcard__l">E F P T</div><span ref={chipRef} class="mot-tcard__cm mot-num">{t.cm("40.0")}</span></div>
+      </div>
+      <div class="mot-ruler" aria-label={t.rulerAria} dir="ltr">
+        <div class="mot-ruler__eye" aria-hidden="true"><Icon name="eye" size={20} /><small>{phase === 'amp' ? t.rulerEye : t.rulerNose}</small><span ref={readRef} class="mot-ruler__read mot-num">{t.cm("40.0")}</span></div>
+        <div ref={trackRef} class="mot-ruler__track" onPointerDown={(e) => { (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId); c.current.drag = true; rulerTo(e.clientX); rootRef.current?.focus({ preventScroll: true }); }}
+          onPointerMove={(e) => { if (c.current.drag) rulerTo(e.clientX); }} onPointerUp={() => { c.current.drag = false; }} onPointerCancel={() => { c.current.drag = false; }}
+          onWheel={(e) => { e.preventDefault(); c.current.td += Math.sign(e.deltaY) * 0.5; }}>
+          <div class="mot-scale">
+            <div class="mot-ticks" aria-hidden="true">
+              {ticks.map((t) => <i key={t} class={t % labelEvery === 0 ? 'is-l' : t % 5 === 0 ? 'is-m' : ''} style={{ left: `${(t / max) * 100}%` }}>{t % labelEvery === 0 ? <b>{t}</b> : null}</i>)}
+            </div>
+            {marks.brk != null && phase !== 'amp' ? <span class="mot-pin mot-pin--b" style={{ left: `${(marks.brk / max) * 100}%` }}>B {fmt(marks.brk)}</span> : null}
+            {marks.rec != null && phase !== 'amp' ? <span class="mot-pin mot-pin--r" style={{ left: `${(marks.rec / max) * 100}%` }}>R {fmt(marks.rec)}</span> : null}
+            {phase === 'amp' && amp(ampEye) != null ? <span class="mot-pin mot-pin--b" style={{ left: `${(100 / amp(ampEye)! / max) * 100}%` }}>{fmt(amp(ampEye)!)} D</span> : null}
+            <div ref={handleRef} class="mot-handle" role="slider" aria-label={t.sliderAria} aria-valuemin={1.5} aria-valuemax={max} aria-valuenow={Math.round(c.current.td)}>
+              <span class="mot-handle__card">E</span>
             </div>
           </div>
-          <div class="mot-ctl" dir="ltr">
-            <button type="button" class="mot-hold" {...hold(-1)} aria-label={t.approachAria}><Icon name="chevron-left" size={18} /> {t.approach} <kbd>←</kbd></button>
-            <div class="mot-pace" aria-hidden="true"><span class="mot-pace__bar"><i class="mot-pace__ok" /><i ref={paceRef} /></span><span ref={paceTxt} class="mot-pace__t">still</span></div>
-            <button type="button" class="mot-hold" {...hold(1)} aria-label={t.retreatAria}><kbd>→</kbd> {t.retreat} <Icon name="chevron-right" size={18} /></button>
-            <Button variant="primary" onClick={mark} icon="target" disabled={tutorial || !!debrief}>{label}</Button>
-            {phase !== 'amp' ? <Button variant="ghost" size="sm" icon="refresh" onClick={retry} disabled={tutorial || !!debrief}>{t.repeat}</Button> : null}
-          </div>
         </div>
-        <aside class="mot-panel mot-panel--conv" aria-label={t.measAria}>
-          <p class="mot-eyebrow">{t.planView}</p>
-          <div class="mot-planwrap"><PlanView t={t} bind={(fn) => { planDraw.current = fn; }} /></div>
-          <div class="mot-live" aria-hidden="true">
-            <div><span>{t.liveTarget}</span><b ref={liveRead} class="mot-num">{t.cm("40.0")}</b></div>
-            <div><span>{t.liveDemand}</span><b ref={livePD} class="mot-num" dir="ltr">16 Δ</b></div>
-            <div><span>{t.liveEyes}</span><b ref={liveEyes} data-s="ok">{t.stateFused}</b></div>
-          </div>
-          <p class="mot-eyebrow">{t.measTitle}</p>
-          <dl class="mot-meas">
-            <div><dt>{t.mBreak}</dt><dd class="mot-num">{marks.brk != null ? t.cm(fmt(marks.brk)) : '—'}</dd></div>
-            <div><dt>{t.mRecovery}</dt><dd class="mot-num">{marks.rec != null ? t.cm(fmt(marks.rec)) : '—'}</dd></div>
-            <div><dt>{t.mAmpOD}</dt><dd class="mot-num">{amp('OD') != null ? `${fmt(amp('OD')!)} D` : '—'}</dd></div>
-            <div><dt>{t.mAmpOS}</dt><dd class="mot-num">{amp('OS') != null ? `${fmt(amp('OS')!)} D` : '—'}</dd></div>
-          </dl>
-          <div class="mot-gauge" aria-hidden="true" dir="ltr">
-            <div class="mot-gauge__bar"><i class="z-ok" /><i class="z-mid" /><i class="z-bad" /><span ref={gaugeRef} class="mot-gauge__now" />
-              {marks.brk != null ? <span class="mot-gauge__pin" style={{ left: `${Math.min(100, (marks.brk / 20) * 100)}%` }}>B</span> : null}</div>
-            <p><span>0</span><span>{t.gaugeNormal}</span><span>{t.gaugeReceded}</span><span>20</span></p>
-          </div>
-          <p class="mot-norms">{fixBidi(t.norms(age, fmt(Math.max(h.avg, 0.5)), h.min >= 0.5 ? fmt(h.min) : null), loc)}{' '}{t.normsKeys.map(([k, txt]) => <span key={k}><b dir="ltr">{k}</b>{txt}</span>)}</p>
-        </aside>
       </div>
-      {nudge ? <div class="mot-toast" role="status" key={nudge}>{fixBidi(nudge, loc)}</div> : null}
-      <footer class="mot-foot">
-        <div class="mot-foot__bar"><span class="mot-foot__lab mot-num">{t.measuredLabel(stepsDone)}</span><ProgressBar value={stepsDone} max={4} ariaLabel={t.measuredAria} accent="#2257f0" size="sm" /></div>
-        {!canRecord && !tutorial ? <span class="mot-foot__note" id="mot-gate">{fixBidi(gateHint, loc)}</span> : null}
-        <Button variant="primary" icon="check" onClick={record} disabled={tutorial || !!debrief || !canRecord} aria-describedby={canRecord ? undefined : 'mot-gate'}>{t.recordFindings}</Button>
-      </footer>
-      {tutorial ? <Tutorial t={t} loc={loc} eyebrow={t.convTutEyebrow} steps={t.convSteps.map((s, i) => ({ ...s, target: STEP_TARGETS[i] }))} onClose={() => { setTutorial(false); rootRef.current?.focus({ preventScroll: true }); }} /> : null}
-      {debrief ? (
-        <Debrief t={t} loc={loc} title={t.convTutEyebrow} score={debrief.accuracy} challenge={challenge} picked={picked} onPick={pick} onFinish={finish} finishLabel={ctx.mode === 'practice' ? t.finish : t.writeToChart}>
+    </div>
+  );
+
+  return (
+    <GuideShell
+      ctx={ctx} class={`mot-root mot-root--conv${ctx.reducedMotion ? ' is-rm' : ''}`} rootRef={rootRef} onKeyDown={onKeyDown}
+      title={t.convTitle} icon="convergence"
+      guide={guide}
+      howTo={howTo}
+      tutorial={<Tutorial t={t} loc={loc} eyebrow={t.convTutEyebrow} steps={t.convSteps} onClose={() => { howTo.close(); rootRef.current?.focus({ preventScroll: true }); }} />}
+      eye={phase === 'amp' ? { value: ampEye, onChange: chooseEye } : undefined}
+      action={action} secondary={secondary} onRecord={record}
+      view={view} controlsLabel={t.measAria} busy={!!debrief}
+      overlay={debrief ? (
+        <Debrief t={t} loc={loc} title={t.convTutEyebrow} score={debrief.accuracy} challenge={challenge} picked={picked} onPick={pick} onDone={finish}>
           <table class="mot-cmp">
             <thead><tr><th /><th>{t.cmp.you}</th><th>{t.cmp.actual}</th></tr></thead>
             <tbody>
-              <tr><th>{t.mBreak}</th><td>{t.cm(fmt(marks.brk!))}</td><td>{t.cm(fmt(truth.breakCm))}</td></tr>
-              <tr><th>{t.mRecovery}</th><td>{t.cm(fmt(marks.rec!))}</td><td>{t.cm(fmt(truth.recoveryCm))}</td></tr>
+              <tr><th>{t.mBreak}</th><td>{marks.brk != null ? t.cm(fmt(marks.brk)) : t.cmp.notMeasured}</td><td>{t.cm(fmt(truth.breakCm))}</td></tr>
+              <tr><th>{t.mRecovery}</th><td>{marks.rec != null ? t.cm(fmt(marks.rec)) : t.cmp.notMeasured}</td><td>{t.cm(fmt(truth.recoveryCm))}</td></tr>
               {(['OD', 'OS'] as Eye[]).map((e) => (
                 <tr key={e}><th>{t.cmp.ampOf(e)}</th><td>{amp(e) != null ? `${fmt(amp(e)!)} D` : t.cmp.notMeasured}</td><td>{amps[e] < 1.6 ? `≤ ${fmt(Math.max(amps[e], 1.5))}` : fmt(amps[e])} D</td></tr>
               ))}
@@ -351,6 +348,35 @@ export function ConvergenceGame({ ctx, done }: { ctx: MiniGameContext; done: Min
           </table>
         </Debrief>
       ) : null}
-    </div>
+    >
+      {/* the target is moved with these: the control of the break, recovery and push-up steps */}
+      <div class="mot-ctl" dir="ltr" {...guideTarget('brk', 'rec', 'OD:amp', 'OS:amp')}>
+        <button type="button" class="mot-hold" {...hold(-1)} aria-label={t.approachAria}><Icon name="chevron-left" size={18} /> {t.approach} <kbd>←</kbd></button>
+        <button type="button" class="mot-hold" {...hold(1)} aria-label={t.retreatAria}><kbd>→</kbd> {t.retreat} <Icon name="chevron-right" size={18} /></button>
+        <div class="mot-pace" aria-hidden="true"><span class="mot-pace__bar"><i class="mot-pace__ok" /><i ref={paceRef} /></span><span ref={paceTxt} class="mot-pace__t">still</span></div>
+      </div>
+      <div class="mot-panel--conv">
+        <p class="mot-eyebrow">{t.measTitle}</p>
+        <dl class="mot-meas" dir={dir}>
+          <div><dt>{t.mBreak}</dt><dd class="mot-num">{marks.brk != null ? t.cm(fmt(marks.brk)) : '—'}</dd></div>
+          <div><dt>{t.mRecovery}</dt><dd class="mot-num">{marks.rec != null ? t.cm(fmt(marks.rec)) : '—'}</dd></div>
+          <div><dt>{t.mAmpOD}</dt><dd class="mot-num">{amp('OD') != null ? `${fmt(amp('OD')!)} D` : '—'}</dd></div>
+          <div><dt>{t.mAmpOS}</dt><dd class="mot-num">{amp('OS') != null ? `${fmt(amp('OS')!)} D` : '—'}</dd></div>
+        </dl>
+        <div class="mot-live" aria-hidden="true" dir={dir}>
+          <div><span>{t.liveTarget}</span><b ref={liveRead} class="mot-num">{t.cm("40.0")}</b></div>
+          <div><span>{t.liveDemand}</span><b ref={livePD} class="mot-num" dir="ltr">16 Δ</b></div>
+          <div><span>{t.liveEyes}</span><b ref={liveEyes} data-s="ok">{t.stateFused}</b></div>
+        </div>
+        <p class="mot-eyebrow">{t.planView}</p>
+        <div class="mot-planwrap" dir="ltr"><PlanView t={t} bind={(fn) => { planDraw.current = fn; }} /></div>
+        <div class="mot-gauge" aria-hidden="true" dir="ltr">
+          <div class="mot-gauge__bar"><i class="z-ok" /><i class="z-mid" /><i class="z-bad" /><span ref={gaugeRef} class="mot-gauge__now" />
+            {marks.brk != null ? <span class="mot-gauge__pin" style={{ left: `${Math.min(100, (marks.brk / 20) * 100)}%` }}>B</span> : null}</div>
+          <p><span>0</span><span>{t.gaugeNormal}</span><span>{t.gaugeReceded}</span><span>20</span></p>
+        </div>
+        <p class="mot-norms" dir={dir}>{fixBidi(t.norms(age, fmt(Math.max(h.avg, 0.5)), h.min >= 0.5 ? fmt(h.min) : null), loc)}{' '}{t.normsKeys.map(([k, txt]) => <span key={k}><b dir="ltr">{k}</b>{txt}</span>)}</p>
+      </div>
+    </GuideShell>
   );
 }

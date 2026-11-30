@@ -64,12 +64,13 @@ export function PrismBar({ prism, onChange, sound }: PrismBarProps) {
       </div>
       <div class="cvt-prism__row cvt-prism__row--bases" role="radiogroup" aria-label={t.baseGroup}>
         {BASES.map((b) => (
-          <button key={b.id} type="button" role="radio" aria-checked={prism.base === b.id} class={`cvt-chip${prism.base === b.id ? ' is-on' : ''}`} onClick={() => setBase(b.id)} title={t.baseTitles[b.id]}>
-            <span class="cvt-chip__arrow" aria-hidden="true">{b.arrow}</span>{t.bases[b.id]}
+          <button key={b.id} type="button" role="radio" aria-checked={prism.base === b.id} aria-label={t.baseTitles[b.id]} class={`cvt-chip${prism.base === b.id ? ' is-on' : ''}`} onClick={() => setBase(b.id)} title={t.baseTitles[b.id]}>
+            <span class="cvt-chip__arrow" aria-hidden="true">{b.arrow}</span>
+            <span class="cvt-chip__long">{t.bases[b.id]}</span><span class="cvt-chip__short" aria-hidden="true">{b.id}</span>
           </button>
         ))}
       </div>
-      <div class="cvt-prism__row" role="radiogroup" aria-label={t.prismEyeGroup}>
+      <div class="cvt-prism__row cvt-prism__row--eye" role="radiogroup" aria-label={t.prismEyeGroup}>
         <span class="cvt-prism__lab"><Icon name="eye" size={13} /> <span class="cvt-lab-t">{t.prismHeldOver}</span></span>
         {(['OD', 'OS'] as Eye[]).map((e) => (
           <button key={e} type="button" role="radio" aria-checked={prism.eye === e} class={`cvt-chip${prism.eye === e ? ' is-on' : ''}`} onClick={() => setEye(e)}>{e}</button>

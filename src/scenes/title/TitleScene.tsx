@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
-import type { SceneProps } from '@core';
+import { convertAcuityText, unitsOf, type SceneProps } from '@core';
 import { Backdrop, Button, Icon, Modal, useReducedMotion, useSignal, useStrings } from '@ui-kit';
 import { S } from './strings';
 import { Intro } from './Intro';
@@ -199,7 +199,7 @@ export function TitleScene({ services }: SceneProps) {
           <div class="ttl-card ttl-card--va" aria-hidden="true">
             <span class="ttl-card__k">{t.chipAcuityLabel}</span>
             <span class="ttl-card__row">
-              <b class="ttl-card__num lm-num">{t.chipAcuityValue}</b>
+              <b class="ttl-card__num lm-num" dir="ltr">{convertAcuityText(t.chipAcuityValue, unitsOf(settings))}</b>
               <span class="ttl-tag ttl-tag--green"><i />{t.tagNormal}</span>
             </span>
           </div>

@@ -20,6 +20,8 @@ same code: English, and Hebrew (`VITE_LOCALE=he`; `?lang=he` / `?lang=en` switch
   candle or serif motifs.
 * No player-facing mention of sins or vices (see `docs/GAME_DESIGN.md`).
 * Clinical content must be correct: "an optometrist must nod, not wince."
+* **Units: metric / Israeli by default** (acuity 6/6, distances in m and cm) in both editions; US notation
+  (20/20, feet) only through the Settings switch. Convert at display time with `src/core/units.ts`.
 
 ## Commands
 

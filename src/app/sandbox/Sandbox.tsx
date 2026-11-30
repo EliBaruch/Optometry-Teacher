@@ -1,6 +1,6 @@
 import { render, type ComponentType } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { buildFindings, type GameServices, type MiniGameModule, type MiniGameResult, type PatientProfile } from '@core';
+import { buildFindings, unitsOf, type GameServices, type MiniGameModule, type MiniGameResult, type PatientProfile } from '@core';
 import { ServicesProvider } from '@ui-kit';
 import { discoverPlugins } from '../discover';
 import { Shell } from '../Shell';
@@ -104,7 +104,7 @@ function MiniGameHarness(props: { services: GameServices; mg: MiniGameModule; ca
     setResult(null);
     const cleanup = props.mg.mount(host.current!, {
       testId: props.mg.id, patient, findings, mode: kase ? 'case' : 'practice', difficulty: props.difficulty,
-      rng, audio: s.audio, fx: s.fx, reducedMotion: false, locale: s.locale,
+      rng, audio: s.audio, fx: s.fx, reducedMotion: false, locale: s.locale, units: unitsOf(s.settings.get()),
     }, (r) => setResult(r));
     return cleanup;
   }, [run]);

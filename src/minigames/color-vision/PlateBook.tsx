@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'preact/hooks';
 import { blit } from './paint';
 import type { EyeVision } from './plates';
 import type { PlateStore } from './store';
+import { isScreeningPlate } from './clinical';
 import { T } from './strings';
 import type { Locale } from '@core';
 
@@ -41,7 +42,7 @@ export function PlateBook({ store, index, direction, reducedMotion, label, local
       <div class="cv-book__under" aria-hidden="true" />
       <div key={index} class={`cv-page ${anim}`}>
         <div class="cv-page__folio" aria-hidden="true">
-          <span dir="auto">{index === 0 ? t.folioDemo : t.folioPlate(index + 1)}</span>
+          <span dir="auto">{index === 0 ? t.folioDemo : t.folioPlate(index + 1)}{isScreeningPlate(store.plates[index]?.kind) && <b class="cv-page__star"> ★ {t.screenMark}</b>}</span>
           <span class="cv-page__of">{index + 1} / {total}</span>
         </div>
         <PlateCanvas store={store} index={index} label={label} />

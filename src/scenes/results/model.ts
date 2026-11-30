@@ -1,5 +1,5 @@
 import {
-  TEST_CATALOG, URGENCIES, pickStrings, testText, type Locale,
+  DEFAULT_UNITS, TEST_CATALOG, URGENCIES, caseInUnits, convertAcuityText, diagnosisInUnits, pickStrings, testText, type Locale, type UnitSystem,
   type CaseSession, type ClinicalCase, type Confidence, type Diagnosis, type DiagnosisId, type HistoryCategory,
   type Eye, type PatientFindings, type RevealedFinding, type ScoreBreakdown, type TestId, type Urgency,
 } from '@core';
@@ -177,9 +177,17 @@ export interface ReviewInput {
   /** Route param says the clock ran out (session may already be gone). */
   timeout?: boolean;
   locale?: Locale;
+  /** Acuity notation and distances for every text of the review (Settings). */
+  units?: UnitSystem;
 }
 
-export function buildReview({ kase, session, diagnosis, timeout, locale = 'en' }: ReviewInput): ReviewModel {
+export function buildReview({ kase: raw, session, diagnosis: rawDiagnosis, timeout, locale = 'en', units = DEFAULT_UNITS }: ReviewInput): ReviewModel {
+  // The words the player reads, in the chosen units; ids and clinical data are the case's own.
+  const kase = caseInUnits(raw, units);
+  const diagnosis = (id: DiagnosisId) => {
+    const d = rawDiagnosis(id);
+    return d ? diagnosisInUnits(d, units) : undefined;
+  };
   const sub = session?.caseId === kase.id ? session.submitted : undefined;
   const sess = session?.caseId === kase.id ? session : null;
   const failed = sess?.failed ?? (timeout ? 'timeout' : undefined);
@@ -219,7 +227,7 @@ export function buildReview({ kase, session, diagnosis, timeout, locale = 'en' }
     missedTests,
     unnecessaryTests,
     unaskedKey,
-    clinchers: pickClinchers(kase, sess, correctDx, 2, locale),
+    clinchers: pickClinchers(kase, sess, correctDx, 2, locale).map((c) => ({ ...c, value: convertAcuityText(c.value, units) })),
     cleanWorkup: !missedTests.length && !unnecessaryTests.length && !unaskedKey.length,
   };
 }

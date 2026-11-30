@@ -1,7 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import type { Eye, Locale } from '@core';
-import { Button, Kbd } from '@ui-kit';
+import { Button, Kbd, ReviewDone } from '@ui-kit';
 import { drawEye, type EyeState } from '@render';
 import type { Challenge } from './practice';
 import { fixBidi, type S } from './strings';
@@ -122,69 +122,18 @@ export function Face({ dy = 0 }: { dy?: number }) {
   );
 }
 
-/** Auto-clearing status nudge (timer cleaned on unmount). */
-export function useNudge(ms = 4200): [string, (t: string) => void] {
-  const [text, setText] = useState('');
-  const timer = useRef(0);
-  useEffect(() => () => clearTimeout(timer.current), []);
-  return [text, (t: string) => { clearTimeout(timer.current); setText(t); if (t) timer.current = window.setTimeout(() => setText(''), ms); }];
-}
-
-export interface TutStep { title: string; body: string; keys: string[]; /** CSS selector (within the game) the step spotlights */ target?: string }
-interface Spot { x: number; y: number; w: number; h: number }
+export interface TutStep { title: string; body: string; keys: string[] }
 /**
- * Skippable micro-tutorial. Each step cuts a spotlight hole around the control it describes (no blur, light dim)
- * and docks its card beside it, so the instrument stays visible. Esc skips.
+ * The how-to: a short card per idea, opened by the shell's "How to" button (and the first time the test opens).
+ * Skippable; Escape closes it (the shell handles that).
  */
-export function Tutorial({ t, loc, eyebrow, steps, onClose, onStep }: { t: Tx; loc: Locale; eyebrow: string; steps: TutStep[]; onClose: () => void; onStep?: (i: number) => void }) {
+export function Tutorial({ t, loc, eyebrow, steps, onClose }: { t: Tx; loc: Locale; eyebrow: string; steps: TutStep[]; onClose: () => void }) {
   const [i, setI] = useState(0);
-  const [spot, setSpot] = useState<Spot | null>(null);
-  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
-  const ov = useRef<HTMLDivElement>(null);
-  const card = useRef<HTMLDivElement>(null);
   const s = steps[i]!;
   const last = i === steps.length - 1;
-  const closeRef = useRef(onClose);
-  closeRef.current = onClose;
-  // Esc skips even if focus has not reached the dialog yet
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); closeRef.current(); } };
-    window.addEventListener('keydown', k, true);
-    return () => window.removeEventListener('keydown', k, true);
-  }, []);
-  useLayoutEffect(() => {
-    onStep?.(i);
-    let raf = 0, tm = 0;
-    const measure = () => {
-      const o = ov.current, c = card.current;
-      if (!o || !c) return;
-      const root = o.parentElement!, O = o.getBoundingClientRect();
-      const t = s.target ? root.querySelector<HTMLElement>(s.target) : null;
-      const r = t?.getBoundingClientRect();
-      const cw = c.offsetWidth, ch = c.offsetHeight, m = 12;
-      if (!r || r.width < 4 || r.height < 4) { setSpot(null); setPos({ left: (O.width - cw) / 2, top: (O.height - ch) / 2 }); return; }
-      const sp = { x: r.left - O.left - 5, y: r.top - O.top - 5, w: r.width + 10, h: r.height + 10 };
-      setSpot(sp);
-      const clampX = (x: number) => Math.max(m, Math.min(O.width - cw - m, x));
-      const clampY = (y: number) => Math.max(m, Math.min(O.height - ch - m, y));
-      const cx = clampX(sp.x + sp.w / 2 - cw / 2), cy = clampY(sp.y + sp.h / 2 - ch / 2);
-      // narrow screens: park the card at the far edge, away from the highlighted control and the instrument it drives
-      if (O.width <= 560) { setPos({ left: cx, top: sp.y + sp.h / 2 > O.height / 2 ? m : O.height - ch - m }); return; }
-      if (O.height - (sp.y + sp.h) >= ch + m * 2) setPos({ left: cx, top: sp.y + sp.h + m });
-      else if (sp.y >= ch + m * 2) setPos({ left: cx, top: sp.y - ch - m });
-      else if (O.width - (sp.x + sp.w) >= cw + m * 2) setPos({ left: sp.x + sp.w + m, top: cy });
-      else if (sp.x >= cw + m * 2) setPos({ left: sp.x - cw - m, top: cy });
-      else setPos({ left: cx, top: O.height - ch - m });
-    };
-    measure();
-    raf = requestAnimationFrame(() => { measure(); tm = window.setTimeout(measure, 120); });
-    window.addEventListener('resize', measure);
-    return () => { cancelAnimationFrame(raf); clearTimeout(tm); window.removeEventListener('resize', measure); };
-  }, [i]);
   return (
-    <div ref={ov} class={`mot-overlay mot-overlay--tut${spot ? ' has-spot' : ''}`} role="dialog" aria-modal="true" aria-labelledby="mot-tut-title">
-      {spot ? <div class="mot-spot" style={{ left: `${spot.x}px`, top: `${spot.y}px`, width: `${spot.w}px`, height: `${spot.h}px` }} aria-hidden="true" /> : null}
-      <div ref={card} class="mot-card mot-card--tut" key={i} style={pos ? { left: `${pos.left}px`, top: `${pos.top}px` } : { visibility: 'hidden' }}>
+    <div class="mot-overlay mot-overlay--tut" role="dialog" aria-modal="true" aria-labelledby="mot-tut-title">
+      <div class="mot-card mot-card--tut" key={i}>
         <p class="mot-eyebrow">{eyebrow} · {i + 1}/{steps.length}</p>
         <h3 id="mot-tut-title" class="mot-card__title">{s.title}</h3>
         <p class="mot-card__body">{fixBidi(s.body, loc)}</p>
@@ -226,10 +175,10 @@ export function ChallengeBox({ t, loc, c, picked, onPick }: { t: Tx; loc: Locale
   );
 }
 
-export function Debrief({ t, loc, title, score, children, challenge, picked, onPick, onFinish, finishLabel }: {
-  t: Tx; loc: Locale; title: string; score: number; children: ComponentChildren; challenge: Challenge | null; picked: number | null; onPick: (i: number) => void; onFinish: () => void; finishLabel: string;
+/** The review after Record: the score, the comparison, the practice quiz, and ONE plain Done. */
+export function Debrief({ t, loc, title, score, children, challenge, picked, onPick, onDone }: {
+  t: Tx; loc: Locale; title: string; score: number; children: ComponentChildren; challenge: Challenge | null; picked: number | null; onPick: (i: number) => void; onDone: () => void;
 }) {
-  const ready = !challenge || picked != null;
   return (
     <div class="mot-overlay mot-overlay--scroll" role="dialog" aria-modal="true" aria-label={title}>
       <div class="mot-card mot-card--wide">
@@ -237,9 +186,8 @@ export function Debrief({ t, loc, title, score, children, challenge, picked, onP
         <div class="mot-score"><span class="mot-num">{Math.round(score * 100)}</span><small>{t.techniqueSuffix}</small></div>
         {children}
         {challenge ? <ChallengeBox t={t} loc={loc} c={challenge} picked={picked} onPick={onPick} /> : null}
-        <div class="mot-card__actions">
-          <Button variant="primary" trailingIcon="check" disabled={!ready} onClick={onFinish} autoFocus={!challenge}>{finishLabel}</Button>
-        </div>
+        {/* The result is already recorded: one plain Done ends the review. */}
+        <ReviewDone locale={loc} onDone={onDone} />
       </div>
     </div>
   );

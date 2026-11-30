@@ -1,8 +1,8 @@
-/** First-run micro-tutorial, practice challenge card and the "charted" stamp. */
+/** The how-to, the practice challenge card and the case review (after Record; each ends with one Done). */
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { Button, Icon, type IconName } from '@ui-kit';
+import { Button, Icon, ReviewDone, type IconName } from '@ui-kit';
 import type { Challenge } from './challenge';
-import { useT } from './strings';
+import { useLoc, useT } from './strings';
 
 export interface TutorialStep {
   icon: IconName;
@@ -46,9 +46,11 @@ export function ChallengeCard(props: {
   /** Technique notes shown under the summary */
   notes?: string[];
   onAnswer(correct: boolean): void;
-  onFinish(): void;
+  /** The review's one Done (the result was recorded at Record). */
+  onDone(): void;
 }) {
   const t = useT();
+  const loc = useLoc();
   const [picked, setPicked] = useState<number | null>(null);
   const c = props.challenge;
   const firstRef = useRef<HTMLDivElement>(null);
@@ -99,24 +101,23 @@ export function ChallengeCard(props: {
             <b>{picked === c.answer ? t.exactly : t.notQuite}</b> {c.explain}
           </div>
         )}
-        {picked !== null && (
-          <div class="va-quiz__actions">
-            <Button variant="primary" icon="check" onClick={props.onFinish}>{t.finish}</Button>
-          </div>
-        )}
+        {picked !== null && <ReviewDone locale={loc} onDone={props.onDone} />}
       </div>
     </div>
   );
 }
 
-export function ChartedStamp(props: { lines: string[] }) {
+/** Case mode: what was charted, then one Done. */
+export function ChartedReview(props: { lines: string[]; onDone(): void }) {
   const t = useT();
+  const loc = useLoc();
   return (
-    <div class="va-overlay va-overlay--clear" aria-live="polite">
-      <div class="va-stamp">
+    <div class="va-overlay" role="dialog" aria-modal="true" aria-label={t.charted}>
+      <div class="va-stamp va-review">
         <div class="va-stamp__ring"><Icon name="check" size={34} /></div>
         <div class="va-stamp__title">{t.charted}</div>
-        {props.lines.map((l) => <div key={l} class="va-stamp__line">{l}</div>)}
+        {props.lines.map((l) => <div key={l} class="va-stamp__line"><bdi>{l}</bdi></div>)}
+        <ReviewDone locale={loc} onDone={props.onDone} />
       </div>
     </div>
   );

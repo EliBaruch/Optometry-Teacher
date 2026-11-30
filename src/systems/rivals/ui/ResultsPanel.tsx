@@ -4,7 +4,7 @@
  * describe the last case there).
  */
 import { useState } from 'preact/hooks';
-import { testText, type GameServices, type Grade, type TestId } from '@core';
+import { convertAcuityText, testText, unitsOf, type GameServices, type Grade, type TestId } from '@core';
 import { GRADE_COLOR, GlassPanel, Icon, isIconName, useLocale, useSfx, useSignal, useStrings } from '@ui-kit';
 import { S, rivalText } from '../strings';
 import { ACCENT } from '../controller';
@@ -37,6 +37,8 @@ function CasePanel({ services, routeId }: { services: GameServices; routeId: str
   const locale = useLocale();
   const session = useSignal(services.session.state);
   const settings = useSignal(services.settings);
+  /** Lessons quote the case's acuity; shown in the chosen notation. */
+  const cv = (text: string) => convertAcuityText(text, unitsOf(settings));
   const last = state.last;
   if (!last) return null;
   // Only about the patient just finished: the live session must be this case (or, on the results
@@ -120,8 +122,8 @@ function CasePanel({ services, routeId }: { services: GameServices; routeId: str
                   {quip && <q class="rv-quip">{quip}</q>}
                   {r.result.slip && (
                     <span class="rv-slip">
-                      <span class="rv-slip__what">{r.result.slip.text}</span>
-                      <span class="rv-slip__pearl"><Icon name="info" size={13} /> <span><b>{t.teachingPoint}</b> {r.result.slip.lesson}</span></span>
+                      <span class="rv-slip__what">{cv(r.result.slip.text)}</span>
+                      <span class="rv-slip__pearl"><Icon name="info" size={13} /> <span><b>{t.teachingPoint}</b> {cv(r.result.slip.lesson)}</span></span>
                     </span>
                   )}
                 </div>

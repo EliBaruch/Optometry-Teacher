@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { dayKey, type SceneProps } from '@core';
+import { convertAcuityText, dayKey, type SceneProps } from '@core';
 import {
   Button, CountUp, GlassPanel, IconButton, ProgressBar, Screen, useReducedMotion, useRegistry, useStrings,
 } from '@ui-kit';
@@ -9,6 +9,7 @@ import {
   collectable, ratePerHour, salutation, skillOf,
 } from '../logic';
 import { pearlsFor } from '../pearls';
+import { useUnits } from './units';
 import { S } from '../strings';
 import { GiftBox } from './GiftBox';
 import { GiftCalendar } from './GiftCalendar';
@@ -59,6 +60,7 @@ export function LoungeScene({ services }: SceneProps) {
     }
   }, [quiet]);
 
+  const units = useUnits();
   const pearls = useMemo(() => pearlsFor(diagnoses, services.learning, dayKey(now)), [diagnoses, dayKey(now)]);
   const pearl = pearls.length ? pearls[((tip % pearls.length) + pearls.length) % pearls.length] : null;
 
@@ -239,7 +241,7 @@ export function LoungeScene({ services }: SceneProps) {
             {pearl ? (
               <figure class="cf-pearl" key={pearl.diagnosisId + tip} aria-live="polite">
                 <span class={`cf-pearl__tag cf-pearl__tag--${pearl.reason}`}>{t.reason[pearl.reason]}</span>
-                <blockquote class="cf-pearl__text">{pearl.text}</blockquote>
+                <blockquote class="cf-pearl__text">{convertAcuityText(pearl.text, units)}</blockquote>
                 <figcaption class="lm-muted cf-card__tiny">
                   {t.ofN(((tip % pearls.length) + pearls.length) % pearls.length + 1, pearls.length)}
                 </figcaption>

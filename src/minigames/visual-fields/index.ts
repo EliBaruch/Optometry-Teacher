@@ -21,7 +21,7 @@ const visualFields: MiniGameModule = {
   text: { he: VF_TEXT },
   mount(host, ctx, done) {
     let called = false;
-    const finish = (r: MiniGameResult) => {
+    const once = (r: MiniGameResult) => {
       if (called) return;
       called = true;
       done(r);
@@ -29,7 +29,7 @@ const visualFields: MiniGameModule = {
     const root = document.createElement('div');
     root.className = 'vf-host';
     host.appendChild(root);
-    render(h(Game, { ctx, finish }), root);
+    render(h(Game, { ctx, done: once }), root);
     return () => {
       render(null, root);
       root.remove();

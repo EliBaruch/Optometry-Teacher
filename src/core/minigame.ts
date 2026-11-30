@@ -9,7 +9,7 @@ export type { TestId } from './tests';
 export interface RevealedFinding {
   /** e.g. "VA sc", "IOP", "Cup:disc" */
   label: string;
-  /** e.g. "20/80", "48 mmHg", "0.8" */
+  /** e.g. "20/80", "48 mmHg", "0.8". Acuity in a canonical Snellen form; shown through convertAcuityText (core/units.ts). */
   value: string;
   eye?: Eye | 'OU';
   flag: 'normal' | 'abnormal' | 'critical';
@@ -40,6 +40,15 @@ export interface MiniGameContext {
   reducedMotion: boolean;
   /** Edition language — mini-games render their own text in it. */
   locale: import('./i18n').Locale;
+  /**
+   * The player's units (Settings): acuity as 6/x ('metric') or 20/x ('us'), distances in m/cm or ft/in.
+   * Absent means DEFAULT_UNITS ('metric'): read it as `ctx.units ?? DEFAULT_UNITS`. Mini-games show
+   * acuity with `formatAcuity` / `snellen` and distances with `formatDistance` (core/units.ts).
+   * Chart values (`RevealedFinding.value`, also built by `report()`, which has no ctx) should stay in one
+   * canonical form: the exam room converts them for display with `convertAcuityText`, so a saved chart
+   * follows the setting when the player changes it.
+   */
+  units?: import('./units').UnitSystem;
   /**
    * Tell the host that the game's how-to overlay (tutorial) opened or closed. While it is open the
    * exam room holds the case clock, so reading a first lesson never costs an emergency countdown.

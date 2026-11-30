@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
 import { EYES, type Eye } from '@core';
-import { Button, CountUp, Icon } from '@ui-kit';
+import { Button, CountUp, Icon, ReviewDone } from '@ui-kit';
 import type { Challenge } from './practice';
 import { fmtRx } from './optics';
 import { reflexShort } from './report';
@@ -84,6 +84,7 @@ function EyeRow(p: { a: EyeAssess }) {
 
 export function Debrief(p: { assessment: Assessment; practice: boolean; challengeCorrect: boolean | null; answer?: string; onDone: () => void }) {
   const t = useT();
+  const loc = useLoc();
   const a = p.assessment;
   return (
     <div class="rt-overlay" role="dialog" aria-modal="true" aria-labelledby="rt-db-title">
@@ -101,9 +102,8 @@ export function Debrief(p: { assessment: Assessment; practice: boolean; challeng
         <div class="rt-db__rows">{EYES.map((e: Eye) => <EyeRow key={e} a={a.eyes[e]} />)}</div>
         {p.practice && p.answer && <p class="rt-db__ans">{p.answer}</p>}
         <p class="rt-db__tip">{t.dbTip}</p>
-        <div class="rt-card__actions">
-          <Button variant="primary" icon="check" onClick={p.onDone} autoFocus>{t.dbDone}</Button>
-        </div>
+        {/* The result is already recorded: one plain Done ends the review. */}
+        <ReviewDone locale={loc} onDone={p.onDone} />
       </div>
     </div>
   );

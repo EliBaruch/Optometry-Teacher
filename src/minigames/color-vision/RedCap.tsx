@@ -1,8 +1,6 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
-import type { AudioPort, Eye, Locale, PatientFindings } from '@core';
+import type { Eye, Locale } from '@core';
 import { T } from './strings';
-import { Button } from '@ui-kit';
-import { redSaturationPct } from './clinical';
+import { Button, GuideWhy } from '@ui-kit';
 import { Dial } from './Dial';
 
 export interface RedCapResult {
@@ -74,101 +72,67 @@ function Cap(props: { tint: string; lifted: boolean }) {
   );
 }
 
-export interface RedCapProps {
-  findings: PatientFindings;
-  audio: AudioPort;
-  initial: RedCapResult & { shown: Eye[] };
-  onClose: (r: RedCapResult & { shown: Eye[] }) => void;
-  say: (text: string) => void;
-  locale?: Locale;
+/** The red-cap comparison so far: which eyes have seen the cap, the dial, the recorded match. */
+export interface CapState {
+  shown: Eye[];
+  active: Eye | null;
+  dial: number;
+  match?: number;
+  feedback: string;
 }
+export const freshCap = (): CapState => ({ shown: [], active: null, dial: 100, feedback: '' });
 
-/** Red-cap desaturation comparison + saturation-matching dial. */
-export function RedCap({ findings, audio, initial, onClose, say, locale = 'en' }: RedCapProps) {
+/** The view while the red cap is out: the cap on its stand and the two swatches (reference, duller eye). */
+export function RedCapView({ cap, locale = 'en' }: { cap: CapState; locale?: Locale }) {
   const t = T(locale);
-  const [shown, setShown] = useState<Eye[]>(initial.shown);
-  const [active, setActive] = useState<Eye | null>(null);
-  const [dial, setDial] = useState(initial.match ?? 100);
-  const [recorded, setRecorded] = useState<number | undefined>(initial.match);
-  const [feedback, setFeedback] = useState<string>('');
-  const timer = useRef<ReturnType<typeof setTimeout>>();
-  const pct = { OD: redSaturationPct(findings.colorVision.OD), OS: redSaturationPct(findings.colorVision.OS) };
-  const target = Math.min(pct.OD, pct.OS);
-  const both = shown.length === 2;
-
-  useEffect(() => () => clearTimeout(timer.current), []);
-
-  const present = (eye: Eye) => {
-    audio.play('whoosh', { volume: 0.4, pitch: eye === 'OD' ? 1.1 : 0.95 });
-    setActive(eye);
-    const next = shown.includes(eye) ? shown : [...shown, eye];
-    setShown(next);
-    let text = t.capEye(eye, capRemark(pct[eye], locale));
-    if (next.length === 2) {
-      if (pct.OD === pct.OS) text += t.capBothSame;
-      else text += t.capDuller(pct.OD < pct.OS);
-    }
-    say(text);
-  };
-
-  const turn = (v: number) => {
-    setDial(v);
-    audio.play('dial', { volume: 0.3, pitch: 0.8 + v / 250 });
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => setFeedback(matchRemark(v, target, locale).text), 380);
-  };
-
-  const record = () => {
-    audio.play('lens-click');
-    setRecorded(dial);
-  };
-
-  const close = () => onClose({ done: both, match: recorded, shown });
-
   return (
-    <div class="cv-overlay" role="dialog" aria-modal="true" aria-labelledby="cv-cap-title">
-      <div class="cv-sheetpanel cv-capstep">
-        <header class="cv-sheetpanel__head">
-          <div class="cv-eyebrow">{t.capEyebrow}</div>
-          <h3 id="cv-cap-title" class="cv-sheetpanel__title">{t.capTitle}</h3>
-          <p class="cv-sheetpanel__sub">{t.capSub}</p>
-        </header>
-        <div class="cv-capstep__body">
-          <div class="cv-capstep__stage">
-            <div class="cv-capstep__velvet" aria-hidden="true" />
-            <Cap tint="rgb(214,38,46)" lifted={active !== null} />
-            <div class="cv-capstep__eyes">
-              {(['OD', 'OS'] as Eye[]).map((e) => (
-                <Button key={e} variant={active === e ? 'primary' : 'glass'} size="sm" sfx={false} icon={shown.includes(e) ? 'check' : 'eye'} onClick={() => present(e)}>
-                  {t.showTo(e)}
-                </Button>
-              ))}
-            </div>
-          </div>
-          <div class={`cv-capstep__match ${both ? '' : 'is-locked'}`} aria-disabled={!both}>
-            <div class="cv-capstep__swatches" dir="ltr">
-              <figure>
-                <span class="cv-swatch" style={{ background: desaturatedRed(100) }} />
-                <figcaption>{t.reference}</figcaption>
-              </figure>
-              <figure>
-                <span class="cv-swatch" style={{ background: desaturatedRed(dial) }} />
-                <figcaption>{t.dullerEye} <b dir="ltr">{dial}%</b></figcaption>
-              </figure>
-            </div>
-            <div class="cv-capstep__dial">
-              <Dial value={dial} min={0} max={100} step={5} degPerStep={13.5} onChange={both ? turn : () => {}} label={t.dialLabel} valueText={t.percent(dial)} size={84} />
-              <div class="cv-capstep__feedback" aria-live="polite">{both ? feedback || t.dialHint : t.showBothFirst}</div>
-            </div>
-            <Button variant="glass" size="sm" sfx={false} icon="check" disabled={!both} onClick={record}>
-              {recorded !== undefined ? t.recorded(recorded) : t.recordMatch}
-            </Button>
-          </div>
-        </div>
-        <footer class="cv-sheetpanel__foot">
-          <Button variant="primary" sfx={false} trailingIcon="arrow-right" onClick={close}>{t.backToPlates}</Button>
-        </footer>
+    <div class="cv-capview">
+      <div class="cv-capview__velvet" aria-hidden="true" />
+      <Cap tint="rgb(214,38,46)" lifted={cap.active !== null} />
+      <div class="cv-capview__swatches" dir="ltr">
+        <figure>
+          <span class="cv-swatch" style={{ background: desaturatedRed(100) }} />
+          <figcaption dir="auto">{t.reference}</figcaption>
+        </figure>
+        <figure>
+          <span class="cv-swatch" style={{ background: desaturatedRed(cap.dial) }} />
+          <figcaption dir="auto">{t.dullerEye} <b dir="ltr">{cap.dial}%</b></figcaption>
+        </figure>
       </div>
     </div>
+  );
+}
+
+export interface RedCapControlsProps {
+  cap: CapState;
+  onShow: (eye: Eye) => void;
+  onTurn: (pct: number) => void;
+  locale?: Locale;
+  /** guideTarget attributes for the two controls */
+  showTarget: Record<string, string>;
+  matchTarget: Record<string, string>;
+}
+
+/** Red-cap controls: show the cap to each eye, then match the duller eye's red on the dial. */
+export function RedCapControls({ cap, onShow, onTurn, locale = 'en', showTarget, matchTarget }: RedCapControlsProps) {
+  const t = T(locale);
+  const both = cap.shown.length === 2;
+  return (
+    <>
+      <div class="cv-capshow" role="group" aria-label={t.capTitle} {...showTarget}>
+        {(['OD', 'OS'] as Eye[]).map((e) => (
+          <Button key={e} variant={cap.active === e ? 'primary' : 'glass'} size="sm" sfx={false} icon={cap.shown.includes(e) ? 'check' : 'eye'} onClick={() => onShow(e)} data-testid={`cv-cap-${e}`}>
+            {t.showTo(e)}
+          </Button>
+        ))}
+      </div>
+      <div class="cv-capmatch" {...matchTarget}>
+        <div class="cv-capmatch__dial" aria-disabled={!both ? 'true' : undefined} aria-describedby={!both ? 'cv-cap-why' : undefined}>
+          <Dial value={cap.dial} min={0} max={100} step={5} degPerStep={13.5} onChange={onTurn} label={t.dialLabel} valueText={t.percent(cap.dial)} size={72} />
+          <div class="cv-capmatch__feedback" aria-live="polite">{both && cap.feedback ? cap.feedback : null}{cap.match !== undefined ? <b> {t.recorded(cap.match)}</b> : null}</div>
+        </div>
+        {!both && <GuideWhy id="cv-cap-why">{t.showBothFirst}</GuideWhy>}
+      </div>
+    </>
   );
 }

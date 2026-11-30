@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { Button, Kbd } from '@ui-kit';
 import { useT } from './locale';
 
@@ -6,11 +6,15 @@ export function Tutorial(props: { onClose: () => void }) {
   const t = useT();
   const STEPS = t.tutSteps;
   const [i, setI] = useState(0);
+  // Reopened with the How-to button: that button is now under the inert test: bring focus in here,
+  // so Escape (handled by the shell) and Enter work at once.
+  const card = useRef<HTMLDivElement>(null);
+  useEffect(() => { card.current?.querySelector<HTMLButtonElement>('.lm-btn--primary')?.focus({ preventScroll: true }); }, [i]);
   const s = STEPS[i]!;
   const last = i === STEPS.length - 1;
   return (
     <div class="kr-overlay" role="dialog" aria-modal="true" aria-labelledby="kr-tut-title">
-      <div class="kr-card kr-card--tut" key={i}>
+      <div ref={card} class="kr-card kr-card--tut" key={i}>
         <p class="kr-eyebrow">{t.tutEyebrow} · <bdi dir="ltr">{i + 1}/{STEPS.length}</bdi></p>
         <h3 id="kr-tut-title" class="kr-card__title">{s.title}</h3>
         <p class="kr-card__body">{s.body}</p>

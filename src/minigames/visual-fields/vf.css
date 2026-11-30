@@ -1,4 +1,8 @@
-/* Visual fields — Clinic Glass: perimeter bowl screen, clean printouts, silver console. */
+/* Visual fields — Clinic Glass: perimeter bowl screen, clean printouts, silver console.
+   The frame (next-step line, eye switch, checklist, how-to, pinned actions, Record) is ui-kit's GuideShell:
+   this file styles only the bowl and plots (the instrument view), the test console and interpretation controls,
+   and the review after Record. It must never hide guidance, pin or stick anything over the controls, or make a
+   region scroll (see docs/DESIGN_SYSTEM.md, Mini-game guidance). */
 .vf-host { position: absolute; inset: 0; }
 
 .vf {
@@ -7,58 +11,13 @@
   --vf-panel: var(--lm-glass);
   --vf-paper: #f6f8fc;
   --vf-ink: #0a1633;
-  position: absolute; inset: 0; display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto; grid-template-columns: minmax(0, 1fr);
-  color: var(--lm-ivory, var(--lm-ink)); font-family: var(--lm-font-ui, system-ui, sans-serif);
-  background:
-    radial-gradient(55% 50% at 10% 6%, rgba(120, 160, 255, 0.34), transparent 70%),
-    radial-gradient(45% 45% at 94% 10%, rgba(110, 220, 235, 0.28), transparent 70%),
-    radial-gradient(50% 50% at 86% 96%, rgba(190, 160, 255, 0.26), transparent 70%),
-    radial-gradient(40% 40% at 6% 96%, rgba(255, 190, 160, 0.2), transparent 70%),
-    var(--lm-canvas);
-  overflow: hidden;
+  /* phones, testing: the bowl is the instrument (touched with a finger) and takes the larger share */
+  --lm-guide-view-share: 44%;
 }
-:where(.vf button) { font: inherit; color: inherit; }
+/* phones, reading the plots: two small plots above, the pattern list or the pathway (the tall controls) below */
+.vf--interpret { --lm-guide-view-share: 30%; }
 
-/* ── header ─────────────────────────────────────────────────────────────── */
-.vf__head {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  margin: 12px 14px 0; padding: 10px 14px 10px 20px; border-radius: 24px;
-  background: var(--lm-glass); backdrop-filter: var(--lm-glass-blur); -webkit-backdrop-filter: var(--lm-glass-blur);
-  box-shadow: var(--lm-glass-highlight), var(--lm-glass-shadow);
-}
-.vf__title { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.vf__title-icon { color: var(--lm-brand-600); flex: none; }
-.vf__title h2 { margin: 0; font-family: var(--lm-font-display); font-weight: 780; font-size: 1.2rem; letter-spacing: var(--lm-tracking-display); }
-.vf__title p { margin: 1px 0 0; color: var(--lm-muted, var(--lm-ink-3)); font-size: var(--lm-fs-xs, 12px); line-height: 1.35; }
-
-.vf-eyes {
-  display: flex; padding: 3px; gap: 3px; border-radius: 999px; flex: none;
-  background: rgba(10, 22, 51, 0.06); box-shadow: inset 0 0 0 1px rgba(10, 22, 51, 0.06);
-}
-.vf-eyes__btn {
-  display: flex; align-items: baseline; gap: 6px; padding: 7px 14px; border: 0; border-radius: 999px;
-  background: transparent; cursor: pointer; color: var(--lm-muted, var(--lm-ink-3));
-  transition: background 220ms var(--lm-ease-out), color 220ms var(--lm-ease-out), box-shadow 220ms var(--lm-ease-out);
-}
-.vf-eyes__btn:hover { color: var(--lm-ink); background: rgba(255, 255, 255, 0.7); }
-.vf-eyes__btn.is-on {
-  color: #fff; background: var(--lm-accent-gradient);
-  box-shadow: 0 0 0 1px rgba(34, 87, 240, 0.7), 0 4px 14px -4px rgba(34, 87, 240, 0.6);
-}
-.vf-eyes__code { font-family: var(--lm-font-num, sans-serif); font-weight: 700; font-size: 0.95rem; letter-spacing: 0.04em; }
-.vf-eyes__name { font-size: 0.72rem; opacity: 0.8; }
-.vf-eyes__check { color: var(--vf-teal); align-self: center; }
-.vf-eyes__btn.is-on .vf-eyes__check { color: #fff; }
-.vf-eyes__btn:focus-visible { outline: 2px solid var(--lm-brand-600); outline-offset: 2px; }
-
-/* ── body ───────────────────────────────────────────────────────────────── */
-.vf__body { display: grid; grid-template-columns: minmax(0, 1fr) 344px; min-height: 0; }
-.vf__stage { position: relative; min-height: 0; min-width: 0; padding-block: 12px; padding-inline: 14px 8px; }
-.vf__side {
-  min-height: 0; min-width: 0; overflow-y: auto; overflow-x: hidden; padding-block: 14px; padding-inline: 6px 16px; display: flex; flex-direction: column; gap: 12px;
-  scrollbar-width: thin;
-}
+.vf__stage { position: relative; min-width: 0; min-height: 0; display: grid; padding: 2px; }
 
 /* ── bowl ───────────────────────────────────────────────────────────────── */
 .vf-bowl { position: relative; width: 100%; height: 100%; display: grid; place-items: center; }
@@ -113,6 +72,17 @@
 }
 .vf.is-reduced .vf-buzzer__lamp { transition: none; }
 
+/* ── the results so far (the shell's status slot) ──────────────────────── */
+.vf-status { display: flex; gap: 10px; min-width: 0; white-space: nowrap; }
+.vf-status__e {
+  display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px 5px 6px; border-radius: 999px; font-size: 0.78rem; color: var(--lm-ink-3);
+  background: rgba(255, 255, 255, 0.6); box-shadow: inset 0 0 0 1px var(--lm-border);
+}
+.vf-status__e b { display: grid; place-items: center; width: 26px; height: 22px; border-radius: 999px; font: 700 0.7rem var(--lm-font-num); color: var(--lm-brand-700); background: var(--lm-brand-50); }
+.vf-status__e.is-cur { color: var(--lm-ink); box-shadow: inset 0 0 0 1.5px var(--lm-brand-600); }
+.vf-status__e.is-done { color: var(--lm-ink); background: var(--lm-normal-soft); box-shadow: inset 0 0 0 1px rgba(5, 150, 105, 0.35); }
+.vf-status__e.is-done b { color: var(--lm-ink); background: var(--lm-vivid-green); }
+
 /* ── printout ───────────────────────────────────────────────────────────── */
 .vf-printwrap { display: flex; flex-direction: column; align-items: center; gap: 8px; animation: vf-rise 420ms var(--lm-ease-out) both; }
 .vf-print {
@@ -153,6 +123,7 @@
 }
 .vf-viewtoggle button.is-on { background: var(--lm-accent-gradient); color: #fff; }
 .vf-viewtoggle button:focus-visible { outline: 2px solid var(--lm-brand-600); }
+.vf-viewtoggle button { font: inherit; font-size: var(--lm-fs-2xs); }
 
 /* ── console ────────────────────────────────────────────────────────────── */
 .vf-console {
@@ -201,10 +172,9 @@
 }
 .vf-meter__value { font-family: var(--lm-font-num); font-size: var(--lm-fs-sm); color: var(--lm-ivory); }
 
-/* ── read / debrief ─────────────────────────────────────────────────────── */
-.vf__body--read { grid-template-columns: minmax(0, 1fr) 360px; }
-.vf__plots { min-height: 0; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: safe center; overflow-y: auto; gap: 12px; padding: 14px; }
-.vf__plots-row { display: flex; gap: 22px; align-items: flex-start; justify-content: center; flex-wrap: wrap; }
+/* ── the plots read side by side (interpretation, review) ──────────────── */
+.vf__plots { min-height: 0; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 6px; }
+.vf__plots-row { display: flex; gap: 22px; align-items: flex-start; justify-content: center; flex-wrap: nowrap; }
 .vf__plots-row .vf-print:nth-child(1) { transform: rotate(-1.2deg); animation: vf-deal 520ms var(--lm-ease-out) both; }
 .vf__plots-row .vf-print:nth-child(2) { transform: rotate(0.9deg); animation: vf-deal 520ms 90ms var(--lm-ease-out) both; }
 .vf__plots-row .vf-print.is-active { transform: rotate(0deg) translateY(-3px); }
@@ -311,25 +281,6 @@
 .vf-debrief__legend { margin: 0; font-size: 11px; color: var(--lm-muted); display: flex; align-items: center; gap: 6px; padding: 0 4px; }
 .vf-debrief__legend i { width: 12px; height: 12px; border-radius: 3px; background: rgba(214, 52, 96, 0.55); }
 
-/* ── footer ─────────────────────────────────────────────────────────────── */
-.vf__foot {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px 10px 20px;
-  margin: 0 14px 12px; border-radius: 999px;
-  background: var(--lm-glass); backdrop-filter: var(--lm-glass-blur); -webkit-backdrop-filter: var(--lm-glass-blur);
-  box-shadow: var(--lm-glass-highlight), var(--lm-glass-shadow);
-  background: linear-gradient(0deg, rgba(10, 22, 51, 0.08), rgba(10, 22, 51, 0.036));
-}
-.vf-progress { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.vf-progress__pip {
-  display: inline-flex; align-items: center; gap: 6px; font: 600 var(--lm-fs-xs) var(--lm-font-num); color: var(--lm-muted);
-  padding: 4px 9px; border-radius: 999px; background: rgba(10, 22, 51, 0.06); box-shadow: inset 0 0 0 1px rgba(10, 22, 51, 0.08);
-}
-.vf-progress__pip b { color: var(--lm-ivory); font-weight: 600; }
-.vf-progress__pip i { width: 7px; height: 7px; border-radius: 50%; background: rgba(86, 99, 125, 0.4); transition: all 260ms var(--lm-ease-out); }
-.vf-progress__pip.is-cur { box-shadow: 0 0 0 1.5px var(--lm-brand-500); background: #fff; color: var(--lm-ink); }
-.vf-progress__pip.is-done i { background: var(--lm-vivid-green); box-shadow: 0 0 0 3px rgba(0, 200, 117, 0.25); }
-.vf-progress__txt { font-size: var(--lm-fs-xs); color: var(--lm-ivory-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-
 /* ── tutorial ───────────────────────────────────────────────────────────── */
 .vf-tutorial {
   position: absolute; inset: 0; z-index: 20; display: grid; place-items: center; padding: 16px;
@@ -355,6 +306,26 @@
 .vf-tutorial__dots i.is-on { width: 20px; background: var(--lm-brand-600); }
 .vf-tutorial__actions { display: flex; gap: 8px; justify-content: center; }
 
+/* ── the review after Record: plots with the true defect, the debrief, the pathway (it may scroll; Done stays in view) ── */
+.vf-review {
+  position: absolute; inset: 0; z-index: 7; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; padding: 14px;
+  background: rgba(238, 242, 250, 0.6); backdrop-filter: blur(10px) saturate(150%); -webkit-backdrop-filter: blur(10px) saturate(150%);
+  animation: vf-fade 300ms var(--lm-ease-out) both;
+}
+.vf-review__card {
+  position: relative; display: grid; width: min(1040px, 100%); height: min(100%, 660px); box-sizing: border-box; padding: 18px; gap: 10px 20px;
+  grid-template-columns: minmax(0, 1fr) minmax(320px, 400px); grid-template-rows: minmax(0, 1fr) auto; grid-template-areas: 'plots body' 'plots done';
+  border-radius: var(--lm-r-xl, 28px); background: var(--lm-glass-sheen), rgba(255, 255, 255, 0.95);
+  box-shadow: var(--lm-glass-highlight), var(--lm-glass-shadow), var(--lm-shadow-3);
+  animation: vf-rise 460ms var(--lm-ease-out) both;
+}
+.vf-review__card::before { content: ''; position: absolute; inset: 0 0 auto; height: 3px; border-radius: 28px 28px 0 0; background: var(--lm-accent-gradient); opacity: 0.9; }
+.vf-review__plots { grid-area: plots; min-width: 0; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; }
+.vf-review__body { grid-area: body; min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-inline-end: 4px; display: flex; flex-direction: column; gap: 10px; scrollbar-width: thin; }
+.vf-review__done { grid-area: done; margin-top: 0; }
+.vf-review__eyebrow { margin: 0; font: 700 var(--lm-fs-2xs, 11px)/1.2 var(--lm-font-ui); letter-spacing: 0.14em; text-transform: uppercase; color: var(--lm-brand-700); }
+.vf-review .vf-section { padding: 10px 12px 6px; }
+
 /* ── motion ─────────────────────────────────────────────────────────────── */
 @keyframes vf-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @keyframes vf-fade { from { opacity: 0; } to { opacity: 1; } }
@@ -365,66 +336,95 @@
   .vf *, .vf *::before, .vf *::after { animation: none !important; transition-duration: 1ms !important; }
 }
 
-/* instruction line + phone tabs (shown on small screens only) */
-.vf__line { display: none; }
-.vf-tabs { display: none; }
-
-/* ── small screens ──────────────────────────────────────────────────────── */
-@media (max-width: 760px) {
-  .vf__head { padding: 8px 12px; }
-  .vf__title p { display: none; }
-  .vf { grid-template-rows: auto auto auto minmax(0, 1fr) auto; }
-  .vf--interpret, .vf--debrief { grid-template-rows: auto auto minmax(0, 1fr) auto; }
-  .vf__line {
-    display: block; margin: 0; padding: 6px 12px; font-size: 12px; line-height: 1.35; color: var(--lm-ivory-dim, var(--lm-ink-2));
-    margin: 0 12px; padding: 4px 6px; background: none; border: 0;
-  }
-  .vf-tabs { display: flex; gap: 6px; padding: 6px 12px; }
-  .vf-tabs button {
-    flex: 1; min-height: 44px; border-radius: 999px; border: 0; cursor: pointer; font-size: 13px; font-weight: 600;
-    background: var(--lm-glass); backdrop-filter: var(--lm-glass-blur); -webkit-backdrop-filter: var(--lm-glass-blur); color: var(--lm-ink-2); box-shadow: var(--lm-glass-highlight), var(--lm-glass-shadow);
-  }
-  .vf-tabs button.is-on { color: #fff; background: var(--lm-accent-gradient); box-shadow: 0 8px 18px -8px rgba(34, 87, 240, 0.6); }
-  .vf__body.is-tab-bowl .vf__side { display: none; }
-  .vf__body.is-tab-plot .vf__stage { display: none; }
-  .vf__body.is-tab-bowl { grid-template-rows: minmax(0, 1fr); overflow: hidden; }
-  .vf__body.is-tab-bowl .vf__stage { height: auto; min-height: 0; }
-  .vf-eyes__btn { min-height: 44px; }
-  .vf-viewtoggle button, .vf-chip, .vf-loc, .vf-next { min-height: 44px; }
-  .vf__title h2 { font-size: 1rem; }
-  .vf-eyes__btn { padding: 6px 10px; }
-  .vf__body { grid-template-columns: minmax(0, 1fr); overflow-y: auto; align-content: start; }
-  .vf__body--read { display: flex; flex-direction: column; align-items: stretch; overflow-y: auto; overflow-x: hidden; }
-  .vf__body--read > * { flex: none; }
-  .vf__plots { overflow: visible; justify-content: flex-start; padding: 12px 8px 4px; }
-  .vf__plots-note { padding: 0 8px; line-height: 1.4; }
-  .vf__body--read .vf__side { overflow: visible; padding: 8px 12px 16px; }
-  .vf-chip__text small { font-size: 10.5px; }
-  .vf__stage { padding: 8px 8px 56px; box-sizing: border-box; }
-  .vf-bowl { position: static; }
-  .vf-monitor { left: 10px; top: 8px; }
-  .vf-readout { left: 12px; bottom: 10px; }
-  .vf-buzzer { right: 12px; bottom: 10px; }
-  .vf-buzzer__lamp { width: 36px; height: 36px; }
-  .vf__side { overflow: visible; padding: 4px 12px 14px; }
-  .vf-printwrap { flex-direction: column; }
-  .vf__plots { padding: 10px 8px 0; }
-  .vf__plots-row { gap: 10px; flex-wrap: nowrap; }
-  .vf__plots-row .vf-print { padding: 7px 7px 6px; }
-  .vf-print__head span { display: none; }
-  .vf-monitor__screen { width: 84px; height: 52px; }
-  .vf-monitor__screen canvas { width: 84px !important; height: 52px !important; }
-  .vf-monitor__label { display: none; }
-  .vf-buzzer span { display: none; }
-  .vf__foot { padding: 8px 12px; margin: 0 10px 8px; }
-  .vf-progress__txt { display: none; }
-}
-
 /* directional icons flip in the RTL edition via the global ui-kit rule */
 /* the printout paper is a spatial chart: N/T letters stay on their physical sides */
 .vf-print__paper { direction: ltr; }
 .vf-meter__track { direction: ltr; }
 /* Hebrew has no case; tracked-out letters read badly, so drop the tracking there */
-.vf:lang(he) :is(h2, h3, .vf-monitor__label, .vf-buzzer span, .vf-dial__label, .vf-meter__label, .vf-tutorial__step, .vf-print__head, .vf-eyes__name),
+.vf:lang(he) :is(h2, h3, .vf-monitor__label, .vf-buzzer span, .vf-dial__label, .vf-meter__label, .vf-tutorial__step, .vf-print__head, .vf-review__eyebrow),
 .vf-tutorial:lang(he) :is(.vf-tutorial__step) { letter-spacing: 0; text-transform: none; }
 .vf__plots-key { white-space: nowrap; }
+
+/* ── a short stage (a laptop at 1280×720): the console and the pattern list need every pixel ── */
+@container lm-guide (max-height: 660px) {
+  .vf-printwrap { gap: 6px; }
+  .vf-print { padding: 7px 10px 6px; }
+  .vf-console { padding: 8px 12px; gap: 6px; }
+  .vf-console__row--instr { padding: 0 2px; }
+  .vf-console__hint { display: none; }
+  .vf-section { padding: 10px 12px; }
+  .vf-section h3 { margin-bottom: 6px; }
+  .vf-chip { padding: 4px 7px 4px 5px; }
+  .vf-picker { gap: 6px; }
+  .vf-picker__sides { padding-top: 6px; }
+  .vf-loc { padding: 5px 10px; }
+  .vf-path__svg { max-height: 120px; }
+}
+
+/* ── phones (the shell stacks the bowl or plots over the controls; only sizes change here) ── */
+@container lm-guide (max-width: 720px) {
+  .vf-monitor { left: 6px; top: 4px; }
+  .vf-monitor__screen { width: 70px; height: 44px; }
+  .vf-monitor__screen canvas { width: 70px !important; height: 44px !important; }
+  .vf-readout { left: 8px; bottom: 6px; padding: 4px 10px; }
+  .vf-buzzer { right: 8px; bottom: 6px; }
+  .vf-buzzer__lamp { width: 30px; height: 30px; }
+  /* decorative captions around the bowl give their room to the bowl (the readout and the lamp stay) */
+  .vf-monitor__label, .vf-buzzer span { display: none; }
+  .vf__plots-row { gap: 8px; }
+  .vf-print { padding: 4px 6px 4px; gap: 2px; }
+  .vf-print__head span { display: none; }
+  /* the point counters and the key hint repeat what the next-step line and the plot already show; on a phone the room goes to the plot */
+  .vf__plots .vf-print__foot, .vf-review__plots .vf-print__foot, .vf__plots-key { display: none; }
+  .vf__plots { gap: 4px; padding: 2px; }
+  .vf__plots-note { font-size: 10px; line-height: 1.25; }
+  /* the pattern list: names only (the descriptions stay in each tile's title and in the debrief), three tiles across so the
+     twelve fit the controls region together */
+  .vf-chip__text small { display: none; }
+  .vf-picker__grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .vf-chip { min-height: 40px; }
+  .vf-chip__text strong { font-size: 10.5px; line-height: 1.12; }
+  .vf-printwrap { flex-direction: row; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px; }
+  .vf-viewtoggle button { padding: 4px 10px; }
+  .vf-console { padding: 10px 12px; gap: 8px; }
+  .vf-console__hint { display: none; }
+  .vf-section { padding: 10px 12px; }
+  .vf-section h3 { margin-bottom: 6px; }
+  .vf-picker { gap: 6px; }
+  .vf-picker__grid { gap: 3px; }
+  .vf-chip { padding: 2px 4px 2px 3px; gap: 4px; }
+  .vf-glyph { width: 20px; height: 20px; }
+  .vf-picker__sides { padding-top: 6px; gap: 3px; flex-wrap: nowrap; }
+  .vf-side { position: relative; flex: 1 1 0; min-width: 0; min-height: 40px; padding: 2px 6px 2px 3px; gap: 4px; border-radius: 12px; }
+  .vf-side { font-size: 10.5px; }
+  .vf-side span { min-width: 0; }
+  /* four sides share one row: the anatomical name stays for screen readers, the label and the glyph show */
+  .vf-picker__sides--four .vf-side { padding-inline-end: 3px; }
+  .vf-picker__sides--four .vf-side small { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .vf-path__svg { max-height: 68px; }
+  .vf-path { gap: 6px; }
+  .vf-path__opts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+  .vf-loc { padding: 4px 8px; flex-direction: column; align-items: flex-start; gap: 0; }
+  .vf-loc strong { font-size: 11.5px; line-height: 1.2; }
+  .vf-loc small { white-space: nowrap; font-size: 9.5px; }
+  /* the review: plots on top, the text under them, Done always in view */
+  .vf-review { padding: 8px; }
+  .vf-review__card {
+    height: 100%; padding: 12px; gap: 8px;
+    grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 34%) minmax(0, 1fr) auto; grid-template-areas: 'plots' 'body' 'done';
+  }
+}
+
+/* ── a short phone stage (a small phone, or the sandbox frame): the pattern list and the pathway still fit their step ── */
+@container lm-guide (max-width: 720px) and (max-height: 740px) {
+  .vf--interpret { --lm-guide-view-share: 27%; }
+  .vf-section { padding: 6px 8px; }
+  /* the heading repeats the eye and the step shown by the next-step line above; the group keeps its aria-label */
+  .vf-section h3 { display: none; }
+  .vf-picker { gap: 4px; }
+  .vf-picker__sides { padding-top: 4px; }
+  /* the pathway drawing is a second way to pick the same options: it gives its room to the option buttons */
+  .vf-path__svg { display: none; }
+  .vf-loc { min-height: 40px; }
+  .vf-loc small { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}

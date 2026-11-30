@@ -1,4 +1,5 @@
 import type { Eye } from '@core';
+import { guideTarget } from '@ui-kit';
 import { Glyph } from './Glyph';
 import {
   anatomicalSide, defectOf, FAMILIES, FAMILY_SIDES,
@@ -11,10 +12,18 @@ export interface PickerProps {
   value: Pattern | null;
   onChange: (p: Pattern) => void;
   disabled?: boolean;
+  /**
+   * Step id of the pattern step. When a family with sides is named, the side row is the control the step still
+   * needs, so it carries the target (on a short phone the whole picker is taller than the controls region).
+   */
+  sideTarget?: string;
 }
 
+/** A long English name breaks at a soft hyphen when its tile is narrow ("Quadrant-anopia"); nothing else changes. */
+const breakable = (label: string) => label.replace(/\b([A-Za-z]{8})([A-Za-z]{5,})\b/, '$1\u00AD$2');
+
 /** Pattern classification: a family, then (where it has one) the side as plotted. */
-export function Picker({ eye, value, onChange, disabled }: PickerProps) {
+export function Picker({ eye, value, onChange, disabled, sideTarget }: PickerProps) {
   const t = useVf();
   const locale = useVfLocale();
   const fam = value?.family ?? null;
@@ -22,7 +31,8 @@ export function Picker({ eye, value, onChange, disabled }: PickerProps) {
   const pickFamily = (f: Family) => {
     const s = FAMILY_SIDES[f];
     const keep = value?.side && s.includes(value.side) ? value.side : undefined;
-    onChange(s.length ? { family: f, side: keep ?? s[0] } : { family: f });
+    // A family with sides stays unfinished until the player names the side: no silent default that could be wrong.
+    onChange(s.length && keep ? { family: f, side: keep } : { family: f });
   };
   return (
     <div class="vf-picker">
@@ -44,7 +54,7 @@ export function Picker({ eye, value, onChange, disabled }: PickerProps) {
             >
               <Glyph defect={def} eye={eye} size={30} tone={on ? 'gold' : 'dark'} />
               <span class="vf-chip__text">
-                <strong>{t.famLabel[f]}</strong>
+                <strong>{breakable(t.famLabel[f])}</strong>
                 <small>{t.famSub[f]}</small>
               </span>
             </button>
@@ -52,7 +62,10 @@ export function Picker({ eye, value, onChange, disabled }: PickerProps) {
         })}
       </div>
       {fam && sides.length > 0 && (
-        <div class="vf-picker__sides" role="radiogroup" aria-label={t.pickSideAria}>
+        <div
+          class={`vf-picker__sides${sides.length > 2 ? ' vf-picker__sides--four' : ''}`} role="radiogroup" aria-label={t.pickSideAria}
+          {...(sideTarget ? guideTarget(sideTarget) : {})}
+        >
           {sides.map((s: Side) => {
             const on = value?.side === s;
             return (

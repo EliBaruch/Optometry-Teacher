@@ -1,62 +1,61 @@
-import { Icon } from '@ui-kit';
+import type { Eye } from '@core';
+import { Icon, guideTarget } from '@ui-kit';
 import { type EyeWork } from './model';
 import { useLocale, useT } from './locale';
 import { fix } from './strings';
 
 export type SheetTarget = 'disc' | 'vessels' | 'vitreous';
 
-export interface ExamSideProps {
-  eyeName: string;
+export interface ExamPanelProps {
+  eye: Eye;
   work: EyeWork;
-  maculaOk: boolean;
-  mode: 'direct' | 'indirect';
-  /** spherical-equivalent hint for the lens wheel, dioptres */
-  needed: number;
   onSheet: (s: SheetTarget) => void;
   onRemove: (tagId: number) => void;
 }
 
-const status = (done: boolean, text: string, hint: string) => (done ? text : hint);
-
-/** Per-eye checklist, tag chips and the instrument tip. */
-export function ExamSide({ eyeName, work: w, maculaOk, mode, needed, onSheet, onRemove }: ExamSideProps) {
+/**
+ * What the player has called for the eye on the instrument, with the controls that open each
+ * grading sheet, and the tags placed so far. It states results, never what to do next: that is the
+ * shell's next-step line.
+ */
+export function ExamPanel({ eye, work: w, onSheet, onRemove }: ExamPanelProps) {
   const t = useT();
   const loc = useLocale();
   return (
     <>
-      <ul class="oph-check" aria-label={t.checklistAria(eyeName)}>
-        <li class={w.reflex ? 'is-done' : ''}><Icon name={w.reflex ? 'check' : 'minus'} size={14} /><span><b>{t.ckReflex}</b>{w.reflex ? ` ${t.reflexWord[w.reflex]}` : t.ckNotCalled}</span></li>
-        <li class={w.disc ? 'is-done' : ''}>
-          <Icon name={w.disc ? 'check' : 'minus'} size={14} />
-          <span><b>{t.ckDisc}</b> {status(!!w.disc, `C/D ${w.disc?.cdr.toFixed(2)}`, t.ckDiscTodo)}</span>
-          {w.disc && <button type="button" class="oph-link" onClick={() => onSheet('disc')}>{t.edit}</button>}
-        </li>
-        <li class={w.vessels ? 'is-done' : ''}>
-          <Icon name={w.vessels ? 'check' : 'minus'} size={14} />
-          <span><b>{t.ckVessels}</b> {status(!!w.vessels, t.ckVesselsDone, t.ckVesselsTodo)}</span>
-          <button type="button" class="oph-link" onClick={() => onSheet('vessels')} data-testid="oph-open-vessels">{w.vessels ? t.edit : t.grade}</button>
-        </li>
-        <li class={maculaOk ? 'is-done' : ''}><Icon name={maculaOk ? 'check' : 'minus'} size={14} /><span><b>{t.ckMacula}</b> {status(maculaOk, t.ckMaculaDone, t.ckMaculaTodo)}</span></li>
-        <li class={w.vitreous ? 'is-done' : ''}>
-          <Icon name={w.vitreous ? 'check' : 'minus'} size={14} />
-          <span><b>{t.ckVitreous}</b> {w.vitreous ? t.vitreousShort[w.vitreous] : t.ckOptional}</span>
-          <button type="button" class="oph-link" onClick={() => onSheet('vitreous')}>{w.vitreous ? t.edit : t.set}</button>
-        </li>
-      </ul>
-      <div class="oph-tags">
-        <h3>{t.tagsHeading} <em>{w.tags.length}</em></h3>
-        {w.tags.length === 0 ? <p class="oph-tags__empty">{t.tagsEmpty(eyeName)}</p> : (
+      <section class="oph-calls" aria-label={t.callsAria(eye)}>
+        <h3 class="oph-k">{t.callsTitle} <bdi dir="ltr">{eye}</bdi></h3>
+        <div class="oph-calls__row">
+          {w.disc && (
+            <button type="button" class="oph-call is-done" onClick={() => onSheet('disc')} data-testid="oph-edit-disc">
+              <Icon name="check" size={13} /><b>{t.discShort}</b> <bdi dir="ltr">{fix(loc, `C/D ${w.disc.cdr.toFixed(2)}`)}</bdi> <em>{t.edit}</em>
+            </button>
+          )}
+          <button type="button" class={`oph-call${w.vessels ? ' is-done' : ''}`} onClick={() => onSheet('vessels')} data-testid="oph-open-vessels" {...guideTarget(`${eye}:vessels`)}>
+            {w.vessels ? <Icon name="check" size={13} /> : <Icon name="eye" size={13} />}
+            <b>{w.vessels ? t.vesselsShort : t.gradeVessels}</b>
+            {w.vessels && <> <bdi dir="ltr">{fix(loc, `A:V ${t.bucket[w.vessels.bucket].split(' ')[0]}`)}</bdi> <em>{t.edit}</em></>}
+          </button>
+          <button type="button" class={`oph-call${w.vitreous ? ' is-done' : ''}`} onClick={() => onSheet('vitreous')} data-testid="oph-open-vitreous" {...guideTarget(`${eye}:vitreous`)}>
+            {w.vitreous ? <Icon name="check" size={13} /> : <Icon name="info" size={13} />}
+            <b>{t.ckVitreous}</b> {w.vitreous ? t.vitreousShort[w.vitreous] : <span class="oph-call__opt">{t.ckOptional}</span>}
+            <em>{w.vitreous ? t.edit : t.set}</em>
+          </button>
+        </div>
+      </section>
+      <section class="oph-tags" aria-label={t.tagsHeading}>
+        <h3 class="oph-k">{t.tagsHeading} <em>{w.tags.length}</em></h3>
+        {w.tags.length === 0 ? <p class="oph-tags__empty">{t.tagsNone(eye)}</p> : (
           <ul>
             {w.tags.map((tg) => (
               <li key={tg.id}>
                 <span>{t.tags[tg.kind].label}</span>
-                <button type="button" aria-label={t.removeTag(t.tags[tg.kind].label)} onClick={() => onRemove(tg.id)}><Icon name="close" size={12} /></button>
+                <button type="button" class="oph-tags__x" aria-label={t.removeTag(t.tags[tg.kind].label)} onClick={() => onRemove(tg.id)}><Icon name="close" size={12} /></button>
               </li>
             ))}
           </ul>
         )}
-      </div>
-      <p class="oph-tip"><Icon name="info" size={13} /> {fix(loc, mode === 'direct' ? t.tipDirect(needed > 0 ? t.plus : needed < 0 ? t.minus : t.plano) : t.tipIndirect)}</p>
+      </section>
     </>
   );
 }

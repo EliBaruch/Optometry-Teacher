@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import type { SceneProps } from '@core';
+import { diagnosisInUnits, unitsOf, type SceneProps } from '@core';
 import { Button, Icon, IconButton, Kbd, Modal, ProgressBar, Screen, cx, useBackClose, useReducedMotion, useRegistry, useSignal, useStrings } from '@ui-kit';
 import { EntryDetail } from './EntryDetail';
 import { playableDiagnosisIds } from '@core';
@@ -15,7 +15,10 @@ interface CodexPrefs {
 export function CodexScene({ services, params }: SceneProps) {
   const t = useStrings(S);
   const reduced = useReducedMotion();
-  const all = useRegistry(services.registries.diagnoses);
+  const units = unitsOf(useSignal(services.settings));
+  const registered = useRegistry(services.registries.diagnoses);
+  /** Entries as the player reads (and searches) them: acuity in the chosen notation. */
+  const all = useMemo(() => registered.map((d) => diagnosisInUnits(d, units)), [registered, units]);
   const cases = useRegistry(services.registries.cases);
   /** Diagnoses a patient can teach: the only ones the "discovered" totals count. */
   const playable = useMemo(() => playableDiagnosisIds(cases), [cases]);
