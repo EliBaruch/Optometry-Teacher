@@ -339,7 +339,7 @@ export const S = defineStrings({
     ],
     tutAria: 'איך עובדת בדיקת שדה הראייה',
     tutStep: (i: number, n: number) => `שלב ${i} מתוך ${n}`,
-    begin: 'מתחילים', next: 'הבא', skip: 'דילוג',
+    begin: 'מתחילים', next: 'הבא', skip: 'דלגו',
 
     title: 'שדה ראייה',
     eyeName: { OD: 'עין ימין', OS: 'עין שמאל' },

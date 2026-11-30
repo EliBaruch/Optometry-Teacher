@@ -112,7 +112,7 @@ export const S = defineStrings({
     planConv: (deg: string) => `${deg}° convergence`,
   },
   he: {
-    skip: 'דילוג',
+    skip: 'דלגו',
     next: 'הבא',
     startExamining: 'מתחילים לבדוק',
     recognition: 'אתגר זיהוי',

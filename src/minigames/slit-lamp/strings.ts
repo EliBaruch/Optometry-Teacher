@@ -223,7 +223,7 @@ export const SL = defineStrings({
   },
 
   he: {
-    skip: 'דילוג',
+    skip: 'דלגו',
     next: 'הבא',
     challengeAria: 'אתגר זיהוי',
     nameIt: 'מה האבחנה?',

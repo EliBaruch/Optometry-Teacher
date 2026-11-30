@@ -122,7 +122,7 @@ export const S = defineStrings({
     ] as { icon: 'eye' | 'target' | 'amsler'; title: string; body: string }[],
     tutAria: 'איך עובדת רשת אמסלר',
     tutStep: (i: number, n: number) => `שלב ${i} מתוך ${n}`,
-    begin: 'מתחילים', next: 'הבא', skip: 'דילוג',
+    begin: 'מתחילים', next: 'הבא', skip: 'דלגו',
     title: 'רשת אמסלר',
     controls: 'דיווח המטופל וכלי הסימון',
     stepAsk: 'בקשו מהמטופל להסתכל על הנקודה שבמרכז',
