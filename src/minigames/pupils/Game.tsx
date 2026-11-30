@@ -331,10 +331,11 @@ export function Game({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDone }
   const whyShown = showSwingWhy || showNearWhy;
   const gradeWhy = calledSide === 'none' ? t.whyGradeNone : t.whyGradeSide;
   const gradeWhyShown = gradeOff && (cur === 'call' || asked === 'grade');
-  // the question is over once the control is free again
+  // the question is over once the control is free again, or when the exam moves on to another step
   useEffect(() => {
     setAsked((a) => (a === 'swing' && !swingWhy) || (a === 'near' && !nearWhy) || (a === 'grade' && !gradeOff) ? null : a);
   }, [!!swingWhy, nearWhy, gradeOff]);
+  useEffect(() => { setAsked(null); }, [cur]);
 
   const view = (
     <section class="pu-view" aria-label={t.title}>
