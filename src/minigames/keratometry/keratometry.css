@@ -29,7 +29,9 @@
 }
 .kr-scope__legend { position: absolute; left: 14px; bottom: 12px; display: flex; align-items: center; gap: 6px; font: 600 0.62rem var(--lm-font-ui); letter-spacing: 0.1em; text-transform: uppercase; color: var(--lm-muted); }
 .kr-scope__legend i { width: 8px; height: 8px; border-radius: 50%; background: var(--kr-gold); box-shadow: 0 0 6px var(--kr-gold); }
-.kr-scope__legend i.is-v { margin-inline-start: 8px; background: var(--kr-ice); box-shadow: 0 0 6px var(--kr-ice); }
+.kr-scope__legend > span { display: inline-flex; align-items: center; gap: 6px; }
+.kr-scope__legend > span + span { margin-inline-start: 8px; }
+.kr-scope__legend i.is-v { background: var(--kr-ice); box-shadow: 0 0 6px var(--kr-ice); }
 .kr-scope.is-switching .kr-eyepiece { animation: kr-blink 520ms var(--lm-ease-out) both; }
 .kr-scope__eye {
   position: absolute; top: 12px; left: 14px; font: 780 1.4rem/1 var(--lm-font-display); letter-spacing: 0.08em;
@@ -311,7 +313,10 @@
   .kr-scope { margin: 0; }
   .kr-scope__eye { left: 10px; top: 8px; z-index: 2; font-size: 1.3rem; }
   .kr-scope__lock { right: auto; left: 8px; top: 44px; z-index: 2; padding: 3px 8px; font-size: 0.6rem; }
-  .kr-scope__legend { left: auto; right: 10px; bottom: 8px; font-size: 0.56rem; }
+  /* the axis pill takes the bottom edge on a phone: the colour key moves under the eye label */
+  .kr-scope__legend { left: 10px; bottom: auto; top: 36px; z-index: 2; flex-direction: column; align-items: flex-start; gap: 3px; font-size: 0.56rem; }
+  .kr-scope__legend > span + span { margin-inline-start: 0; }
+  .kr-scope__lock { top: 78px; }
   .kr-lbl-l { display: none; }
   .kr-lbl-s { display: inline; }
   /* on a phone the K readout moves onto the view (kr-mini), so the panel copy and the teaching note give way */

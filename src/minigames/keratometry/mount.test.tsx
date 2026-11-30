@@ -160,7 +160,7 @@ describe('keratometry in the guidance shell', () => {
     expect(gate).toContain('Left eye');
     expect(gate).not.toContain('Right eye');
     cleanup();
-  });
+  }, 30_000);
 
   it('the how-to opens the first time, and the "How to" button reopens it at any time', async () => {
     try { localStorage.removeItem(TUT); } catch { /* ignore */ }

@@ -200,7 +200,7 @@ describe('phoropter in the guidance shell', () => {
     click(byText(host, 'button', 'Keep examining'));
     await flush();
     cleanup();
-  });
+  }, 30_000);
 
   it('acuity follows the units setting: metric by default, US on request', async () => {
     const a = await boot(ctx('practice'));

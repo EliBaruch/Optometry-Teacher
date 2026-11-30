@@ -8,7 +8,7 @@ import { Button, Icon, ReviewDone, RingMeter } from '@ui-kit';
 import { fmtCornealCyl, fmtReading, normalizeK } from './optics';
 import type { Challenge } from './practice';
 import { useLocale, useT } from './locale';
-import type { Assessment } from './scoring';
+import { kTolerance, type Assessment } from './scoring';
 
 export function ChallengeCard(props: { challenge: Challenge; onAnswer: (correct: boolean) => void; onNext: () => void }) {
   const { challenge: c } = props;
@@ -97,7 +97,7 @@ export function Debrief(props: { assessment: Assessment; truth: PerEye<Keratomet
                   <p class="kr-db__note">{fmtCornealCyl(tr, locale)} · {t.mireChart[tr.mires]}</p>
                   {ea && (
                     <p class="kr-db__chips">
-                      <span class={ea.kErr <= 0.13 ? 'is-ok' : 'is-off'}>ΔK {fmtErr(ea.kErr)}</span>
+                      <span class={ea.kErr <= kTolerance(tr.mires) + 1e-9 ? 'is-ok' : 'is-off'}>ΔK {fmtErr(ea.kErr)}</span>
                       <span class={ea.axisErr === null || ea.axisErr <= (ea.axisTol ?? 0) ? 'is-ok' : 'is-off'}>{ea.axisErr === null ? t.axisNa : t.axisOff(ea.axisErr)}</span>
                       <span class={ea.focusOk ? 'is-ok' : 'is-off'}>{ea.focusOk ? t.inFocus : t.outFocus}</span>
                       <span class={ea.miresOk ? 'is-ok' : 'is-off'}>{ea.miresOk ? t.miresGraded : t.miresOff}</span>

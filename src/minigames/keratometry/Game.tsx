@@ -304,7 +304,7 @@ export function Game({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDone }
         version={0}
       />
       <span class="kr-scope__eye" aria-hidden="true">{eye}</span>
-      <span class="kr-scope__legend" dir="auto" aria-hidden="true"><i class="is-h" />{t.plusSigns}<i class="is-v" />{t.minusSigns}</span>
+      <span class="kr-scope__legend" dir="auto" aria-hidden="true"><span><i class="is-h" />{t.plusSigns}</span><span><i class="is-v" />{t.minusSigns}</span></span>
       <div class="kr-mini kr-num" aria-hidden="true">
         <div><span>K1</span><b>{rd.k1.toFixed(2)}</b></div>
         <div><span>K2</span><b>{rd.k2.toFixed(2)}</b></div>
