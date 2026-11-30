@@ -368,7 +368,7 @@ export function Game({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDone }
         </div>
       </div>
       <div class="pu-say" aria-live="polite">
-        {whyText ? <GuideWhy id="pu-why">{whyText}</GuideWhy>
+        {whyText ? <div><GuideWhy id="pu-why">{whyText}</GuideWhy></div>
           : feedback ? <p key={feedback.k} class={`pu-say__t is-${feedback.tone}`}>{feedback.text}</p> : null}
       </div>
       <div class="pu-tracebox">
@@ -441,7 +441,8 @@ export function Game({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDone }
                   onClick={() => { if (gradeOff) return; play('tick', { pitch: 0.8 + g * 0.1 }); setCall({ ...call, grade: g }); }}><bdi dir="ltr">{g}+</bdi></button>
               ))}
             </div>
-            {gradeOff && <GuideWhy id="pu-why-grade">{calledSide === 'none' ? t.whyGradeNone : t.whyGradeSide}</GuideWhy>}
+            {/* wrapped: on a phone the shell lays its own reason out as a flex item of the action bar, which must not reach this one */}
+            {gradeOff && <div class="pu-why"><GuideWhy id="pu-why-grade">{calledSide === 'none' ? t.whyGradeNone : t.whyGradeSide}</GuideWhy></div>}
           </div>
           <p class="pu-note pu-note--dim">{fixL(t.gradeNote)}</p>
         </section>
