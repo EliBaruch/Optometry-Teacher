@@ -6,7 +6,7 @@ export function Tutorial(props: { onClose: () => void }) {
   const t = useT();
   const STEPS = t.tutSteps;
   const [i, setI] = useState(0);
-  // Reopened with the How-to button: that button that opened it is now under the inert test: bring focus in here,
+  // Reopened with the How-to button: that button is now under the inert test: bring focus in here,
   // so Escape (handled by the shell) and Enter work at once.
   const card = useRef<HTMLDivElement>(null);
   useEffect(() => { card.current?.querySelector<HTMLButtonElement>('.lm-btn--primary')?.focus({ preventScroll: true }); }, [i]);
