@@ -26,16 +26,16 @@ export const S = defineStrings({
     /** `left` = names of the positions not yet examined, in reading order. */
     detailSweep: (left: string[]) => {
       const n = left.length;
-      if (n === 9) return 'Rest the wand on each dot for about half a second, until it shows a tick. Watch both eyes follow.';
-      if (n <= 4) return `${n} position${n === 1 ? '' : 's'} left: ${left.join(', ')}. Rest the wand on ${n === 1 ? 'it' : 'each'} for about half a second.`;
-      return `${n} positions left. Rest the wand for about half a second on each dot that has no tick yet.`;
+      if (n === 9) return 'Rest the wand on each dot until it shows a tick (about half a second). Watch both eyes follow.';
+      if (n <= 4) return `${n} position${n === 1 ? '' : 's'} left: ${left.join(', ')}. Rest the wand on ${n === 1 ? 'it' : 'each'} until it shows a tick.`;
+      return `${n} positions left. Rest the wand on each dot that has no tick yet.`;
     },
     stepGrade: 'Grade only what moved abnormally',
     detailGrade: (n: number) => (n === 0
       ? 'If an eye stopped short or overshot, tap that position and pick its grade. If every movement was full, just press Record.'
       : `${n} graded. Tap another abnormal position, or press Record. Positions you leave alone are recorded as full (0).`),
     valGraded: (n: number) => (n === 0 ? 'all full' : `${n} graded`),
-    gradeWhy: 'Tap a position on a chart first.',
+    gradeWhy: 'To grade a position, tap it on the OD or OS chart. Nothing abnormal? Leave the charts as they are.',
     motSteps: [
       { title: 'Lead the eyes through the H', body: 'Drag the glowing wand, or use the arrow keys, to the nine positions of gaze: straight ahead, right, left, up, down and the four diagonals. Rest on each dot for about half a second, until it shows a tick, so the patient can follow.', keys: ['Drag', '← ↑ → ↓', '1–9'] },
       { title: 'Watch both eyes, and listen', body: 'Both eyes should move together, smoothly and fully. Notice an eye that stops short (underaction) or overshoots (overaction), and any double vision or pain the patient reports.', keys: ['Eyes', 'Patient'] },
@@ -73,11 +73,11 @@ export const S = defineStrings({
     convTitle: 'Near point of convergence',
     convTutEyebrow: 'Convergence & accommodation',
     stepBreak: 'Bring the target in until one eye drifts out',
-    detailBreak: 'Hold Approach (or ←) at a steady 2–5 cm per second. The moment one eye turns outward and the patient sees double, mark the break point.',
+    detailBreak: 'Hold Approach (or ←) at a steady 2–5 cm per second. When one eye turns outward and the patient sees double, press Mark break point.',
     stepRecover: 'Move the target away until the eyes are straight again',
-    detailRecover: 'Hold Retreat (or →) slowly until the eye swings back in and the patient sees one target again, then mark the recovery point.',
+    detailRecover: 'Hold Retreat (or →) slowly until the eye swings back in and the patient sees one target again, then press Mark recovery point.',
     stepAmp: 'Bring the letters in until they stay blurred',
-    detailAmp: (covered: string) => `Push-up with the ${covered} covered. Bring the letters in slowly until they stay blurred, then mark the blur point.`,
+    detailAmp: (covered: string) => `Push-up with ${covered} covered. Bring the letters in slowly until they stay blurred, then press Mark blur point.`,
     remeasure: (eye: string) => `Measure ${eye} again`,
     actBreak: 'Mark break point', actRecover: 'Mark recovery point', actBlur: 'Mark blur point',
     blockedFused: 'Both eyes are still fused. Keep bringing the target in.',
@@ -124,17 +124,17 @@ export const S = defineStrings({
     stepSweep: 'העבירו את השרביט בכל תשעת המצבים',
     detailSweep: (left: string[]) => {
       const n = left.length;
-      if (n === 9) return 'שהו עם השרביט על כל נקודה כחצי שנייה, עד שיופיע בה וי. עקבו אחרי שתי העיניים.';
-      if (n === 1) return `נותר מצב אחד: ${left[0]}. שהו עליו עם השרביט כחצי שנייה.`;
-      if (n <= 4) return `נותרו ${n} מצבים: ${left.join(', ')}. שהו על כל אחד מהם כחצי שנייה.`;
-      return `נותרו ${n} מצבים. שהו כחצי שנייה על כל נקודה שעדיין אין בה וי.`;
+      if (n === 9) return 'שהו עם השרביט על כל נקודה עד שמופיע בה וי (כחצי שנייה). עקבו אחרי שתי העיניים.';
+      if (n === 1) return `נותר מצב אחד: ${left[0]}. שהו עליו עם השרביט עד שמופיע בו וי.`;
+      if (n <= 4) return `נותרו ${n} מצבים: ${left.join(', ')}. שהו על כל אחד מהם עד שמופיע בו וי.`;
+      return `נותרו ${n} מצבים. שהו עם השרביט על כל נקודה שעדיין אין בה וי.`;
     },
     stepGrade: 'דרגו רק תנועה לא תקינה',
     detailGrade: (n: number) => (n === 0
-      ? 'אם עין נעצרה מוקדם או חרגה, לחצו על המצב ודרגו אותו. אם כל התנועות מלאות, פשוט רשמו.'
-      : `${n === 1 ? 'מצב אחד דורג' : `${n} מצבים דורגו`}. לחצו על מצב לא תקין נוסף, או רשמו. מצבים שלא נגעתם בהם נרשמים כתקינים (0).`),
+      ? 'אם עין נעצרה מוקדם או חרגה, לחצו על המצב ודרגו אותו. אם כל התנועות מלאות, פשוט רשמו את הממצאים.'
+      : `${n === 1 ? 'מצב אחד דורג' : `${n} מצבים דורגו`}. לחצו על מצב לא תקין נוסף, או רשמו את הממצאים. מצבים שלא נגעתם בהם נרשמים כתקינים (0).`),
     valGraded: (n: number) => (n === 0 ? 'הכול תקין' : n === 1 ? 'מצב אחד דורג' : `${n} דורגו`),
-    gradeWhy: 'קודם לחצו על מצב בטבלה.',
+    gradeWhy: 'כדי לדרג מצב, לחצו עליו בטבלת OD או OS. הכול תקין? אין צורך לגעת בטבלאות.',
     motSteps: [
       { title: 'מובילים את העיניים לאורך ה-H', body: 'גררו את שרביט האור, או השתמשו בחצים, אל תשעת מצבי המבט: ישר קדימה, ימינה, שמאלה, למעלה, למטה וארבעת האלכסונים. שהו על כל נקודה כחצי שנייה, עד שיופיע בה וי, כדי שהמטופל יספיק לעקוב.', keys: ['גרירה', '← ↑ → ↓', '1–9'] },
       { title: 'עוקבים אחרי שתי העיניים, ומקשיבים', body: 'שתי העיניים צריכות לנוע יחד, חלק ובטווח מלא. שימו לב לעין שנעצרת מוקדם מדי (תת-פעילות) או חורגת מהמטרה (יתר-פעילות), ולכל כפל ראייה או כאב שהמטופל מדווח עליהם.', keys: ['עיניים', 'מטופל'] },
@@ -171,11 +171,11 @@ export const S = defineStrings({
     convTitle: 'נקודת התכנסות קרובה',
     convTutEyebrow: 'התכנסות ואקומודציה',
     stepBreak: 'קרבו את המטרה עד שעין אחת סוטה החוצה',
-    detailBreak: 'החזיקו ״קירוב״ (או ←) בקצב קבוע של 2–5 ס״מ לשנייה. ברגע שעין אחת סוטה החוצה והמטופל רואה כפול, סמנו את נקודת השבירה.',
+    detailBreak: 'החזיקו ״קירוב״ (או ←) בקצב קבוע של 2–5 ס״מ לשנייה. כשעין אחת סוטה החוצה והמטופל רואה כפול, לחצו ״סמנו נקודת שבירה״.',
     stepRecover: 'הרחיקו את המטרה עד שהעיניים שוב ישרות',
-    detailRecover: 'החזיקו ״התרחקות״ (או →) לאט עד שהעין חוזרת פנימה והמטופל שוב רואה מטרה אחת, ואז סמנו את נקודת ההתאוששות.',
+    detailRecover: 'החזיקו ״התרחקות״ (או →) לאט עד שהעין חוזרת פנימה והמטופל שוב רואה מטרה אחת, ואז לחצו ״סמנו נקודת התאוששות״.',
     stepAmp: 'קרבו את האותיות עד שהן נשארות מטושטשות',
-    detailAmp: (covered: string) => `בשיטת push-up, כשעין ${covered} מכוסה. קרבו את האותיות לאט עד שהן נשארות מטושטשות, ואז סמנו את נקודת הטשטוש.`,
+    detailAmp: (covered: string) => `בשיטת push-up, כש־${covered} מכוסה. קרבו את האותיות לאט עד שהן נשארות מטושטשות, ואז לחצו ״סמנו נקודת טשטוש״.`,
     remeasure: (eye: string) => `מדדו שוב את ${eye}`,
     actBreak: 'סמנו נקודת שבירה', actRecover: 'סמנו נקודת התאוששות', actBlur: 'סמנו נקודת טשטוש',
     blockedFused: 'שתי העיניים עדיין מאוחדות. המשיכו לקרב את המטרה.',

@@ -41,10 +41,10 @@ describe('cover test step list', () => {
   });
 
   it('the hold-then-uncover requirement is in the step detail, and follows which eye is done (COV-5)', () => {
-    expect(stepsOf('distance')[0]!.detail).toMatch(/half a second/);
-    expect(stepsOf('distance', { snap: { uOD: true } })[0]!.detail).toMatch(/OD done.*cover OS.*half a second.*uncover/);
+    expect(stepsOf('distance')[0]!.detail).toMatch(/1 to 2 seconds/);
+    expect(stepsOf('distance', { snap: { uOD: true } })[0]!.detail).toMatch(/OD done.*cover OS.*1 to 2 seconds.*uncover/);
     expect(stepsOf('distance', { snap: { uOS: true } })[0]!.detail).toMatch(/OS done.*cover OD/);
-    expect(stepsOf('distance', { locale: 'he' })[0]!.detail).toContain('חצי שנייה');
+    expect(stepsOf('distance', { locale: 'he' })[0]!.detail).toContain('שנייה-שתיים');
   });
 
   it('a step is done when its result exists', () => {

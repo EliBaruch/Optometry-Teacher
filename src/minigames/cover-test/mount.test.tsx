@@ -47,7 +47,7 @@ describe('cover test in the guidance shell', () => {
     await flush(60);
     expect(host.querySelector('.cvt-root')).toBeTruthy();
     expect(next(host)).toContain('Distance: cover and uncover each eye');
-    expect(next(host)).toContain('half a second');
+    expect(next(host)).toContain('1 to 2 seconds');
     const lock = host.querySelector<HTMLButtonElement>('[data-testid="guide-action"]')!;
     expect(lock.textContent).toContain('Lock call');
     expect(lock.disabled).toBe(false);

@@ -302,7 +302,7 @@ describe('fluorescein in the guidance frame', () => {
     expect(blink.disabled).toBe(false);
     expect(blink.getAttribute('aria-disabled')).toBe('true');
     expect(host.textContent).toContain('Instil the dye first.');
-    expect(host.textContent).toContain('Look first:');
+    expect(host.textContent).toContain('Look at the stain first:');
     expect(host.querySelector('[data-testid="guide-action"]')).toBeNull();
     host.querySelector<HTMLButtonElement>('.sl-strip')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     await flush(30);

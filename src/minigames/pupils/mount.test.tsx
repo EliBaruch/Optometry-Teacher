@@ -102,8 +102,8 @@ describe('pupils mount / cleanup', () => {
     await settle();
     expect(host.querySelector('.pu-field')!.classList.contains('is-bright')).toBe(true);
     const next = host.querySelector('[data-testid="guide-next"]')!.textContent ?? '';
-    expect(next).toContain('Size both pupils with the room lights on');
-    expect(host.querySelector('[data-testid="guide-action"]')!.textContent).toContain('Record OD size');
+    expect(next).toContain('Measure both pupils with the room lights on');
+    expect(host.querySelector('[data-testid="guide-action"]')!.textContent).toContain('Lock OD size');
     cleanup();
   });
 
@@ -118,7 +118,7 @@ describe('pupils mount / cleanup', () => {
     rec.click();
     await flush();
     const gate = host.querySelector('[data-testid="guide-gate"]')!;
-    expect(gate.textContent).toContain('Size both pupils with the room lights on');
+    expect(gate.textContent).toContain('Measure both pupils with the room lights on');
     expect(gate.textContent).toContain('Call the RAPD: side and grade');
     expect(host.querySelector('.pu-overlay')).toBeNull(); // the true sizes and the RAPD answer are not revealed yet
     click(host, /^keep examining$/i);
@@ -179,7 +179,7 @@ describe('pupils mount / cleanup', () => {
     cleanup();
   });
 
-  it('PUP-3: with the near target in, Record size says why at the control; the room needs dimming for Near and Swing', async () => {
+  it('PUP-3: with the near target in, Lock size says why at the control; the room needs dimming for Near and Swing', async () => {
     const host = document.createElement('div');
     document.body.append(host);
     const cleanup = pupils.mount(host, ctxFor('case'), vi.fn());
