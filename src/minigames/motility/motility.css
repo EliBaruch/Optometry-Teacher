@@ -114,6 +114,8 @@
 :lang(he) .mot-log li b { letter-spacing: 0; text-transform: none; }
 .mot-log li.is-latest { padding: 8px 10px; border-radius: 10px; background: var(--lm-brand-50); box-shadow: inset 0 0 0 1px var(--lm-brand-100); color: var(--lm-ink); }
 .mot-log__empty { margin: 0; font-size: 0.78rem; line-height: 1.45; color: var(--lm-ink-3); }
+/* how to grade: a quiet hint, not a blocked-action reason (grading is only for abnormal movement) */
+.mot-hint { margin: 0; font-size: 0.78rem; line-height: 1.4; color: var(--lm-ink-2); }
 .mot-legend { display: flex; justify-content: space-between; margin: 0; font-size: 0.72rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--lm-ink-3); }
 :lang(he) .mot-legend { letter-spacing: 0; text-transform: none; }
 .mot-legendcard { margin-top: 0; padding: 10px 12px; display: grid; gap: 8px; }

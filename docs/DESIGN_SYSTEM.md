@@ -124,8 +124,11 @@ Reference conversion: `src/minigames/retinoscopy`. Live demo: `?sandbox=page/ui-
 5. **The control of the current step is on screen without scrolling by hand.** Three mechanisms, all built in:
    step-advancing actions (Lock, Continue, Confirm, Next eye, Record) live in the pinned bar; the instrument
    view lives in the `view` slot and never scrolls; every other control is marked with `guideTarget(stepId)`
-   and the shell rings it and scrolls it into view inside its `GuideScroll` when the step changes. All the
-   controls of one step must fit the controls region together (budget in 8.5).
+   and the shell rings it and scrolls it into view inside its `GuideScroll` when the step changes, when a
+   different control becomes the one the step needs, and when that control (or a row around it) changes size
+   or moves, until the player scrolls the region by hand. A game never calls `revealInScroll` for this. The
+   ring follows the control's own corners (a round view gets a round ring). All the controls of one step must
+   fit the controls region together (budget in 8.5).
 6. **A blocked action says why, at the control.** Never a silently disabled button, never a toast, never a
    reason that exists only in the how-to. Pinned actions: `needs` / `blocked`. Controls in the panel: keep
    them pressable (`aria-disabled="true"`) with a `<GuideWhy>` beside them.
@@ -137,7 +140,9 @@ Reference conversion: `src/minigames/retinoscopy`. Live demo: `?sandbox=page/ui-
    "Finish exam". Everything the player must decide (a pattern, a lesion site, a diagnosis of the test) is a
    step BEFORE Record. Closing the review any other way loses nothing: the host already holds the result.
 9. **The how-to can be reopened at any time** from the shell's "How to" button (same place in every test) or
-   the `?` key; Escape closes it and returns to the test. Anything the player must know to pass a step is also
+   the `?` key; Escape closes it and returns to the test. The shell moves focus into the how-to when it opens
+   (its `autofocus` or primary button) and back to the test when it closes, so a game's how-to needs no focus
+   code of its own. Anything the player must know to pass a step is also
    in that step's `detail`.
 10. **One eye at a time, handed over in words.** The shell draws the OD | OS switch and, when an eye is
     finished, says "Now the left eye" and offers "Go to the left eye (OS)" as the pinned action. A game does
@@ -150,9 +155,9 @@ Reference conversion: `src/minigames/retinoscopy`. Live demo: `?sandbox=page/ui-
 
 | piece | where | what it is |
 |---|---|---|
-| `buildGuide({ steps, eye, current? })` | `guide/model.ts` | The step model. `steps`: `{ id, label, done, detail?, eye?, optional?, value? }`. Returns `{ steps (with status done / current / todo), current, handover, arrived, missing, done, total, complete }`. |
+| `buildGuide({ steps, eye, current?, eyesFirst? })` | `guide/model.ts` | The step model. `steps`: `{ id, label, done, detail?, eye?, optional?, value? }`. Returns `{ steps (with status done / current / todo), current, handover, arrived, missing, done, total, complete }`. |
 | `<GuideShell>` | `guide/GuideShell.tsx` | The frame: title, next-step line, eye switch, step counter + checklist, "How to", view + controls, pinned actions, Record gate, overlays. |
-| `GuideAction` | same | `{ label, onPress, icon?, step?, needs?, blocked? }`: a pinned step action. |
+| `GuideAction` | same | `{ label, onPress, icon?, step?, needs?, blocked? }`: a pinned step action, or the quiet `secondary` one (its reason is shown the same way). |
 | `guideTarget(...stepIds)` | same | Spread on the element that holds a step's control: `<div {...guideTarget(`${eye}:wd`)}>`. |
 | `<GuideScroll>` | `guide/GuideScroll.tsx` | The only kind of region that may scroll: "More below / above" cue, reveal of the current control. The shell already wraps the controls in one. |
 | `<GuideWhy id>` | `guide/GuideShell.tsx` | The reason beside a blocked control inside the panel. |
@@ -160,7 +165,7 @@ Reference conversion: `src/minigames/retinoscopy`. Live demo: `?sandbox=page/ui-
 | `useRecordOnce(ctx, done)` | same | `record(result)` at the first Record, `finish()` from Done. `done` is called exactly once, by `finish`. |
 | `<ReviewDone locale onDone>` | `guide/GuideShell.tsx` | The end of every review: "Findings recorded" and one Done. |
 | `guideStrings(locale)`, `guideDir(locale)` | `guide/strings.ts`, shell | The fixed words; the text direction for control text. |
-| `window.__lumenGuideProbe()` | `guide/probe.ts` | For play-tests: `{ ok, problems, step, next }` for the screen as it is now (8.6). |
+| `window.__lumenGuideProbe()` | `guide/probe.ts` | For play-tests: `{ ok, problems, step, next }` for the screen as it is now (8.7). `step` is the shell's current step (null at a hand-over or when all is done). |
 
 ### 8.3 Converting a game, step by step (retinoscopy as the example)
 
@@ -194,6 +199,12 @@ const guide = buildGuide({ steps: EYES.flatMap(stepsOf), eye });   // eye = the 
 * `optional: true`: listed, never asked for by the Record gate.
 * A test whose steps can be done in any order may pass `current: '<id of the step being worked on>'`.
   Otherwise leave it out: the next step is the first unfinished one of the eye on the instrument.
+* Steps for the whole test (no `eye`, or `eye: 'OU'`) listed after the per-eye work (red cap, interpretation,
+  a practice quiz): pass `eyesFirst: true`. Finishing one eye then hands over to the other instead of jumping
+  to such a step. Whole-test steps listed before the eyes (numb, dye) are asked for first either way.
+* An `OU` group in the Record gate always lists its missing steps; only a single eye never started is named
+  as a whole ("not examined yet").
+* An `optional` step the game passes as `current` is shown as the next step, without the "Optional" tag.
 * A test not done per eye leaves `eye` out of the steps and out of `buildGuide`.
 * `buildGuide` throws on a duplicate id; an action that `needs` an unknown id throws too.
 
@@ -219,6 +230,8 @@ const action: GuideAction | null = cur.step === 'done' ? null                   
 const secondary = cur.step === 'done' ? { label: t.reMeasure(eye), icon: 'refresh', onPress: resetEye } : null;
 ```
 
+* `secondary` takes `needs` / `blocked` too; its reason is shown in the bar beside it, like the primary's.
+
 * Never pass `disabled`. An action that cannot go ahead has `needs` (the reason is then written for you:
   "First: Describe the reflex · Subtract the working-distance lens") or `blocked: '<one short sentence>'` for a
   reason that is not a step ("Take the near target away first."). Pressing a blocked action does not call
@@ -237,7 +250,7 @@ Record button and hint line are deleted.
   ctx={ctx} class="rt-root" rootRef={rootRef} onKeyDown={onKey}
   title={t.title} icon="retinoscopy"
   guide={guide}
-  howTo={howTo} tutorial={<Tutorial onClose={() => { howTo.close(); rootRef.current?.focus({ preventScroll: true }); }} />}
+  howTo={howTo} tutorial={<Tutorial onClose={howTo.close} />}     // the shell handles focus both ways
   eye={{ value: eye, onChange: switchEye }}
   action={action} secondary={secondary} onRecord={record}
   status={<ResultsSoFar />}                      // optional readout; hidden on phones; never instructions; OD left of OS (dir="ltr")
@@ -254,6 +267,8 @@ Record button and hint line are deleted.
 
 * `view`: the instrument (canvas, face, bowl). It is clinical space: the shell keeps it `dir="ltr"` in Hebrew.
   Feedback about what just happened ("Neutral at +2.25 D, locked") belongs on the view, which is always seen.
+* `onKeyDown` gets every key that bubbles up to the shell (not while the Record gate is open); `onKeyUp` gets
+  every key release, for held-key controls.
 * `children`: the controls. They follow the language direction (`guideDir`); keep `dir="ltr"` on rulers,
   drums, dials, signed numbers and anything spatial, as before.
 * Put the controls in step order, top to bottom. Every control group of a step gets `guideTarget`. A step
@@ -264,7 +279,8 @@ Record button and hint line are deleted.
   scrolls must be a `<GuideScroll locale={ctx.locale} dir={guideDir(ctx.locale)}>` and the instrument must
   stay outside it.
 * A control in the panel that cannot be used right now: `aria-disabled="true"` (not `disabled`),
-  `aria-describedby={id}` and `<GuideWhy id={id}>{reason}</GuideWhy>` directly under it.
+  `aria-describedby={id}` and `<GuideWhy id={id}>{reason}</GuideWhy>` directly under it. It stays where you put
+  it at every size (no wrapper needed): only the action bar's own reasons move to their own row on phones.
 
 **Step 5. Record, then the review.** `onRecord` is called by the shell, at once when nothing is missing or
 after "Record anyway". Build the final result there and hand it over; only then show the review.
@@ -339,7 +355,21 @@ When the controls of a step cannot fit, make them more compact on that stage (sm
 drop a duplicate input) rather than letting one of them fall under the fold. In development the shell warns in
 the console: `[guide] the controls of step "…" need 290px but their scroll region shows 230px`.
 
-### 8.6 Verify before reporting
+### 8.6 Words
+
+One word per action, the same in every test:
+
+* **Record** (Hebrew `רשמו את הממצאים`) is only the shell's Record. A capture inside a test is **Lock**
+  ("Lock OD", "Lock match") or, in visual acuity, **Chart** (Hebrew `תעדו`).
+* **Tap** a point on the instrument view, **press** a button; name a key in brackets. Hebrew: `לחצו` for
+  taps and buttons, `הקישו` for keyboard keys only.
+* Name a button by its real label, in quotes; Hebrew quotes are ״…״.
+* A step label is an imperative that names the clinical act ("Grade the vessels"); its detail names the
+  control to use. A reason beside a blocked control says what to do first.
+* A note that only explains how to do something optional is a quiet hint, not a `GuideWhy`: amber is for
+  an action that is blocked.
+
+### 8.7 Verify before reporting
 
 Build a scratch copy (`npx vite build --outDir <scratch>/dist`, `npx vite preview --outDir <scratch>/dist --port <port>`)
 and play the test to the end with Playwright in the sandbox (`?sandbox=minigame/<id>&case=<caseId>`) and in the

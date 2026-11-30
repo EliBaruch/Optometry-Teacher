@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { Eye, Gaze, MiniGameContext, MiniGameDone, MiniGameResult } from '@core';
-import { GuideShell, GuideWhy, buildGuide, guideDir, guideTarget, useHowTo, useRecordOnce, type GuideStepInput } from '@ui-kit';
+import { GuideShell, buildGuide, guideDir, guideTarget, useHowTo, useRecordOnce, type GuideStepInput } from '@ui-kit';
 import { pickStrings } from '@core';
 import { eyeStateFromFindings } from '@render';
 import {
@@ -361,7 +361,7 @@ export function MotilityGame({ ctx, done }: { ctx: MiniGameContext; done: MiniGa
           <HChart t={t} eye="OS" grid={mine.OS} changed={changed} sel={sel} onSel={(g) => { setSel({ eye: 'OS', gaze: g }); play('dial', { volume: 0.4 }); }} />
         </div>
         <div class="mot-strip" role="group" aria-label={t.gradeAria}>
-          {sel ? <p class="mot-eyebrow">{fixBidi(t.selLabel(sel.eye, t.nodeNames[sel.gaze]), loc)}</p> : <GuideWhy id="mot-gradewhy">{t.gradeWhy}</GuideWhy>}
+          {sel ? <p class="mot-eyebrow">{fixBidi(t.selLabel(sel.eye, t.nodeNames[sel.gaze]), loc)}</p> : <p id="mot-gradewhy" class="mot-hint" data-testid="mot-grade-hint">{t.gradeWhy}</p>}
           <div class="mot-strip__row" dir="ltr">
             {GRADES.map((g) => (
               <button key={g} type="button" class={`mot-g${sel && cur === g ? ' is-on' : ''}`} data-g={g} aria-pressed={!!sel && cur === g} aria-disabled={sel ? undefined : 'true'} aria-describedby={sel ? undefined : 'mot-gradewhy'}

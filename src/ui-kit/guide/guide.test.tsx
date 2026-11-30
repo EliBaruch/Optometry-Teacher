@@ -423,8 +423,8 @@ describe('GuideShell', () => {
     expect(byId('guide-howto')!.textContent).toContain('איך בודקים');
     click(byId('guide-record'));
     expect(byId('guide-gate')!.textContent).toContain('נותר לבצע');
-    expect(byId('guide-keep')!.textContent).toContain('ממשיכים לבדוק');
-    expect(byId('guide-record-anyway')!.textContent).toContain('רושמים בכל זאת');
+    expect(byId('guide-keep')!.textContent).toContain('המשיכו לבדוק');
+    expect(byId('guide-record-anyway')!.textContent).toContain('רשמו בכל זאת');
   });
 
   it('a blocked control inside the panel gets the same always-visible reason', () => {

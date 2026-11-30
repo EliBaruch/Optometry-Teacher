@@ -199,7 +199,7 @@ describe('motility: guidance, Record and grading', () => {
     const grades = () => [...host.querySelectorAll<HTMLElement>('.mot-strip__row button')];
     // before a cell is chosen the grade buttons say why they do nothing
     expect(grades()[0]!.getAttribute('aria-disabled')).toBe('true');
-    expect(host.querySelector('[data-testid="guide-why-inline"]')!.textContent).toContain('To grade a position, tap it on the OD or OS chart');
+    expect(host.querySelector('[data-testid="mot-grade-hint"]')!.textContent).toContain('To grade a position, tap it on the OD or OS chart');
     const os = host.querySelectorAll<HTMLElement>('.mot-chart__grid')[1]!;
     const cell = [...os.querySelectorAll<HTMLElement>('button')].find((b) => /OS left gaze/.test(b.getAttribute('aria-label') ?? ''))!;
     cell.click();
