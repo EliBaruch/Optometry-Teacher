@@ -8,7 +8,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { EYES, type Eye, type MiniGameContext, type MiniGameResult } from '@core';
 import {
   GuideShell, IconButton, SpeechBubble, buildGuide, guideDir, guideTarget, useHowTo, useRecordOnce,
-  type Guide, type GuideAction, type GuideStepInput,
+  type GuideAction, type GuideStepInput,
 } from '@ui-kit';
 import { PatientAvatar } from '@render';
 import {
@@ -32,18 +32,6 @@ type Tool = 'plates' | 'cap';
 type Responses = Record<Eye, Record<number, PlateResponse>>;
 const CLASSES: CvClass[] = ['normal', 'protan', 'deutan', 'tritan', 'acquired'];
 const EYE_IDS: CvEye[] = ['OD', 'OS', 'OU'];
-
-/**
- * The shell moves on to the next open step the instrument eye can reach, which here would be a
- * whole-test step (red cap, interpretation) while the other eye still has plates to see. Plates come
- * first: when this eye is finished and the other is not, hand over to the other eye instead.
- */
-function preferHandover(g: Guide): Guide {
-  if (!g.eye || !g.current || g.current.eye === g.eye) return g;
-  const other: Eye = g.eye === 'OD' ? 'OS' : 'OD';
-  if (!g.steps.some((s) => s.eye === other && !s.done && !s.optional)) return g;
-  return { ...g, current: null, handover: other, arrived: false, steps: g.steps.map((s) => (s.status === 'current' ? { ...s, status: 'todo' as const } : s)) };
-}
 
 export interface GameProps {
   ctx: MiniGameContext;
@@ -195,7 +183,8 @@ export function ColorVisionGame({ ctx, finish }: GameProps) {
     { id: 'type', label: t.stepType, detail: t.detailType, done: type !== null, value: type ? t.classLabel[type] : undefined },
     ...(type === 'normal' ? [] : [{ id: 'eye', label: t.stepEye, detail: t.detailEye, done: aEye !== null, value: aEye ? (aEye === 'OU' ? t.bothEyes : aEye) : undefined }]),
   ];
-  const guide = preferHandover(buildGuide({ steps: [...EYES.flatMap(plateSteps), ...capSteps, ...interpSteps], eye }));
+  // eyesFirst: plates come first; when this eye is finished and the other is not, hand over before the red cap / interpretation
+  const guide = buildGuide({ steps: [...EYES.flatMap(plateSteps), ...capSteps, ...interpSteps], eye, eyesFirst: true });
   const cur = guide.current?.id ?? null;
 
   // the tab of the current step is opened for the player (a control that is not rendered cannot be shown)

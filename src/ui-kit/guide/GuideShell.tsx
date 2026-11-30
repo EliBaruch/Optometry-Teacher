@@ -78,6 +78,8 @@ export interface GuideShellProps {
   class?: string;
   rootRef?: Ref<HTMLDivElement>;
   onKeyDown?: (e: KeyboardEvent) => void;
+  /** Key releases inside the test (held-key controls). Unlike `onKeyDown`, passed on even while a card covers the test. */
+  onKeyUp?: (e: KeyboardEvent) => void;
 }
 
 const EYE_ORDER: readonly Eye[] = EYES;
@@ -117,29 +119,65 @@ export function GuideShell(p: GuideShellProps) {
   const sayTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(sayTimer.current), []);
 
-  // ── the control of the next step: ringed, and brought into view when the step changes
+  // ── the control of the next step: ringed, and brought into view when the step changes, when a
+  // different control becomes the one it needs, and when that control (or the region around it)
+  // changes size or moves, until the player scrolls the region by hand.
   const curId = guide.current?.id ?? null;
-  const revealed = useRef<string | null>(null);
+  const revealed = useRef<{ id: string | null; els: HTMLElement[]; manual: boolean }>({ id: null, els: [], manual: false });
+  const watch = useRef<{ stop: () => void } | null>(null);
   const targetsOf = (id: string): HTMLElement[] =>
     Array.from(ownRoot.current?.querySelectorAll<HTMLElement>('[data-guide-step]') ?? []).filter((el) => (el.getAttribute('data-guide-step') ?? '').split(/\s+/).includes(id));
+  const reveal = (els: HTMLElement[]) => revealInScroll(els, { smooth: !ctx.reducedMotion });
+  useEffect(() => () => watch.current?.stop(), []);
   useEffect(() => {
     const root = ownRoot.current;
     if (!root) return;
     const want = curId && !covered ? targetsOf(curId) : [];
     root.querySelectorAll('[data-guide-current]').forEach((el) => { if (!want.includes(el as HTMLElement)) el.removeAttribute('data-guide-current'); });
     want.forEach((el) => el.setAttribute('data-guide-current', ''));
+    const seen = revealed.current;
+    const same = seen.id === curId && seen.els.length === want.length && want.every((el, i) => el === seen.els[i]);
+    if (same) return;
+    watch.current?.stop();
+    watch.current = null;
     if (!want.length) {
-      if (!curId) revealed.current = null;
+      // nothing to show (covered, or the step has no control): shown afresh once it has one again
+      revealed.current = { id: curId, els: [], manual: false };
       return;
     }
-    if (revealed.current === curId) return;
-    revealed.current = curId;
-    revealInScroll(want, { smooth: !ctx.reducedMotion });
+    // A new step starts fresh; a new control within the same step is shown even after a scroll by hand.
+    revealed.current = { id: curId, els: want, manual: false };
+    reveal(want);
+    watch.current = watchTargets(want, () => {
+      if (!revealed.current.manual) reveal(revealed.current.els);
+    }, () => { revealed.current.manual = true; });
     if (import.meta.env?.DEV) {
       const fit = fitsInScroll(want);
       if (fit && !fit.fits) console.warn(`[guide] the controls of step "${curId}" need ${fit.need}px but their scroll region shows ${fit.room}px: the player cannot see them together`);
     }
   });
+
+  // ── the how-to: focus goes into it when it opens (its own button, so Escape and Enter work at once)
+  // and back to the test when it closes, wherever it was opened from.
+  const howToWas = useRef(howTo.open);
+  useEffect(() => {
+    const root = ownRoot.current;
+    const was = howToWas.current;
+    howToWas.current = howTo.open;
+    if (!root || typeof document === 'undefined') return;
+    const active = document.activeElement as HTMLElement | null;
+    const main = root.querySelector('.lm-guide__main');
+    if (howTo.open && !was) {
+      // focus already inside the how-to (a game that focuses its own button): leave it
+      if (active && active !== root && root.contains(active) && !main?.contains(active)) return;
+      const inside = Array.from(root.children).filter((c) => c !== main && !c.classList.contains('lm-guide__gate'));
+      const pick = (sel: string) => inside.map((c) => (c.matches(sel) ? c : c.querySelector(sel))).find(Boolean) as HTMLElement | undefined;
+      const el = pick('[autofocus]') ?? pick('.lm-btn--primary') ?? pick(FOCUSABLE);
+      (el ?? root).focus({ preventScroll: true });
+    } else if (!howTo.open && was) {
+      if (!active || active === document.body) root.focus({ preventScroll: true });
+    }
+  }, [howTo.open]);
 
   // ── actions
   const handover: GuideAction | null = guide.handover && p.eye
@@ -152,6 +190,10 @@ export function GuideShell(p: GuideShellProps) {
     return a.blocked ? { text: a.blocked, first: null } : null;
   };
   const reason = action ? reasonOf(action) : null;
+  const secondaryReason = p.secondary ? reasonOf(p.secondary) : null;
+  // the reason of a blocked quiet action is shown the same way, unless it says the same as the primary's
+  const secondaryWhy = secondaryReason && secondaryReason.text !== reason?.text ? secondaryReason : null;
+  const nudged = useRef<'action' | 'secondary'>('action');
   const press = (a: GuideAction) => {
     if (p.busy) return;
     const why = reasonOf(a);
@@ -160,6 +202,7 @@ export function GuideShell(p: GuideShellProps) {
       return;
     }
     play('error');
+    nudged.current = a === p.secondary ? 'secondary' : 'action';
     setNudge((n) => n + 1);
     setSaid('');
     // re-announce even when the same reason is pressed twice
@@ -228,7 +271,8 @@ export function GuideShell(p: GuideShellProps) {
   const mainProps = covered ? { inert: true } : {};
 
   return (
-    <div ref={setRoot} class={cx('lm-guide', p.class)} dir={dir} lang={locale} tabIndex={-1} onKeyDown={onKeyDown} data-guide-layout={p.custom ? 'custom' : p.view != null ? 'split' : 'single'}>
+    <div ref={setRoot} class={cx('lm-guide', p.class)} dir={dir} lang={locale} tabIndex={-1} onKeyDown={onKeyDown} onKeyUp={p.onKeyUp ? (e) => p.onKeyUp!(e) : undefined}
+      data-guide-now={curId ?? undefined} data-guide-layout={p.custom ? 'custom' : p.view != null ? 'split' : 'single'}>
       <div class="lm-guide__main" {...(mainProps as JSX.HTMLAttributes<HTMLDivElement>)}>
         <header class="lm-guide__head">
           <div class="lm-guide__title">{p.icon && <Icon name={p.icon} />}<span>{p.title}</span></div>
@@ -298,12 +342,19 @@ export function GuideShell(p: GuideShellProps) {
 
         <footer class="lm-guide__bar">
           {p.status != null && <div class="lm-guide__status">{p.status}</div>}
-          <div class={cx('lm-guide__actions', reason && 'has-why')}>
+          <div class={cx('lm-guide__actions', (reason || secondaryWhy) && 'has-why')}>
             {p.secondary && (
-              <Button class="lm-guide__secondary" variant="ghost" size="sm" icon={p.secondary.icon} sfx={false} disabled={p.busy} onClick={() => press(p.secondary!)}>{p.secondary.label}</Button>
+              <Button class={cx('lm-guide__secondary', secondaryReason && 'is-blocked')} variant="ghost" size="sm" icon={secondaryReason ? 'lock' : p.secondary.icon} sfx={false} disabled={p.busy}
+                aria-disabled={secondaryReason ? 'true' : undefined} aria-describedby={secondaryReason ? `${uid}-${secondaryWhy ? 'why2' : 'why'}` : undefined}
+                onClick={() => press(p.secondary!)} data-testid="guide-secondary">{p.secondary.label}</Button>
+            )}
+            {secondaryWhy && (
+              <p id={`${uid}-why2`} class="lm-guide__why lm-guide__why--secondary" key={`s${nudged.current === 'secondary' ? nudge : 0}`} data-nudged={nudge && nudged.current === 'secondary' ? '1' : undefined} data-testid="guide-why-secondary">
+                <Icon name="info" /> <span>{secondaryWhy.text}</span>
+              </p>
             )}
             {reason && (
-              <p id={`${uid}-why`} class="lm-guide__why" key={nudge} data-nudged={nudge ? '1' : undefined} data-testid="guide-why">
+              <p id={`${uid}-why`} class="lm-guide__why" key={`a${nudged.current === 'action' ? nudge : 0}`} data-nudged={nudge && nudged.current === 'action' ? '1' : undefined} data-testid="guide-why">
                 <Icon name="info" /> <span>{reason.text}</span>
               </p>
             )}
@@ -330,6 +381,64 @@ export function GuideShell(p: GuideShellProps) {
       {howTo.open ? p.tutorial : p.overlay}
     </div>
   );
+}
+
+const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+/**
+ * Calls `onChange` (once a frame at most) when one of the targets, or the scroll region around them,
+ * changes size or moves within it; calls `onManual` when the player scrolls that region by hand.
+ */
+function watchTargets(els: readonly HTMLElement[], onChange: () => void, onManual: () => void): { stop: () => void } {
+  const port = els[0]?.closest<HTMLElement>('.lm-gscroll__port');
+  if (!port || typeof window === 'undefined') return { stop: () => {} };
+  let frame = 0;
+  const soon = () => {
+    if (frame) return;
+    frame = requestAnimationFrame(() => { frame = 0; onChange(); });
+  };
+  let ro: ResizeObserver | undefined;
+  if (typeof ResizeObserver !== 'undefined') {
+    ro = new ResizeObserver(soon);
+    ro.observe(port);
+    // the direct children of the region: a row appearing above the target moves it
+    for (const c of Array.from(port.children)) ro.observe(c);
+    for (const el of els) ro.observe(el);
+  }
+  // a row added straight into the region (not resizing any child) can move the target too
+  let mo: MutationObserver | undefined;
+  if (typeof MutationObserver !== 'undefined') {
+    mo = new MutationObserver((list) => {
+      for (const m of list) m.addedNodes.forEach((n) => { if (n instanceof HTMLElement) ro?.observe(n); });
+      soon();
+    });
+    mo.observe(port, { childList: true });
+  }
+  const wrap = port.parentElement;
+  const manual = () => onManual();
+  const pointer = (e: Event) => {
+    const t = e.target as HTMLElement | null;
+    // the scroll bar (the region itself) or a "More above / below" cue
+    if (t === port || t?.closest?.('.lm-gscroll__cue')) onManual();
+  };
+  const key = (e: KeyboardEvent) => {
+    if (e.target === port && /^(Page(Up|Down)|Home|End|Arrow(Up|Down)| )$/.test(e.key)) onManual();
+  };
+  port.addEventListener('wheel', manual, { passive: true });
+  port.addEventListener('touchmove', manual, { passive: true });
+  port.addEventListener('keydown', key);
+  wrap?.addEventListener('pointerdown', pointer, true);
+  return {
+    stop: () => {
+      if (frame) cancelAnimationFrame(frame);
+      ro?.disconnect();
+      mo?.disconnect();
+      port.removeEventListener('wheel', manual);
+      port.removeEventListener('touchmove', manual);
+      port.removeEventListener('keydown', key);
+      wrap?.removeEventListener('pointerdown', pointer, true);
+    },
+  };
 }
 
 interface Line { tone: 'step' | 'eye' | 'done'; eyebrow: string; eye: GuideEye | null; label: string; detail: string | null }
@@ -381,7 +490,8 @@ function Checklist({ guide, t }: { guide: Guide; t: GuideStrings }) {
                 <StepMark step={s} />
                 <span class="lm-guide__itemlabel">{s.label}</span>
                 {s.value && <bdi class="lm-guide__itemvalue">{s.value}</bdi>}
-                {s.optional && <span class="lm-guide__opt">{t.optional}</span>}
+                {/* an optional step the game asks for next is not labelled optional there */}
+                {s.optional && s.status !== 'current' && <span class="lm-guide__opt">{t.optional}</span>}
                 <span class="lm-sr-only">, {t.status[s.status]}</span>
               </li>
             ))}
@@ -410,7 +520,8 @@ function RecordGate({ guide, t, onKeep, onRecord }: { guide: Guide; t: GuideStri
           <div class="lm-guide__gatelist">
             {groups.map((g) => {
               const open = g.steps.filter((s) => !s.done && !s.optional);
-              const whole = g.eye !== null && g.untouched && open.length === g.total && g.total > 1;
+              // a single eye never started is named as a whole; a both-eyes (OU) group always lists its steps
+              const whole = (g.eye === 'OD' || g.eye === 'OS') && g.untouched && open.length === g.total && g.total > 1;
               return (
                 <section key={g.eye ?? 'all'} class="lm-guide__gategroup">
                   {titled && (

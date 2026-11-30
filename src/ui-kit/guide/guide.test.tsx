@@ -53,6 +53,27 @@ describe('buildGuide (the step model)', () => {
     expect([g.current, g.handover, g.complete, g.missing.length]).toEqual([null, null, true, 0]);
   });
 
+  it('`eyesFirst`: a whole-test step listed after the eyes waits for the other eye; one listed before them does not', () => {
+    const after = (od: number, os: number) => [...eyeSteps('OD', od), ...eyeSteps('OS', os), step('quiz', false), step('both', false, { eye: 'OU' })];
+    // default: with OD finished the next reachable step is the quiz, before the left eye was examined
+    expect(buildGuide({ steps: after(3, 0), eye: 'OD' }).current?.id).toBe('quiz');
+    // eyesFirst: hand over to OS instead, and nothing is current
+    let g = buildGuide({ steps: after(3, 0), eye: 'OD', eyesFirst: true });
+    expect([g.current, g.handover, g.arrived]).toEqual([null, 'OS', false]);
+    expect(g.steps.find((s) => s.id === 'quiz')!.status).toBe('todo');
+    // the same when the player started on OS and finished it first
+    g = buildGuide({ steps: after(0, 3), eye: 'OS', eyesFirst: true });
+    expect([g.current, g.handover]).toEqual([null, 'OD']);
+    // with work left on the eye on the instrument it stays there; once both eyes are done the quiz is next
+    expect(buildGuide({ steps: after(1, 0), eye: 'OS', eyesFirst: true }).current?.id).toBe('OS:look');
+    expect(buildGuide({ steps: after(3, 3), eye: 'OS', eyesFirst: true }).current?.id).toBe('quiz');
+    // a whole-test step listed first (numb, dye) is still asked for first
+    const before = [step('numb', false, { eye: 'OU' }), ...eyeSteps('OD', 0), ...eyeSteps('OS', 0)];
+    expect(buildGuide({ steps: before, eye: 'OS', eyesFirst: true }).current?.id).toBe('numb');
+    // a step the game asks for explicitly is still honoured
+    expect(buildGuide({ steps: after(3, 0), eye: 'OD', eyesFirst: true, current: 'quiz' }).current?.id).toBe('quiz');
+  });
+
   it('optional steps are listed but never missing, and never block completion', () => {
     const g = buildGuide({ steps: [step('a', true), step('ou', false, { optional: true })] });
     expect(g.complete).toBe(true);
@@ -209,6 +230,41 @@ describe('GuideShell', () => {
     expect(text).not.toContain('look it');
   });
 
+  it('a both-eyes (OU) group in the gate lists its missing steps; a single eye never started is named as a whole', () => {
+    mountShell({ steps: [step('cover', false, { eye: 'OU' }), step('alt', false, { eye: 'OU' }), ...eyeSteps('OD', 0)], eye: 'OD' });
+    click(byId('guide-record'));
+    const text = byId('guide-gate')!.textContent!;
+    expect(text).toContain('Both eyes');
+    expect(text).toContain('Do cover');
+    expect(text).toContain('Do alt');
+    expect(text).toContain('Right eye');
+    expect(text).toContain('not examined yet');
+  });
+
+  it('a blocked quiet action shows its reason the same way and does not act', () => {
+    const onPress = vi.fn();
+    const main = vi.fn();
+    mountShell({ steps: [step('a', false), step('b', false)], action: { label: 'Go', onPress: main }, secondary: { label: 'Start again', onPress, blocked: 'Nothing to start again yet.' } });
+    const btn = byId('guide-secondary')!;
+    expect(btn.getAttribute('aria-disabled')).toBe('true');
+    const why = byId('guide-why-secondary')!;
+    expect(why.textContent).toContain('Nothing to start again yet.');
+    expect(btn.getAttribute('aria-describedby')).toBe(why.id);
+    expect(byId('guide-why')).toBeNull();
+    click(btn);
+    expect(onPress).not.toHaveBeenCalled();
+    // one that needs a step names it; a reason that says the same as the primary's is shown once
+    mountShell({ steps: [step('a', false)], action: { label: 'Go', onPress: main, needs: ['a'] }, secondary: { label: 'Re-measure', onPress, needs: ['a'] } });
+    expect(host.querySelectorAll('.lm-guide__why')).toHaveLength(1);
+    expect(byId('guide-secondary')!.getAttribute('aria-describedby')).toBe(byId('guide-why')!.id);
+    // unblocked: no reason, and it acts
+    mountShell({ steps: [step('a', true)], secondary: { label: 'Re-measure', onPress } });
+    expect(byId('guide-why-secondary')).toBeNull();
+    expect(byId('guide-secondary')!.hasAttribute('aria-disabled')).toBe(false);
+    click(byId('guide-secondary'));
+    expect(onPress).toHaveBeenCalledTimes(1);
+  });
+
   it('a blocked action says why at the control (and to screen readers) and does not act', () => {
     const onPress = vi.fn();
     const action: GuideAction = { label: 'Confirm', onPress, needs: ['a', 'b'] };
@@ -270,6 +326,37 @@ describe('GuideShell', () => {
     host.removeEventListener('keydown', outer);
   });
 
+  it('the reopened how-to takes focus (so Escape closes it) and focus returns to the test when it closes', async () => {
+    function Game() {
+      const howTo = useHowTo(undefined, 'lumen.test.focus');
+      const ctx = { locale: 'en', reducedMotion: true, audio: nullAudio } as const;
+      return (
+        <GuideShell ctx={ctx} title="T" guide={buildGuide({ steps: [step('a', false)] })} howTo={howTo} onRecord={() => {}}
+          tutorial={<div class="t-howto" role="dialog"><p>how to</p><button type="button" class="t-skip" onClick={howTo.close}>Skip</button><button type="button" class="lm-btn--primary t-next">Next</button></div>} />
+      );
+    }
+    localStorage.setItem('lumen.test.focus', '1');
+    act(() => render(<Game />, host));
+    const flush = async () => { await act(async () => { await new Promise((r) => setTimeout(r, 40)); }); };
+    const help = byId('guide-howto')!;
+    help.focus();
+    click(help);
+    await flush();
+    expect(q('.t-howto')).toBeTruthy();
+    expect(document.activeElement).toBe(q('.t-next'));
+    act(() => { document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); });
+    await flush();
+    expect(q('.t-howto')).toBeNull();
+    expect(document.activeElement).toBe(q('.lm-guide'));
+    // closed by the how-to's own button: focus comes back to the test, not <body>
+    click(byId('guide-howto'));
+    await flush();
+    click(q('.t-skip'));
+    await flush();
+    expect(q('.t-howto')).toBeNull();
+    expect(document.activeElement).toBe(q('.lm-guide'));
+  });
+
   it('the checklist opens from the step counter and states every step with its status', () => {
     mountShell({ steps: [step('a', true, { value: '+2.25 D' }), step('b', false), step('ou', false, { optional: true })] });
     const steps = byId('guide-steps')!;
@@ -282,6 +369,23 @@ describe('GuideShell', () => {
     expect(byId('guide-checklist')!.querySelector('[aria-current="step"]')!.textContent).toContain('Do b');
     act(() => { steps.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); });
     expect(byId('guide-checklist')).toBeNull();
+  });
+
+  it('an optional step the game asks for next is not labelled "Optional" in the checklist', () => {
+    const ctx = { locale: 'en', reducedMotion: true, audio: nullAudio } as const;
+    const guide = buildGuide({ steps: [step('sweep', true), step('grade', false, { optional: true })], current: 'grade' });
+    act(() => render(<GuideShell ctx={ctx} title="T" guide={guide} howTo={HOW} tutorial={null} onRecord={() => {}} />, host));
+    click(byId('guide-steps'));
+    const items = [...byId('guide-checklist')!.querySelectorAll('li')].map((li) => li.textContent);
+    expect(items).toEqual(['Do sweep, Done', 'Do grade, Next']);
+  });
+
+  it('passes key releases to the game', () => {
+    const up = vi.fn();
+    const ctx = { locale: 'en', reducedMotion: true, audio: nullAudio } as const;
+    act(() => render(<GuideShell ctx={ctx} title="T" guide={buildGuide({ steps: [step('a', false)] })} howTo={HOW} tutorial={null} onRecord={() => {}} onKeyUp={up} />, host));
+    act(() => { q('.lm-guide')!.dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowLeft', bubbles: true })); });
+    expect(up).toHaveBeenCalledTimes(1);
   });
 
   it('hand-over: with one eye finished the shell itself offers "Go to the left eye (OS)"', () => {
@@ -337,6 +441,11 @@ describe('GuideShell', () => {
     const r = window.__lumenGuideProbe!();
     expect(r.next).toContain('Do b');
     expect(r.step).toBe('b');
+    // the shell's current step, not the first id on a control shared by several steps
+    mountShell({ steps: [step('a', true), step('b', false)], body: <div {...guideTarget('a', 'b')} /> });
+    expect(window.__lumenGuideProbe!().step).toBe('b');
+    mountShell({ steps: [step('a', true), step('b', true)] });
+    expect(window.__lumenGuideProbe!().step).toBeNull();
     // the test DOM has no layout, so nothing counts as on screen: the probe must say so, not pass
     expect(r.ok).toBe(false);
   });

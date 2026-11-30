@@ -76,23 +76,6 @@ export function tonSteps(p: TonGuideInput): GuideStepInput[] {
 }
 
 export function tonGuide(p: TonGuideInput): Guide {
-  return afterTheEyes(buildGuide({ steps: tonSteps(p), eye: p.eye }), 'quiz', p.eye);
-}
-
-/**
- * A whole-test step that belongs after the per-eye work (practice: the pressure question).
- * `buildGuide` offers any step without an eye as soon as the eye on the instrument is finished;
- * this one waits until no eye has open steps, so measuring OD hands over to OS first.
- */
-export function afterTheEyes(guide: Guide, id: string, eye: Eye): Guide {
-  if (guide.current?.id !== id) return guide;
-  const other = guide.missing.find((s) => (s.eye === 'OD' || s.eye === 'OS') && s.eye !== eye);
-  if (!other) return guide;
-  return {
-    ...guide,
-    current: null,
-    arrived: false,
-    handover: other.eye as Eye,
-    steps: guide.steps.map((s) => (s.id === id ? { ...s, status: 'todo' as const } : s)),
-  };
+  // eyesFirst: the practice question waits until both eyes are done (finishing OD hands over to OS)
+  return buildGuide({ steps: tonSteps(p), eye: p.eye, eyesFirst: true });
 }

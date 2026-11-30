@@ -14,7 +14,7 @@ export interface GuideProbe {
   ok: boolean;
   /** Human-readable failures; empty when ok. */
   problems: string[];
-  /** Id of the current step (from the controls marked for it), or null. */
+  /** Id of the shell's current step, or null when there is none (hand-over, all done). */
   step: string | null;
   /** The text of the next-step line. */
   next: string;
@@ -56,6 +56,8 @@ export function probeGuide(root: Element | null = document.querySelector('.lm-gu
     out.problems.push('no GuideShell on screen');
     return out;
   }
+  // the shell's own current step (a control shared by several steps lists all of their ids)
+  out.step = root.getAttribute('data-guide-now') || null;
   const main = root.querySelector('.lm-guide__main');
   out.covered = !!main?.hasAttribute('inert') || !!(main as (HTMLElement & { inert?: boolean }) | null)?.inert;
   const check = (name: string, el: Element | null, required = true) => {
@@ -84,7 +86,6 @@ export function probeGuide(root: Element | null = document.querySelector('.lm-gu
   }
   if (!out.covered) {
     const targets = Array.from(root.querySelectorAll('[data-guide-current]'));
-    out.step = targets[0]?.getAttribute('data-guide-step')?.split(/\s+/)[0] ?? null;
     targets.forEach((t, i) => check(`control ${i + 1} of the current step (.${String((t as HTMLElement).className).split(' ')[0]})`, t));
     check('step action', root.querySelector('.lm-guide__action'), false);
     check('Record', root.querySelector('.lm-guide__record'));

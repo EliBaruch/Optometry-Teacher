@@ -47,6 +47,13 @@ export interface GuideInput {
    * on. Ignored when that step is done or unknown. Default: the first unfinished step.
    */
   current?: string;
+  /**
+   * Per-eye tests with steps for the whole test (no eye, or OU) listed AFTER the per-eye work (red cap,
+   * interpretation, a practice quiz): when the eye on the instrument has nothing left and the other eye
+   * still has, hand over to the other eye first instead of moving on to such a step. Whole-test steps
+   * listed before the eyes (numb, dye) are unaffected: the list order already puts them first.
+   */
+  eyesFirst?: boolean;
 }
 
 export interface Guide {
@@ -74,7 +81,10 @@ export interface GuideGroup {
   /** Counts over the group's steps that are not optional. */
   done: number;
   total: number;
-  /** No step of the group is done (the Record gate then says "not examined yet" instead of listing them). */
+  /**
+   * No step of the group is done. For a single eye (OD / OS) the Record gate then says "not examined yet"
+   * instead of listing the steps; a both-eyes (OU) or whole-test group always lists its steps.
+   */
   untouched: boolean;
 }
 
@@ -99,7 +109,8 @@ export function buildGuide(input: GuideInput): Guide {
     if (reachable(first)) currentId = first.id;
     else {
       // The list starts with the other eye, but the eye on the instrument still has work: stay on it.
-      const mine = open.find(reachable);
+      // (`eyesFirst`: only its own steps count; a later whole-test step waits for the other eye.)
+      const mine = open.find((s) => reachable(s) && (!input.eyesFirst || s.eye === eye));
       if (mine) currentId = mine.id;
       else handover = first.eye as Eye;
     }

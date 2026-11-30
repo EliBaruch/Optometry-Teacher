@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { JSX } from 'preact';
 import { EYES, hashString, type Eye, type MiniGameContext, type MiniGameDone, type MiniGameResult } from '@core';
 import {
-  GuideShell, GuideWhy, buildGuide, guideDir, guideTarget, revealInScroll, useHowTo, useRecordOnce, type GuideStepInput,
+  GuideShell, GuideWhy, buildGuide, guideDir, guideTarget, useHowTo, useRecordOnce, type GuideStepInput,
 } from '@ui-kit';
 import { eyeStateFromFindings } from '@render';
 import { Dial } from './Dial';
@@ -450,14 +450,6 @@ export function SlitLamp({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDo
   const need = (...keys: StepKey[]): string[] => (lidFirst || filterFirst ? [] : keys.filter((k) => !(everted && (GLOBE as readonly string[]).includes(k))).map((k) => `${eye}:${k}`));
   const upperIds = filterFirst ? [] : [`${eye}:tarsal`, ...(lidFirst && curKey ? [`${eye}:${curKey}`] : [])];
   const filterIds = filterFirst && curKey ? [`${eye}:${curKey}`] : [];
-
-  // The shell brings a step's controls into view when the step changes; when the control a step needs
-  // changes within the step (the lid everted, the cobalt filter on), bring the new one into view here.
-  const targetKey = `${guide.current?.id ?? ''}|${lidFirst}|${filterFirst}`;
-  useEffect(() => {
-    const els = Array.from(rootRef.current?.querySelectorAll<HTMLElement>('[data-guide-current]') ?? []);
-    if (els.length) revealInScroll(els, { smooth: !reduced });
-  }, [targetKey]);
 
   // ── recording
   const charted = tags.filter((x) => x.result === 'correct' || x.result === 'partial').length;

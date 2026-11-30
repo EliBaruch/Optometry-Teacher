@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { EYES, otherEye, type Eye, type MiniGameContext, type MiniGameDone, type MiniGameResult, type SfxId } from '@core';
-import { GuideShell, Kbd, buildGuide, guideDir, guideStrings, revealInScroll, useHowTo, useRecordOnce, type GuideAction, type GuideStepInput } from '@ui-kit';
+import { GuideShell, Kbd, buildGuide, guideDir, guideStrings, useHowTo, useRecordOnce, type GuideAction, type GuideStepInput } from '@ui-kit';
 import { Bowl, type BowlLiveRef } from './Bowl';
 import { Console } from './Console';
 import { InterpretPane } from './Panes';
@@ -330,22 +330,6 @@ export function Game({ ctx, done }: GameProps) {
   const pathwayShown = shown.current;
   const cur = guide.current;
   const curEye = cur?.eye === 'OD' || cur?.eye === 'OS' ? cur.eye : null;
-
-  // Choosing a family adds a row (the sides) under the list, and finishing the pattern makes the lesion the next
-  // step: the shell reveals a control once, when the step changes, before that row has settled the layout. So once
-  // it has, bring the control of the next step into view again: the side row and the pathway never wait below the fold.
-  const curId = guide.current?.id ?? null;
-  useEffect(() => {
-    if (!curId || phase !== 'interpret') return;
-    let r2 = 0;
-    const r1 = requestAnimationFrame(() => {
-      r2 = requestAnimationFrame(() => {
-        const els = Array.from(rootRef.current?.querySelectorAll<HTMLElement>('[data-guide-step]') ?? []).filter((el) => (el.getAttribute('data-guide-step') ?? '').split(/\s+/).includes(curId));
-        if (els.length) revealInScroll(els, { smooth: !ctx.reducedMotion });
-      });
-    });
-    return () => { cancelAnimationFrame(r1); cancelAnimationFrame(r2); };
-  }, [curId, phase, picks.OD?.family, picks.OS?.family, picks.OD?.side, picks.OS?.side]);
 
   // ── the pinned action of this state
   const goTo = (e: Eye): GuideAction => ({ label: `${g.goToEye[e]} (${e})`, icon: 'arrow-right', onPress: () => switchEye(e) });
