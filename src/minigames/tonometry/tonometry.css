@@ -38,6 +38,7 @@
 .tn-lcd__sub { font-size: 0.74rem; letter-spacing: 0.06em; color: rgba(190, 255, 160, 0.6); }
 .tn-ep { margin-top: 2px; padding: 2px 10px; border-radius: 999px; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.05em; color: #cfe3ff; background: rgba(60, 90, 255, 0.2); transition: all 200ms; }
 .tn-ep.is-touch { color: #1a2a05; background: var(--tn-green); box-shadow: 0 0 14px rgba(182, 255, 79, 0.6); }
+.tn-row { display: flex; flex-direction: column; gap: 14px; }
 .tn-controls { display: flex; align-items: center; justify-content: space-around; gap: 12px; }
 .tn-ctl { display: grid; place-items: center; min-width: 0; }
 .tn-drum { width: 210px; min-width: 0; aspect-ratio: 1; flex: none; cursor: grab; touch-action: none; border-radius: 50%; padding-top: 6px; filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.55)); transition: filter 180ms; }
@@ -131,11 +132,16 @@
   .tn-lcd__sub { font-size: 0.64rem; }
   .tn-seg__b { min-height: 32px; padding: 0 10px; font-size: 0.76rem; }
   .tn-method { display: none; }
-  .tn-stick { width: 92px; }
-  .tn-drum { width: 112px; padding-top: 0; }
-  .tn-dye { gap: 4px; padding: 2px 4px; border-radius: 999px; background: rgba(255, 255, 255, 0.7); box-shadow: inset 0 0 0 1px var(--lm-border); }
+  /* joystick, drum and dye in one row: the lock step uses the drum and the dye together */
+  .tn-row { flex-direction: row; align-items: center; gap: 6px; }
+  .tn-controls { flex: none; gap: 6px; }
+  .tn-row .tn-dye { flex: 1 1 0; min-width: 0; display: grid; grid-template-columns: 40px minmax(0, 1fr) 40px; align-items: center; gap: 6px 4px; padding: 8px 6px; border-radius: 18px; }
+  .tn-row .tn-dye .tn-dye__label { grid-column: 1 / -1; text-align: center; }
+  .tn-stick { width: 84px; }
+  .tn-drum { width: 104px; padding-top: 0; }
+  .tn-dye { background: rgba(255, 255, 255, 0.7); box-shadow: inset 0 0 0 1px var(--lm-border); }
   .tn-dye .lm-btn { flex: none; width: 40px; min-width: 40px; height: 40px; min-height: 40px; padding: 0; }
-  .tn-dye .tn-gauge { flex: 1 1 0; min-width: 0; margin: 0 4px; }
+  .tn-dye .tn-gauge { flex: none; min-width: 0; margin: 2px 0; }
   /* the key help is for keyboards */
   .tn-keys { display: none; }
   .tn-step { padding: 8px 10px; gap: 10px; }
@@ -143,6 +149,10 @@
   /* each card's explanation repeats the next-step line above it word for word; on a phone the card keeps its controls */
   .tn-step__more { display: none; }
   .tn-step .lm-btn { min-height: 40px; }
+  /* hold-strip and blot share one row, so the dye card fits the panel beside the meter */
+  .tn-step__btns { flex-wrap: nowrap; }
+  .tn-step__btns .lm-btn { min-width: 0; white-space: normal; line-height: 1.15; }
+  .tn-step.is-done { padding-block: 6px; }
   .tn-gauge { margin: 4px 0 2px; }
   .tn-gauge__word { margin-bottom: 4px; }
   .tn-card { padding: 18px 16px 14px; }

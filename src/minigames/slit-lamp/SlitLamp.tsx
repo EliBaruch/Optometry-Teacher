@@ -299,7 +299,7 @@ export function SlitLamp({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDo
       // pins
       const live = s.pins.filter((p) => !p.ttl || now - p.born < p.ttl);
       if (live.length !== s.pins.length) s.pins = live;
-      const pins: Pin[] = live.filter((p) => p.eye === s.eye && p.everted === !!s.setting.lidEverted).map((p) => ({ x: p.x, y: p.y, color: p.color, mark: p.mark, age: (now - p.born) / 1000 }));
+      const pins: Pin[] = live.filter((p) => p.eye === s.eye && p.everted === !!s.setting.lidEverted).map((p) => ({ x: p.x, y: p.y, color: p.color, mark: p.mark, age: Math.max(0, (now - p.born) / 1000) }));
       const w = world[s.eye];
       painter.paint({
         base: s.setting.lightsOff || s.setting.filter === 'cobalt' ? w.off : w.on,

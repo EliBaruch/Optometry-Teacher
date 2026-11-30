@@ -232,7 +232,8 @@ describe('slit lamp in the guidance frame', () => {
     await flush(60);
     expect(next(host)).toContain('Scan the lids and lashes');
     // diffuse light at 10× covers the lids and the bulbar conjunctiva in about a second (of real time, however slow the frames)
-    for (let i = 0; i < 40 && !next(host).includes('then draw the lower lid down'); i++) await flush(150);
+    for (let i = 0; i < 40 && !next(host).includes('Draw the lower lid down and look'); i++) await flush(150);
+    await flush(60);
     expect(next(host)).toContain('Examine the conjunctiva, then draw the lower lid down');
     expect(next(host)).toContain('Draw the lower lid down');
     expect(host.querySelector('[data-guide-current] [aria-label="Lower lid"]')).toBeTruthy();

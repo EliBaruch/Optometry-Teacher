@@ -170,7 +170,10 @@ export function Game({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDone }
 
   // the "Centre" step is done the first time the ring sits in the target for this eye
   useEffect(() => {
-    if (phase === 'measure' && !howTo.open && ui.err <= CENTRE_TOL && !centred[eye]) setCentred((c) => ({ ...c, [eye]: true }));
+    if (phase !== 'measure' || howTo.open || centred[eye]) return;
+    // measured afresh for the eye on the instrument: `ui` may still describe the eye just left
+    const rc = ringCentre(eye);
+    if (centreError(rc.x, rc.y) <= CENTRE_TOL) setCentred((c) => ({ ...c, [eye]: true }));
   }, [ui.err, eye, phase]);
 
   /** Press the shell's pinned step action, so a blocked one explains itself exactly as a click does. */
@@ -436,6 +439,7 @@ export function Game({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDone }
           )}
         </div>
       </div>
+      <div class="tn-row">
       <div class="tn-controls">
         <div class="tn-ctl" {...guideTarget(`${eye}:centre`)}>
           <Stick external={{ x: S.keyX, y: S.keyY }} onChange={(x, y) => { S.stickX = x; S.stickY = y; }} />
@@ -457,6 +461,7 @@ export function Game({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDone }
           <Button variant="ghost" size="sm" sfx={false} icon="plus" onClick={() => addDye(0.12)} aria-label={t.addDye} />
         </div>
       )}
+      </div>
       {method === 'goldmann' && <p class="tn-keys">{t.drumKeys}</p>}
       {showQuiz && challenge && <QuizCard challenge={challenge} pick={pick} onPick={(i) => { setPick(i); play('select'); }} />}
     </>

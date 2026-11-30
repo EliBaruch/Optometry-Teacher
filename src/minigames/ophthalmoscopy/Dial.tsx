@@ -88,7 +88,7 @@ export function LensDial({ value, min = -10, max = 10, disabled, cue, sharpness,
       </div>
       <div class="oph-dial__cap">
         <span class="oph-dial__lamp" aria-hidden="true" />
-        <span>{disabled ? t.dialScope : cue ? t.dialCue : t.dialLabel}</span>
+        <span dir="auto">{disabled ? t.dialScope : cue ? t.dialCue : t.dialLabel}</span>
       </div>
     </div>
   );

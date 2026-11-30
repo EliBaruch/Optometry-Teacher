@@ -367,7 +367,8 @@ function drawRetro(c: CanvasRenderingContext2D, p: FrameParams, st: EyeState, to
 function drawPins(c: CanvasRenderingContext2D, p: FrameParams, toS: (x: number, y: number) => { x: number; y: number }): void {
   for (const pin of p.pins) {
     const o = toS(pin.x, pin.y);
-    const k = Math.min(1, pin.age / 0.28);
+    // a pin placed after this frame began has a negative age: draw it as just born
+    const k = Math.max(0, Math.min(1, pin.age / 0.28));
     const e = 1 - (1 - k) ** 3;
     const r = 11 * (0.4 + 0.6 * e) + (pin.age < 0.5 ? Math.sin(pin.age * 12) * 1.2 : 0);
     c.save();
