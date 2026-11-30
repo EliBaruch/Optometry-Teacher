@@ -1,27 +1,22 @@
-/* Ophthalmoscopy — Clinic Glass: a crisp fundus screen (clinically true) in a silver ring, with glass controls. (Final block overrides.) */
+/* Ophthalmoscopy — Clinic Glass: a crisp fundus screen (clinically true) in a silver ring, with glass controls.
+   The frame (next-step line, eye switch, checklist, how-to, pinned actions, Record) is ui-kit's GuideShell:
+   this file styles only the instrument view, the controls, the tag wheel, the grading sheets and the review.
+   It must never hide guidance, pin anything over the controls, or make a region of the test scroll
+   (docs/DESIGN_SYSTEM.md, "Mini-game guidance"). */
 .oph-host { position: absolute; inset: 0; }
-.oph { --oph-panel: var(--lm-glass); position: absolute; inset: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; grid-template-columns: minmax(0, 1fr); color: var(--lm-ink); font-family: var(--lm-font-ui, system-ui, sans-serif); background: transparent; gap: 10px; overflow: hidden; }
-.oph :where(button) { font: inherit; color: inherit; }
-.oph :focus-visible { outline: 2px solid var(--lm-brand-700); outline-offset: 2px; }
-/* ── header ─────────────────────────────────────────────────────────────── */
-.oph__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 18px; border-bottom: 1px solid var(--lm-rule); }
-.oph__title { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.oph__title-icon { color: var(--lm-brand-700); flex: none; }
-.oph__title h2 { margin: 0; font-family: var(--lm-font-display, Georgia, serif); font-weight: 560; font-size: 1.12rem; letter-spacing: 0.01em; }
-.oph__title p { margin: 1px 0 0; color: var(--lm-ink-3); font-size: var(--lm-fs-xs, 12px); line-height: 1.35; }
-.oph-eyes { display: flex; padding: 3px; gap: 3px; border-radius: 14px; flex: none; }
-.oph-eyes__btn { display: flex; align-items: baseline; gap: 6px; padding: 7px 14px; border: 0; border-radius: 11px; background: transparent; cursor: pointer; color: var(--lm-ink-3); transition: background 220ms var(--lm-ease-out), color 220ms var(--lm-ease-out), box-shadow 220ms var(--lm-ease-out); }
-.oph-eyes__btn:hover:not(:disabled) { color: var(--lm-ink); background: rgba(255, 255, 255, 0.04); }
-.oph-eyes__btn:disabled { opacity: 0.5; cursor: default; }
-.oph-eyes__btn.is-on { color: #fff; }
-.oph-eyes__code { font-family: var(--lm-font-num, sans-serif); font-weight: 700; font-size: 0.95rem; letter-spacing: 0.04em; }
-.oph-eyes__name { font-size: 0.72rem; opacity: 0.8; }
-.oph-eyes__check { color: var(--lm-normal, #5eead4); align-self: center; }
-.oph-eyes__btn.is-on .oph-eyes__check { color: #0f5b4f; }
-/* ── body / stage ───────────────────────────────────────────────────────── */
-.oph__body { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 312px; min-height: 0; }
-.oph-stage { position: relative; min-height: 0; min-width: 0; padding: 12px 8px 10px 18px; display: flex; flex-direction: column; gap: 8px; }
-.oph-scope-area { position: relative; flex: 1; min-height: 0; display: grid; place-items: center; }
+.oph {
+  --oph-panel: var(--lm-glass);
+  /* the scope is round: give the view the larger share, the controls need about 400 px */
+  --lm-guide-view-fr: 1.25fr; --lm-guide-controls-fr: 0.85fr;
+  /* phones: the scope above, the instrument tools and your calls under it */
+  --lm-guide-view-share: 52%;
+}
+.oph--reflex { --lm-guide-view-fr: 1.1fr; --lm-guide-controls-fr: 1fr; --lm-guide-view-share: 40%; }
+.oph-k { display: flex; align-items: center; gap: 6px; margin: 0; font: 700 0.64rem/1.2 var(--lm-font-ui); letter-spacing: 0.13em; text-transform: uppercase; color: var(--lm-ink-3); }
+.oph-k em, .oph-k bdi { font-style: normal; letter-spacing: 0.04em; color: var(--lm-brand-700); }
+/* ── the instrument view (never scrolls) ─────────────────────────────────── */
+.oph-scope-area { position: relative; display: grid; place-items: center; min-width: 0; min-height: 0; overflow: hidden; border-radius: var(--lm-r-xl, 28px); }
+.oph-scope__eye { position: absolute; top: 10px; left: 12px; z-index: 4; padding: 5px 11px; border-radius: var(--lm-r-pill); font: 800 1rem/1 var(--lm-font-num); letter-spacing: 0.06em; color: var(--lm-ink); background: var(--lm-glass-bg-strong); box-shadow: var(--lm-glass-highlight), var(--lm-shadow-1); }
 .oph-scope { position: relative; border-radius: 50%; background: #000; flex: none; animation: oph-rise 520ms var(--lm-ease-out) both; }
 .oph-scope::before { content: ''; position: absolute; inset: -15px; border-radius: 50%; pointer-events: none; z-index: 3; -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 12px), #000 calc(100% - 11px)); mask: radial-gradient(farthest-side, transparent calc(100% - 12px), #000 calc(100% - 11px)); filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.7)); }
 .oph-scope::after { content: ''; position: absolute; inset: 0; border-radius: 50%; pointer-events: none; z-index: 2; background: radial-gradient(circle at 50% 50%, transparent 62%, rgba(0, 0, 0, 0.5) 100%), linear-gradient(130deg, rgba(255, 255, 255, 0.07), transparent 30%); box-shadow: inset 0 0 22px rgba(0, 0, 0, 0.7); }
@@ -45,7 +40,7 @@
 .oph-marker--false i { border-style: dashed; }
 .oph-marker--missed { --mk: #fbbf24; }
 .oph-marker--missed i { border-style: dashed; animation: oph-pop 360ms var(--lm-ease-spring-soft, ease-out) both, oph-pulse 1.6s ease-in-out infinite; }
-/* ── toolbar ────────────────────────────────────────────────────────────── */
+/* ── instrument tools (top of the controls) ──────────────────────────────── */
 .oph-toolbar { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px 12px; min-height: 64px; }
 .oph-seg2 { display: flex; gap: 2px; padding: 3px; border-radius: 999px; }
 .oph-seg2 button { border: 0; background: transparent; padding: 6px 13px; border-radius: 999px; cursor: pointer; font-size: var(--lm-fs-xs); color: var(--lm-ink-3); transition: all 200ms var(--lm-ease-out); }
@@ -71,28 +66,28 @@
 .oph-dial__lamp { width: 8px; height: 8px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.15); transition: all 250ms; }
 .oph-dial.is-sharp .oph-dial__lamp { background: #5eead4; box-shadow: 0 0 10px #5eead4; }
 .oph-dial.is-off .oph-dial__lamp { display: none; }
-/* ── side panel ─────────────────────────────────────────────────────────── */
-.oph-side { min-height: 0; overflow-y: auto; padding: 12px 18px 12px 8px; display: flex; flex-direction: column; gap: 10px; scrollbar-width: thin; }
-.oph-patient { display: flex; align-items: center; gap: 10px; }
-.oph-patient__portrait { width: 56px; flex: none; border-radius: 14px; overflow: hidden; }
-.oph-patient strong { display: block; font-family: var(--lm-font-display); font-weight: 560; font-size: var(--lm-fs-md); }
-.oph-patient span { font-size: var(--lm-fs-xs); color: var(--lm-ink-3); }
-.oph-check, .oph-tags { margin: 0; padding: 10px 12px; border-radius: 16px; list-style: none; background: var(--oph-panel); animation: oph-rise 420ms var(--lm-ease-out) both; }
-.oph-check li { display: flex; align-items: center; gap: 8px; padding: 5px 0; font-size: var(--lm-fs-xs); color: var(--lm-ink-3); }
-.oph-check li > span { flex: 1; min-width: 0; }
-.oph-check li b { color: var(--lm-ink-2); font-weight: 600; margin-inline-end: 4px; }
-.oph-check li.is-done { color: var(--lm-ink); }
-.oph-check li.is-done > svg { color: var(--lm-normal, #5eead4); }
-.oph-link { border: 0; background: transparent; cursor: pointer; font-size: 11px; color: var(--lm-brand-700); text-decoration: underline; text-underline-offset: 3px; padding: 2px 4px; }
-.oph-tags h3 { margin: 0 0 6px; font-size: var(--lm-fs-2xs); text-transform: uppercase; letter-spacing: 0.14em; color: var(--lm-ink-3); font-weight: 650; display: flex; justify-content: space-between; }
-.oph-tags h3 em { font-style: normal; color: var(--lm-brand-700); }
+/* ── your calls and tags (results, never instructions) ───────────────────── */
+.oph-calls, .oph-tags { display: flex; flex-direction: column; gap: 7px; }
+.oph-calls__row { display: flex; flex-wrap: wrap; gap: 6px; }
+.oph-call {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 13px; border: 0; border-radius: var(--lm-r-pill); cursor: pointer;
+  font: 500 0.8rem/1.2 var(--lm-font-ui); color: var(--lm-ink); background: rgba(255, 255, 255, 0.8); box-shadow: inset 0 0 0 1px var(--lm-border), var(--lm-shadow-1);
+  transition: background 180ms var(--lm-ease-out), box-shadow 180ms var(--lm-ease-out), transform 140ms var(--lm-ease-out);
+}
+.oph-call:hover { background: #fff; box-shadow: inset 0 0 0 1.5px var(--lm-brand-600), var(--lm-shadow-2); }
+.oph-call:active { transform: scale(0.97); }
+.oph-call svg { flex: none; color: var(--lm-brand-600); }
+.oph-call b { font-weight: 650; }
+.oph-call em { font-style: normal; font-size: 0.72rem; color: var(--lm-brand-700); text-decoration: underline; text-underline-offset: 3px; }
+.oph-call.is-done { background: var(--lm-normal-soft); box-shadow: inset 0 0 0 1.5px var(--lm-normal); }
+.oph-call.is-done svg { color: var(--lm-normal); }
+.oph-call__opt { color: var(--lm-ink-3); }
 .oph-tags__empty { margin: 0; font-size: var(--lm-fs-xs); color: var(--lm-ink-3); line-height: 1.45; }
 .oph-tags ul { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 6px; }
-.oph-tags li { display: inline-flex; align-items: center; gap: 4px; padding: 3px 4px 3px 10px; border-radius: 999px; font-size: 11.5px; animation: oph-pop 300ms var(--lm-ease-spring-soft, ease-out) both; }
-.oph-tags li button { width: 20px; height: 20px; display: grid; place-items: center; border: 0; border-radius: 50%; background: rgba(0, 0, 0, 0.25); cursor: pointer; color: var(--lm-ink-3); }
-.oph-tags li button:hover { color: #fff; background: rgba(244, 63, 94, 0.6); }
-.oph-tip { margin: 0; display: flex; gap: 7px; font-size: 11.5px; line-height: 1.45; color: var(--lm-ink-3); }
-.oph-tip svg { flex: none; margin-top: 2px; color: var(--lm-info, #38bdf8); }
+.oph-tags li { display: inline-flex; align-items: center; gap: 4px; padding: 3px 4px 3px 10px; padding-inline: 10px 4px; border-radius: 999px; font-size: 11.5px; color: var(--lm-ink); background: var(--lm-brand-50); box-shadow: inset 0 0 0 1px var(--lm-brand-100); animation: oph-pop 300ms var(--lm-ease-spring-soft, ease-out) both; }
+.oph-tags__x { width: 24px; height: 24px; display: grid; place-items: center; border: 0; border-radius: 50%; background: rgba(10, 22, 51, 0.08); cursor: pointer; color: var(--lm-ink-3); }
+.oph-tags__x:hover { color: #fff; background: rgba(244, 63, 94, 0.75); }
+.oph-call:focus-visible, .oph-tags__x:focus-visible, .oph-chip:focus-visible, .oph-quiz__opt:focus-visible, .oph-seg2 button:focus-visible, .oph-zoom button:focus-visible, .oph-tool:focus-visible, .oph-reveal__eye:focus-visible { outline: 2px solid var(--lm-brand-600); outline-offset: 2px; }
 /* ── chips / segmented / toggles ────────────────────────────────────────── */
 .oph-chip { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 8px 12px; border: 0; border-radius: 12px; cursor: pointer; text-align: start; transition: transform 160ms var(--lm-ease-out), box-shadow 220ms var(--lm-ease-out), background 220ms var(--lm-ease-out); }
 .oph-chip strong { font-size: var(--lm-fs-sm); font-weight: 600; }
@@ -109,12 +104,13 @@
 .oph-toggle small { display: block; font-size: 11px; color: var(--lm-ink-3); line-height: 1.35; }
 .oph-toggle__box { width: 20px; height: 20px; flex: none; margin-top: 1px; border-radius: 6px; display: grid; place-items: center; color: #fff; }
 .oph-toggle.is-on .oph-toggle__box { background: var(--lm-brand-700); }
-/* ── sheets (forms) ─────────────────────────────────────────────────────── */
+.oph-chip, .oph-toggle, .oph-seg2 button, .oph-zoom button, .oph-tool, .oph-quiz__opt, .oph-missed__btn, .oph-reveal__eye { font-family: inherit; color: var(--lm-ink); }
+.oph-chip.is-off { opacity: 0.55; cursor: not-allowed; }
+/* ── grading sheets (over the test while open) ──────────────────────────── */
 .oph-sheet-scrim { position: absolute; inset: 0; z-index: 40; display: grid; place-items: center; padding: 12px; backdrop-filter: blur(5px); animation: oph-fade 240ms var(--lm-ease-out) both; }
 .oph-sheet { display: flex; flex-direction: column; width: min(560px, 100%); max-height: 100%; overflow: hidden; border-radius: 22px; padding: 16px 18px 14px; animation: oph-pop 420ms var(--lm-ease-spring-soft, ease-out) both; }
 .oph-sheet header { display: flex; align-items: center; gap: 9px; margin-bottom: 12px; color: var(--lm-brand-700); }
 .oph-sheet h3 { margin: 0; font-family: var(--lm-font-display); font-weight: 560; font-size: 1.2rem; color: var(--lm-ink); }
-.oph-sheet__body { display: flex; flex-direction: column; gap: 14px; flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 2px 2px 4px; }
 .oph-sheet__tip { margin: 0; font-size: var(--lm-fs-xs); color: var(--lm-ink-3); line-height: 1.5; }
 .oph-sheet footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; padding-top: 10px; flex: none; }
 .oph-sheet header { flex: none; }
@@ -132,6 +128,8 @@
 .oph-cdr input::-moz-range-thumb { width: 24px; height: 24px; border-radius: 50%; border: 0; box-shadow: 0 0 0 1px rgba(255, 236, 190, 0.7); }
 .oph-cdr__scale { grid-column: 1 / -1; display: flex; justify-content: space-between; font-size: 10.5px; color: var(--lm-ink-3); font-style: normal; }
 .oph-cdr__scale i { font-style: normal; }
+.oph-sheet__body { display: flex; flex-direction: column; gap: 14px; flex: 1 1 auto; min-height: 0; padding: 2px 2px 4px; }
+.oph-overlay .oph-sheet__body { overflow-y: auto; }
 /* ── radial tag wheel ───────────────────────────────────────────────────── */
 .oph-radial-scrim { position: absolute; inset: 0; z-index: 55; touch-action: none; animation: oph-fade 200ms var(--lm-ease-out) both; }
 .oph-radial { position: absolute; width: 0; height: 0; }
@@ -146,26 +144,43 @@
 .oph-radial__hub small { font-size: 8px; font-weight: 700; margin-top: -2px; }
 .oph-radial.is-reduced *, .oph.is-reduced * { animation-duration: 1ms !important; animation-delay: 0ms !important; }
 /* ── red reflex step ────────────────────────────────────────────────────── */
-.oph-reflex { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 22px; padding: 16px 20px; min-height: 0; overflow-y: auto; align-items: center; align-content: center; }
-.oph-reflex__scope { position: relative; display: grid; place-items: center; padding: 36px 14px; min-height: min(500px, 100%); border-radius: 24px; }
-.oph-reflex__eyes { display: flex; gap: clamp(8px, 3vw, 28px); justify-content: center; width: 100%; }
-.oph-reflex__eye { margin: 0; flex: 1 1 0; max-width: 340px; text-align: center; }
-.oph-reflex__eye figcaption { margin-top: 6px; font-size: var(--lm-fs-xs); color: var(--lm-ink-3); }
-.oph-reflex__eye figcaption b { color: var(--lm-brand-700); font-family: var(--lm-font-num); margin-inline-end: 4px; }
+.oph-reflex__scope { position: relative; display: grid; place-items: center; min-height: 0; margin: 7px; padding: 12px; container-type: size; }
+.oph-reflex__eyes { display: flex; gap: clamp(8px, 4cqw, 28px); justify-content: center; align-items: center; width: 100%; }
+.oph-reflex__eye { margin: 0; flex: 1 1 0; max-width: min(300px, 78cqh); text-align: center; }
+.oph-reflex__eye figcaption { margin-top: 6px; font-size: var(--lm-fs-xs); }
+.oph-reflex__eye figcaption b { font-family: var(--lm-font-num); margin-inline-end: 4px; }
+.oph-reflex__off { position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); padding: 4px 12px; border-radius: 999px; font: 650 0.72rem/1.2 var(--lm-font-ui); color: #fff; background: rgba(255, 255, 255, 0.14); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.24); white-space: nowrap; }
 .oph-pupil { display: block; width: 100%; height: auto; filter: drop-shadow(0 12px 22px rgba(0, 0, 0, 0.7)); }
 .oph-pupil__pulse { animation: oph-glow 2.8s ease-in-out infinite; transform-origin: center; }
-.oph-reflex__lightbtn { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; border-radius: 24px; backdrop-filter: blur(1px); }
-.oph-reflex__lightbtn span { font-size: var(--lm-fs-xs); color: var(--lm-ink-2); padding: 4px 10px; border-radius: 999px; }
-.oph-reflex__panel h3 { margin: 0 0 4px; font-family: var(--lm-font-display); font-weight: 560; font-size: 1.25rem; }
-.oph-reflex__panel > p { margin: 0 0 12px; color: var(--lm-ink-3); font-size: var(--lm-fs-sm); line-height: 1.5; }
-.oph-reflex__row { display: grid; grid-template-columns: auto repeat(4, minmax(0, 1fr)); gap: 6px; align-items: stretch; margin-bottom: 8px; }
-.oph-reflex__eyecode { display: grid; place-items: center; width: 34px; font-family: var(--lm-font-num); font-weight: 700; color: var(--lm-brand-700); }
+.oph-reflex__panel { display: flex; flex-direction: column; gap: 8px; }
+.oph-reflex__body { margin: 0 0 4px; color: var(--lm-ink-2); font-size: var(--lm-fs-sm); line-height: 1.45; }
+.oph-reflex__row { display: grid; grid-template-columns: auto repeat(4, minmax(0, 1fr)); gap: 6px; align-items: stretch; }
+.oph-reflex__eyecode { display: grid; place-items: center; width: 34px; font-family: var(--lm-font-num); font-weight: 700; color: var(--lm-ink); }
 .oph-reflex__row .oph-chip { padding: 8px 8px; }
 .oph-reflex__row .oph-chip strong { font-size: 12.5px; }
 .oph-reflex__row .oph-chip small { font-size: 10.5px; }
-.oph-reflex__go { display: flex; align-items: center; gap: 12px; margin-top: 14px; flex-wrap: wrap; }
-.oph-reflex__go > span { font-size: var(--lm-fs-xs); color: var(--lm-ink-3); display: inline-flex; align-items: center; gap: 5px; }
-/* ── debrief / quiz ─────────────────────────────────────────────────────── */
+/* ── practice: name the picture (a step before Record) ─────────────────────── */
+.oph-quiz { display: flex; flex-direction: column; gap: 6px; padding: 12px; border-radius: 18px; background: var(--lm-surface-2); box-shadow: inset 0 0 0 1px var(--lm-border); }
+.oph-quiz h3 { margin: 0 0 4px; font: 800 1rem/1.25 var(--lm-font-display); letter-spacing: var(--lm-tracking-display, -0.02em); color: var(--lm-ink); }
+.oph-quiz__opts { display: flex; flex-direction: column; gap: 6px; }
+.oph-quiz__opt { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 7px 12px; border: 0; border-radius: 14px; cursor: pointer; text-align: start; font-size: var(--lm-fs-sm); background: rgba(255, 255, 255, 0.8); box-shadow: inset 0 0 0 1px var(--lm-border), var(--lm-shadow-1); transition: background 180ms var(--lm-ease-out), box-shadow 180ms var(--lm-ease-out); }
+.oph-quiz__opt:hover { background: #fff; box-shadow: inset 0 0 0 1.5px var(--lm-brand-600); }
+.oph-quiz__opt.is-on { background: var(--lm-brand-50); box-shadow: inset 0 0 0 2px var(--lm-brand-600); }
+.oph-quiz__opt kbd { font-family: var(--lm-font-num); font-size: 11px; width: 20px; height: 20px; display: grid; place-items: center; border-radius: 6px; background: var(--lm-brand-50); color: var(--lm-brand-700); flex: none; }
+/* ── the review after Record: true fundus + debrief + one Done ───────────── */
+.oph-review { position: absolute; inset: 0; z-index: 20; display: grid; place-items: center; padding: 14px; overflow: auto; background: rgba(238, 242, 250, 0.6); backdrop-filter: blur(10px) saturate(150%); -webkit-backdrop-filter: blur(10px) saturate(150%); animation: oph-fade 260ms var(--lm-ease-out) both; }
+.oph-review__card {
+  position: relative; width: min(1060px, 100%); height: min(700px, 100%); display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(300px, 0.95fr); gap: 16px; padding: 16px;
+  border-radius: var(--lm-r-xl, 28px); background: var(--lm-glass-sheen), rgba(255, 255, 255, 0.95); box-shadow: var(--lm-glass-highlight), var(--lm-glass-shadow), var(--lm-shadow-3);
+  overflow: hidden; animation: oph-pop 420ms var(--lm-ease-spring-soft, ease-out) both;
+}
+.oph-review__view { min-width: 0; min-height: 0; display: grid; border-radius: 22px; background: radial-gradient(70% 70% at 50% 45%, #1b1426, #070b16); }
+.oph-reveal { position: relative; display: grid; grid-template-rows: auto minmax(0, 1fr); justify-items: center; align-items: center; gap: 8px; min-height: 0; padding: 10px; }
+.oph-reveal__eyes { display: flex; gap: 3px; padding: 3px; border-radius: var(--lm-r-pill); background: rgba(255, 255, 255, 0.16); }
+.oph-reveal__eye { min-height: 32px; padding: 0 14px; border: 0; border-radius: var(--lm-r-pill); cursor: pointer; font: 700 0.86rem/1 var(--lm-font-num); letter-spacing: 0.04em; color: #fff !important; background: transparent; }
+.oph-reveal__eye.is-on { color: #fff; background: var(--lm-accent-gradient); }
+.oph-review__text { display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow-y: auto; padding: 2px 4px 2px 2px; }
+.oph-review__eyebrow { margin: 0; font: 700 var(--lm-fs-2xs, 11px)/1.2 var(--lm-font-ui); letter-spacing: 0.14em; text-transform: uppercase; color: var(--lm-brand-700); }
 .oph-debrief { display: flex; flex-direction: column; gap: 10px; }
 .oph-debrief__score { display: flex; align-items: baseline; gap: 12px; padding: 10px 14px; border-radius: 16px; background: var(--oph-panel); }
 .oph-debrief__score strong { font-family: var(--lm-font-num); font-size: 2.2rem; line-height: 1; color: var(--lm-brand-700); }
@@ -187,15 +202,7 @@
 .oph-debrief__quiz.is-bad { box-shadow: inset 0 0 0 1px rgba(251, 113, 133, 0.5); }
 .oph-debrief__quiz h4 { margin: 0 0 4px; font-size: var(--lm-fs-sm); }
 .oph-debrief__quiz p { margin: 0; font-size: 12px; line-height: 1.5; color: var(--lm-ink-2); }
-.oph-debrief__go { display: flex; justify-content: center; padding: 4px 0 8px; }
-.oph-quiz { padding: 14px; border-radius: 16px; background: var(--oph-panel); animation: oph-rise 420ms var(--lm-ease-out) both; }
-.oph-quiz__eyebrow { margin: 0; font-size: var(--lm-fs-2xs); letter-spacing: 0.16em; text-transform: uppercase; color: var(--lm-ink-3); }
-.oph-quiz h3 { margin: 4px 0 12px; font-family: var(--lm-font-display); font-weight: 560; font-size: 1.1rem; }
-.oph-quiz__opts { display: flex; flex-direction: column; gap: 7px; }
-.oph-quiz__opt { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border: 0; border-radius: 12px; cursor: pointer; text-align: start; font-size: var(--lm-fs-sm); transition: all 180ms var(--lm-ease-out); }
-.oph-quiz__opt:hover { transform: translateX(2px); }
-.oph-quiz__opt kbd { font-family: var(--lm-font-num); font-size: 11px; width: 20px; height: 20px; display: grid; place-items: center; border-radius: 6px; background: rgba(255, 255, 255, 0.08); color: var(--lm-brand-700); flex: none; }
-/* ── tutorial ───────────────────────────────────────────────────────────── */
+/* ── how-to ─────────────────────────────────────────────────────────────── */
 .oph-tutorial { position: absolute; inset: 0; z-index: 60; display: grid; place-items: center; padding: 16px; backdrop-filter: blur(6px); animation: oph-fade 300ms var(--lm-ease-out) both; }
 .oph-tutorial__card { width: min(420px, 100%); padding: 24px 24px 20px; border-radius: 22px; text-align: center; animation: oph-pop 460ms var(--lm-ease-spring-soft, ease-out) both; }
 .oph-tutorial__icon { display: inline-grid; place-items: center; width: 52px; height: 52px; border-radius: 16px; color: var(--lm-brand-700); }
@@ -206,15 +213,6 @@
 .oph-tutorial__dots i { width: 6px; height: 6px; border-radius: 3px; transition: all 300ms var(--lm-ease-out); }
 .oph-tutorial__dots i.is-on { width: 20px; background: var(--lm-brand-700); }
 .oph-tutorial__actions { display: flex; gap: 8px; justify-content: center; }
-/* ── footer ─────────────────────────────────────────────────────────────── */
-.oph__foot { display: flex; align-items: center; gap: 16px; padding: 10px 18px; border-top: 1px solid var(--lm-rule); }
-.oph__progress { flex: 1; min-width: 0; }
-.oph__other { display: flex; gap: 4px; flex: none; }
-.oph__other i { font-style: normal; font-family: var(--lm-font-num); font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 999px; color: var(--lm-ink-3); }
-.oph__other i.is-on { color: #0f5b4f; background: var(--lm-normal, #5eead4); }
-.oph .lm-btn--primary { color: #fff; text-shadow: 0 1px 0 rgba(255, 240, 200, 0.5); }
-.oph .lm-btn--primary:disabled { filter: none; opacity: 1; cursor: not-allowed; color: #f3e5c3; text-shadow: none; background: linear-gradient(180deg, #54422a, #3a2c15); }
-.oph__need { font-size: var(--lm-fs-xs); color: var(--lm-ink-2); text-align: end; max-width: 230px; line-height: 1.3; }
 /* ── animation ──────────────────────────────────────────────────────────── */
 @keyframes oph-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes oph-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
@@ -224,84 +222,49 @@
 @keyframes oph-pulse { 50% { filter: brightness(1.5); } }
 @keyframes oph-glow { 50% { filter: brightness(1.18) saturate(1.1); } }
 @keyframes oph-toast { 0% { opacity: 0; transform: translate(-50%, -8px); } 8%, 88% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; } }
-/* ── phones ─────────────────────────────────────────────────────────────── */
-@media (max-width: 760px) {
-  .oph__head { padding: 6px 10px; gap: 8px; }
-  .oph__title { gap: 8px; }
-  .oph__title p { display: none; }
-  .oph__title h2 { font-size: 1rem; }
-  .oph-eyes__btn { padding: 6px 10px; }
-  .oph-eyes__name { display: none; }
-  .oph__body { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
-  .oph-stage { padding: 8px 10px 4px; gap: 4px; }
+/* ── phones: the shell stacks the view over the controls; only sizes change here ── */
+@container lm-guide (max-width: 720px) {
+  .oph-scope__eye { top: 6px; left: 8px; font-size: 0.86rem; padding: 4px 9px; }
   .oph-radial__item { font-size: 11.5px; padding: 4px 8px 4px 9px; gap: 6px; }
   .oph-radial__item i { width: 8px; height: 8px; }
   .oph-hint { bottom: 4px; font-size: 11px; padding: 4px 10px; }
-  .oph-toolbar { gap: 6px 8px; min-height: 0; }
+  .oph-toolbar { gap: 6px 8px; min-height: 0; justify-content: flex-start; }
   .oph-dial__knob { width: 46px; height: 46px; }
+  /* the dial's caption repeats its own lamp and label; the knob alone is enough on a phone */
   .oph-dial__cap { display: none; }
   .oph-seg2 button { padding: 9px 10px; }
   .oph-tool { padding: 9px 11px; }
-  .oph-tool__label { display: none; }
+  /* the red-free switch keeps its swatch and its accessible name; the word gives way to room */
+  .oph-tool__label, .oph-tool .lm-kbd { display: none; }
+  /* zoom out / in remain; "re-centre" (also double-tap) gives way to room */
   .oph-zoom button[data-zoom='recentre'] { display: none; }
-  .oph-tool .lm-kbd { display: none; }
   .oph-zoom button { width: 36px; height: 34px; }
-  /* exam: the checklist becomes a compact scrolling strip under the controls */
-  .oph-side { overflow: visible; padding: 2px 10px 8px; min-height: auto; gap: 6px; }
-  .oph-patient, .oph-tip, .oph-tags h3, .oph-tags__empty { display: none; }
-  .oph-check { display: flex; gap: 6px; padding: 0 14px 0 0; overflow-x: auto; -webkit-mask-image: linear-gradient(90deg, #000 90%, transparent); mask-image: linear-gradient(90deg, #000 90%, transparent); background: none; box-shadow: none; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
-  .oph-check li { flex: none; padding: 5px 10px; min-height: 36px; border-radius: 999px; white-space: nowrap; background: var(--oph-panel); }
-  .oph-check li + li { border-top: 0; }
-  .oph-check li > span { flex: none; }
-  .oph-link { min-height: 28px; padding: 2px 6px; }
-  .oph-tags { padding: 0; background: none; box-shadow: none; animation: none; }
-  .oph-tags:has(ul) { padding-top: 0; }
-  .oph-tags ul { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
-  .oph-tags li { flex: none; white-space: nowrap; }
-  .oph-tags li button { width: 28px; height: 28px; }
-  /* quiz and debrief still scroll: the scope sits on top at a fixed size */
-  .oph[data-phase='challenge'] .oph__body, .oph[data-phase='debrief'] .oph__body { grid-template-rows: none; grid-auto-rows: max-content; overflow-y: auto; align-content: start; }
-  .oph[data-phase='challenge'] .oph-scope-area, .oph[data-phase='debrief'] .oph-scope-area { height: min(100vw - 20px, 340px); flex: none; }
-  .oph[data-phase='challenge'] .oph-side, .oph[data-phase='debrief'] .oph-side { padding: 6px 12px 14px; gap: 10px; }
-  .oph[data-phase='challenge'] .oph-patient, .oph[data-phase='debrief'] .oph-patient { display: flex; }
-  .oph__foot .lm-btn { padding-inline: 14px; }
-  .oph__need { display: none; }
-  .oph__progress { flex: 1 1 90px; }
-  .oph-reflex { grid-template-columns: minmax(0, 1fr); padding: 8px 12px; gap: 8px; align-content: start; }
-  .oph-reflex__scope { padding: 12px 6px; min-height: 0; }
-  .oph-reflex__panel > p { display: none; }
+  .oph-call { min-height: 40px; padding: 0 11px; }
+  .oph-tags__x { width: 28px; height: 28px; }
+  .oph-reflex__scope { margin: 4px; padding: 6px; }
+  .oph-reflex__body { font-size: 0.78rem; }
   .oph-reflex__row { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  /* the sub-line under each reflex name is a gloss of the same choice */
   .oph-reflex__row .oph-chip small { display: none; }
   .oph-reflex__eyecode { grid-column: 1 / -1; width: auto; justify-self: start; }
   .oph-disc { grid-template-columns: minmax(0, 1fr); }
   .oph-discprev { width: 96px; height: 96px; margin: 0 auto; }
   .oph-disc__note { display: none; }
   .oph-toggles { grid-template-columns: 1fr; }
-  .oph__foot { padding: 8px 12px; gap: 10px; }
-  .oph__other { display: none; }
+  .oph-review { padding: 8px; place-items: start center; }
+  .oph-review__card { grid-template-columns: minmax(0, 1fr); height: auto; max-height: none; padding: 10px; gap: 10px; overflow: visible; }
+  .oph-review__view { height: min(92cqw, 360px); }
+  .oph-review__text { overflow: visible; }
 }
 @media (prefers-reduced-motion: reduce) {
   .oph *, .oph *::before, .oph *::after { animation-duration: 1ms !important; animation-delay: 0ms !important; transition-duration: 1ms !important; }
 }
 /* Hebrew edition: no tracking or capitals on Hebrew labels; Latin codes inside the scope stay as they are. */
-:lang(he) .oph__title h2, :lang(he) .oph-dial__cap, :lang(he) .oph-tags h3, :lang(he) .oph-seg__label, :lang(he) .oph-disc__note,
-:lang(he) .oph-debrief__eye h4, :lang(he) .oph-missed > span, :lang(he) .oph-quiz__eyebrow, :lang(he) .oph-tutorial__step,
+:lang(he) .oph-k, :lang(he) .oph-dial__cap, :lang(he) .oph-seg__label, :lang(he) .oph-disc__note, :lang(he) .oph-review__eyebrow,
+:lang(he) .oph-debrief__eye h4, :lang(he) .oph-missed > span, :lang(he) .oph-tutorial__step,
 :lang(he) .oph-marker b, :lang(he) .oph-radial__item span { letter-spacing: 0; text-transform: none; }
 .oph-markers b { unicode-bidi: plaintext; }
 /* ───────── Clinic Glass layer ───────── */
-
-.oph :focus-visible { outline-color: var(--lm-brand-600); }
-.oph__head, .oph__foot { background: var(--lm-glass); backdrop-filter: var(--lm-glass-blur); -webkit-backdrop-filter: var(--lm-glass-blur); box-shadow: var(--lm-glass-highlight), var(--lm-glass-shadow); border: 0; }
-.oph__head { margin: 10px 16px 0; padding: 8px 16px; border-radius: var(--lm-r-xl, 28px); }
-.oph__foot { margin: 0 16px 10px; padding: 8px 16px; border-radius: var(--lm-r-pill); }
-.oph__title-icon { color: var(--lm-brand-600); filter: none; }
-.oph__title h2 { font: 800 1.15rem/1.1 var(--lm-font-display); letter-spacing: var(--lm-tracking-display, -0.02em); color: var(--lm-ink); }
-.oph-eyes { border-radius: var(--lm-r-pill); background: var(--lm-surface-3); box-shadow: inset 0 0 0 1px var(--lm-border), inset 0 1px 3px rgba(10, 22, 51, 0.08); }
-.oph-eyes__btn { border-radius: var(--lm-r-pill); }
-.oph-eyes__btn:hover:not(:disabled) { color: var(--lm-ink); background: rgba(255, 255, 255, 0.65); }
-.oph-eyes__btn.is-on { color: #fff; background: var(--lm-accent-gradient); box-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.45), 0 4px 12px -4px rgba(34, 87, 240, 0.55); }
-.oph-eyes__btn.is-on .oph-eyes__check { color: #fff; }
-.oph-eyes__check { color: var(--lm-normal); }
 .oph-scope { box-shadow: 0 0 0 5px rgba(255, 255, 255, 0.7), 0 0 0 6px var(--lm-border-strong), 0 30px 60px -20px rgba(10, 22, 51, 0.5); }
 .oph-scope::before { background: conic-gradient(from 215deg, #ffffff, #c3cad8, #8a95ab, #e4e9f3, #ffffff, #b4bdce, #8a95ab, #ffffff); filter: drop-shadow(0 6px 12px rgba(10, 22, 51, 0.3)); }
 .oph-scope__img canvas:focus-visible { box-shadow: inset 0 0 0 3px var(--lm-brand-600); }
@@ -319,13 +282,6 @@
 .oph-dial.is-sharp .oph-dial__knob { filter: drop-shadow(0 0 10px rgba(0, 200, 117, 0.6)) drop-shadow(0 8px 12px rgba(10, 22, 51, 0.3)); }
 .oph-dial__lamp { background: var(--lm-border-strong); box-shadow: none; }
 .oph-dial.is-sharp .oph-dial__lamp { background: var(--lm-vivid-green); box-shadow: 0 0 8px var(--lm-vivid-green); }
-.oph-patient__portrait { box-shadow: 0 0 0 3px #fff, 0 8px 20px -8px rgba(10, 22, 51, 0.4); }
-.oph-patient strong { font: 800 var(--lm-fs-md) var(--lm-font-display); }
-.oph-check, .oph-tags { background: var(--lm-glass); backdrop-filter: var(--lm-glass-blur); -webkit-backdrop-filter: var(--lm-glass-blur); box-shadow: var(--lm-glass-highlight), var(--lm-glass-shadow); border-radius: 22px; }
-.oph-check li + li { border-top-color: var(--lm-rule); }
-.oph-check li.is-done > svg { color: var(--lm-normal); }
-.oph-tags li { background: var(--lm-brand-50); box-shadow: inset 0 0 0 1px var(--lm-brand-100); color: var(--lm-ink); }
-.oph-tags li button { background: rgba(10, 22, 51, 0.08); }
 .oph-chip, .oph-toggle { background: rgba(255, 255, 255, 0.75); box-shadow: inset 0 0 0 1px var(--lm-border), var(--lm-shadow-1); color: var(--lm-ink); }
 .oph-chip:hover:not(:disabled) { background: #fff; }
 .oph-chip.is-on, .oph-toggle.is-on { background: var(--lm-brand-50); box-shadow: inset 0 0 0 2px var(--lm-brand-600); }
@@ -333,7 +289,6 @@
 .oph-toggle.is-on .oph-toggle__box { background: var(--lm-brand-600); box-shadow: none; }
 .oph-sheet-scrim, .oph-tutorial { background: rgba(238, 242, 250, 0.55); backdrop-filter: blur(10px) saturate(150%); -webkit-backdrop-filter: blur(10px) saturate(150%); }
 .oph-sheet, .oph-tutorial__card { border-radius: var(--lm-r-xl, 28px); background: var(--lm-glass-sheen), var(--lm-glass-bg-strong); box-shadow: var(--lm-glass-highlight), var(--lm-glass-shadow), var(--lm-shadow-3); }
-.oph-sheet h3, .oph-tutorial h3, .oph-quiz h3, .oph-reflex__panel h3 { font-family: var(--lm-font-display); font-weight: 800; letter-spacing: var(--lm-tracking-display, -0.02em); color: var(--lm-ink); }
 .oph-tutorial h3 { font-size: 1.6rem; }
 .oph-sheet footer { border-top-color: var(--lm-rule); }
 .oph-discprev { box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.8), 0 0 0 5px var(--lm-border-strong), 0 14px 30px -10px rgba(10, 22, 51, 0.4); }
@@ -351,13 +306,6 @@
 .oph-radial__hub { color: #fff; background: var(--lm-accent-gradient); box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.8), 0 10px 22px -4px rgba(34, 87, 240, 0.55); }
 /* red reflex: a dark clinical screen in a white frame */
 .oph-reflex__scope { border-radius: var(--lm-r-xl, 28px); background: radial-gradient(70% 70% at 50% 45%, #2a1620, #070b16); box-shadow: 0 0 0 6px rgba(255, 255, 255, 0.55), 0 0 0 7px var(--lm-border-strong), var(--lm-shadow-3); }
-.oph-reflex__eye figcaption { color: #dbe6ff; }
-.oph-reflex__eye figcaption b { color: #fff; }
-.oph-reflex__lightbtn { background: rgba(7, 11, 22, 0.55); border-radius: var(--lm-r-xl, 28px); }
-.oph-reflex__lightbtn span { color: #fff; background: rgba(255, 255, 255, 0.14); }
-.oph-reflex__lightbtn .lm-btn { box-shadow: 0 14px 34px -8px rgba(34, 87, 240, 0.6); }
-.oph-reflex__eyecode { color: var(--lm-ink); }
-.oph-debrief__score, .oph-debrief__eye, .oph-quiz { background: var(--lm-glass); box-shadow: var(--lm-glass-highlight), var(--lm-glass-shadow); border-radius: 22px; }
 .oph-debrief__score strong { font-size: 3rem; color: var(--lm-ink); text-shadow: none; letter-spacing: -0.03em; }
 .oph-debrief__eye h4 em { color: var(--lm-brand-700); }
 .oph-missed__btn { color: var(--lm-ink); background: var(--lm-vivid-orange); box-shadow: none; font-weight: 600; }
@@ -366,30 +314,18 @@
 .oph-debrief__quiz { background: var(--lm-surface-2); box-shadow: inset 0 0 0 1px var(--lm-border); border-radius: 18px; }
 .oph-debrief__quiz.is-ok { box-shadow: inset 0 0 0 2px var(--lm-normal); }
 .oph-debrief__quiz.is-bad { box-shadow: inset 0 0 0 2px var(--lm-critical); }
-.oph-quiz__opt { color: var(--lm-ink); background: rgba(255, 255, 255, 0.75); box-shadow: inset 0 0 0 1px var(--lm-border), var(--lm-shadow-1); border-radius: 16px; }
-.oph-quiz__opt:hover { background: #fff; box-shadow: inset 0 0 0 1.5px var(--lm-brand-600); }
-.oph-quiz__opt kbd { background: var(--lm-brand-50); color: var(--lm-brand-700); }
 .oph-tutorial__icon { color: var(--lm-brand-700); background: var(--lm-brand-50); box-shadow: inset 0 0 0 1px var(--lm-brand-100); }
 .oph-tutorial__dots i { background: var(--lm-border-strong); }
 .oph-tutorial__dots i.is-on { background: var(--lm-brand-600); box-shadow: none; }
-.oph__other i { color: var(--lm-ink-2); box-shadow: inset 0 0 0 1px var(--lm-border-strong); }
-.oph__other i.is-on { color: var(--lm-ink); background: var(--lm-vivid-green); box-shadow: none; }
-.oph .lm-btn--primary { color: #fff; text-shadow: none; }
-.oph .lm-btn--primary:disabled { opacity: 0.55; color: var(--lm-ink-3); background: var(--lm-surface-3); box-shadow: inset 0 0 0 1px var(--lm-border); }
-.oph__foot .lm-btn--primary:not(:disabled) { box-shadow: none; }
 @keyframes oph-cue { 0%, 100% { filter: drop-shadow(0 8px 12px rgba(10, 22, 51, 0.3)); transform: scale(1); } 50% { filter: drop-shadow(0 0 14px rgba(34, 87, 240, 0.8)) drop-shadow(0 8px 12px rgba(10, 22, 51, 0.3)); transform: scale(1.06); } }
-@media (max-width: 760px) {
-  .oph__head, .oph__foot { margin-inline: 10px; }
-  .oph-check li { background: var(--lm-glass-bg-strong); box-shadow: inset 0 0 0 1px var(--lm-border); }
-  .oph-check li.is-done { background: var(--lm-normal-soft); box-shadow: inset 0 0 0 1.5px var(--lm-normal); }
-}
-.oph-reflex__panel { padding: 20px 22px; border-radius: var(--lm-r-xl, 28px); background: var(--lm-glass); backdrop-filter: var(--lm-glass-blur); -webkit-backdrop-filter: var(--lm-glass-blur); box-shadow: var(--lm-glass-highlight), var(--lm-glass-shadow); }
-.oph-reflex__go > span { color: var(--lm-ink-3); }
 .oph-sheet footer { border-top: 1px solid var(--lm-rule); }
 /* floating chips over the dark scope read as near-opaque white glass, never grey */
 .oph-radial__item, .oph-toast { background: rgba(255, 255, 255, 0.96); }
 .oph-sheet, .oph-tutorial__card { background: var(--lm-glass-sheen), rgba(255, 255, 255, 0.95); }
 .oph-chip small, .oph-chip strong { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
 /* a hovered selected control keeps its selected look */
-.oph-eyes__btn.is-on:hover:not(:disabled) { background: var(--lm-accent-gradient); color: #fff !important; }
 .oph-chip.is-on:hover:not(:disabled) { background: var(--lm-brand-50); }
+.oph-sheet h3, .oph-tutorial h3, .oph-quiz h3 { font-family: var(--lm-font-display); font-weight: 800; letter-spacing: var(--lm-tracking-display, -0.02em); color: var(--lm-ink); }
+.oph-debrief__score, .oph-debrief__eye { background: var(--lm-surface-2); box-shadow: inset 0 0 0 1px var(--lm-border); border-radius: 20px; }
+.oph-reflex__eye figcaption { color: #dbe6ff; }
+.oph-reflex__eye figcaption b { color: #fff; }

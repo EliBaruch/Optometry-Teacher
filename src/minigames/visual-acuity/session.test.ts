@@ -3,7 +3,7 @@ import { buildFindings, createRng } from '@core';
 import { ETDRS, SNELLEN } from './charts';
 import { pinholeExpected } from './report';
 import { scoreRecord } from './scoring';
-import { buildRecord, ladderRead, recordFull, LADDER_MIN, levelName, logKey, openFor, openKey, recordNotation, type LevelLog } from './session';
+import { buildRecord, provenThreshold, topLineMissed, ladderRead, recordFull, LADDER_MIN, levelName, logKey, openFor, openKey, recordNotation, type LevelLog } from './session';
 
 const log = (entries: [number, boolean, number, number][]): LevelLog =>
   new Map(entries.map(([lvl, passed, nCorrect, n]) => [lvl, { passed, nCorrect, n }]));
@@ -107,5 +107,20 @@ describe('pinholeExpected', () => {
     expect(pinholeExpected(f, 'OS')).toBe('improves');
     const amd = buildFindings(80, { va: { OD: { uncorrected: 0.8, bestCorrected: 0.7, pinhole: 0.8 } } });
     expect(pinholeExpected(amd, 'OD')).toBe('no-improvement');
+  });
+});
+
+describe('provenThreshold', () => {
+  it('is the smallest line read with the next one missed', () => {
+    const l = log([[5, true, 5, 5], [6, true, 4, 5], [7, false, 1, 5]]);
+    expect(provenThreshold(l, SNELLEN.length)).toBe(6);
+    expect(provenThreshold(log([[5, true, 5, 5]]), SNELLEN.length)).toBeNull();
+    expect(provenThreshold(log([[SNELLEN.length - 1, true, 8, 8]]), SNELLEN.length)).toBe(SNELLEN.length - 1);
+  });
+  it('works off the chart: CF read with the top line missed; NLP when the light is not seen', () => {
+    expect(provenThreshold(log([[-1, true, 1, 1], [0, false, 0, 1]]), SNELLEN.length)).toBe(-1);
+    expect(provenThreshold(log([[-3, false, 0, 1]]), SNELLEN.length)).toBe(LADDER_MIN);
+    expect(topLineMissed(log([[0, false, 0, 1]]))).toBe(true);
+    expect(topLineMissed(log([[0, false, 0, 1], [-1, true, 1, 1]]))).toBe(false);
   });
 });

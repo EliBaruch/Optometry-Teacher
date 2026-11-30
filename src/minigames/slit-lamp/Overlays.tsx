@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { Button, Kbd, RingMeter } from '@ui-kit';
+import { Button, Kbd, ReviewDone, RingMeter } from '@ui-kit';
 import type { Locale } from '@core';
 import type { Question } from './practice';
 import { slT } from './strings';
@@ -11,8 +11,12 @@ export function Tutorial(props: { eyebrow: string; steps: TutStep[]; onClose: ()
   const [i, setI] = useState(0);
   const s = props.steps[i]!;
   const last = i === props.steps.length - 1;
+  // Focus the card's main button whenever it opens (reopened from "How to", the button that opened it
+  // goes inert behind the overlay), so Escape and Enter reach it.
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => { box.current?.querySelector<HTMLButtonElement>('.lm-btn--primary')?.focus({ preventScroll: true }); }, [i]);
   return (
-    <div class="sl-overlay" role="dialog" aria-modal="true" aria-label={props.eyebrow}>
+    <div class="sl-overlay" role="dialog" aria-modal="true" aria-label={props.eyebrow} ref={box}>
       <div class="sl-card sl-card--tut" key={i}>
         <p class="sl-eyebrow">{props.eyebrow} · {i + 1}/{props.steps.length}</p>
         <h3 class="sl-card__title">{s.title}</h3>
@@ -88,17 +92,20 @@ export interface DebriefProps {
   groups: { heading: string; items: DebriefItem[] }[];
   stats: { label: string; value: string }[];
   challenge?: { right: number; total: number };
-  finishLabel: string;
-  onFinish: () => void;
+  /** The review's one Done: the result was recorded at Record, this only closes the test. */
+  onDone: () => void;
   locale?: Locale;
 }
 
 export function Debrief(p: DebriefProps) {
   const t = slT(p.locale ?? 'en');
   const pct = Math.round(p.accuracy * 100);
+  // the review opens over controls that go inert: give its Done the focus (autofocus does not apply to inserted nodes)
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => { box.current?.querySelector<HTMLButtonElement>('[data-testid="guide-done"]')?.focus({ preventScroll: true }); }, []);
   const grade = p.perfect ? t.gradeFlawless : p.accuracy >= 0.85 ? t.gradeExcellent : p.accuracy >= 0.65 ? t.gradeGood : p.accuracy >= 0.4 ? t.gradeGetting : t.gradeKeep;
   return (
-    <div class="sl-overlay" role="dialog" aria-modal="true" aria-label={t.debriefAria}>
+    <div class="sl-overlay" role="dialog" aria-modal="true" aria-label={t.debriefAria} ref={box}>
       <div class="sl-card sl-card--debrief">
         <div class="sl-debrief__top">
           <RingMeter value={p.accuracy} size={108} thickness={8} ariaLabel={t.scoreAria(pct)}>
@@ -126,9 +133,7 @@ export function Debrief(p: DebriefProps) {
             </section>
           ))}
         </div>
-        <div class="sl-card__actions">
-          <Button variant="primary" icon="check" onClick={p.onFinish} autoFocus>{p.finishLabel}</Button>
-        </div>
+        <ReviewDone locale={p.locale ?? 'en'} onDone={p.onDone} />
       </div>
     </div>
   );

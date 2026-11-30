@@ -1,16 +1,16 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useState } from 'preact/hooks';
 import { Button, Kbd } from '@ui-kit';
 import { useT } from './locale';
 
-export function Tutorial(props: { onClose: () => void; onStep?: (i: number) => void }) {
+/** The how-to: opened the first time and from the shell's "How to" button at any time. */
+export function Tutorial(props: { onClose: () => void }) {
   const t = useT();
   const STEPS = t.tutSteps;
   const [i, setI] = useState(0);
   const s = STEPS[i]!;
-  useEffect(() => { props.onStep?.(i); }, [i]);
   const last = i === STEPS.length - 1;
   return (
-    <div class={`cvt-overlay cvt-overlay--s${i}`} role="dialog" aria-modal="true" aria-labelledby="cvt-tut-title">
+    <div class="cvt-overlay" role="dialog" aria-modal="true" aria-labelledby="cvt-tut-title">
       <div class="cvt-card" key={i}>
         <p class="cvt-eyebrow">{t.tutEyebrow} · <bdi dir="ltr">{i + 1}/{STEPS.length}</bdi></p>
         <h3 id="cvt-tut-title" class="cvt-card__title">{s.title}</h3>

@@ -2,23 +2,8 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { Button, Icon, type IconName } from '@ui-kit';
 import { useT } from './locale';
 
-const KEY = 'lumen:ophthalmoscopy:tutorial-seen';
-
-export function tutorialSeen(): boolean {
-  try {
-    return localStorage.getItem(KEY) === '1';
-  } catch {
-    return false;
-  }
-}
-
-function markSeen() {
-  try {
-    localStorage.setItem(KEY, '1');
-  } catch {
-    /* private mode: the tutorial simply shows again */
-  }
-}
+/** Storage key of "the how-to has been seen" (unchanged, so returning players are not shown it again). */
+export const TUTORIAL_KEY = 'lumen:ophthalmoscopy:tutorial-seen';
 
 const ICONS: IconName[] = ['eye', 'ophthalmoscopy', 'target'];
 
@@ -26,10 +11,7 @@ export function Tutorial({ onClose, reducedMotion }: { onClose: () => void; redu
   const t = useT();
   const [i, setI] = useState(0);
   const btn = useRef<HTMLDivElement>(null);
-  const close = () => {
-    markSeen();
-    onClose();
-  };
+  const close = onClose;
   useEffect(() => {
     btn.current?.querySelector('button')?.focus({ preventScroll: true });
   }, [i]);
@@ -42,12 +24,6 @@ export function Tutorial({ onClose, reducedMotion }: { onClose: () => void; redu
       role="dialog"
       aria-modal="true"
       aria-label={t.tutAria}
-      onKeyDown={(e) => {
-        if (e.key === 'Escape') {
-          e.stopPropagation();
-          close();
-        }
-      }}
     >
       <div class="oph-tutorial__card" key={i}>
         <div class="oph-tutorial__icon"><Icon name={ICONS[i]!} size={26} /></div>

@@ -2,10 +2,9 @@
  * Refraction session state: dialled lenses, instrument configuration and the
  * protocol trail used for coaching and scoring. Pure, immutable updates.
  */
-import { EYES, pickStrings, type Eye, type Locale } from '@core';
+import { EYES, type Eye } from '@core';
 import { clamp, effectiveResidual, quarter, wrapAxis, type EyeModel, type JccMode, type Lens } from './optics';
 import { emptyProtocol, type EyeProtocol } from './scoring';
-import { S } from './strings';
 
 export type Battery = Eye | 'OU';
 
@@ -23,11 +22,20 @@ export interface SessionState {
   /** sphere owed to hold the spherical equivalent during JCC power changes */
   seOwed: Record<Eye, number>;
   balanceChecked: boolean;
+  /** "one or two?" sphere comparisons asked while the eye was already fogged (guidance only, not scored) */
+  unfogAsks: Record<Eye, number>;
 }
+
+/**
+ * The fog threshold the protocol counts: the eye is fogged once its residual, before any
+ * accommodation, is at least this much myopic (plus over the true Rx). Plus can never be
+ * accommodated away, so the letters are then visibly blurred (about two lines or more).
+ */
+export const FOG_D = 0.5;
 
 const copy = (l: Lens): Lens => ({ ...l });
 
-/** With `models`, an eye whose starting lenses already fog it (≥ +0.50 D over) counts as fogged from the start. */
+/** With `models`, an eye whose starting lenses already fog it (≥ FOG_D over) counts as fogged from the start. */
 export function initSession(start: Record<Eye, Lens>, models?: Record<Eye, EyeModel>): SessionState {
   const s: SessionState = {
     lenses: { OD: copy(start.OD), OS: copy(start.OS) },
@@ -40,6 +48,7 @@ export function initSession(start: Record<Eye, Lens>, models?: Record<Eye, EyeMo
     proto: { OD: emptyProtocol(), OS: emptyProtocol() },
     seOwed: { OD: 0, OS: 0 },
     balanceChecked: false,
+    unfogAsks: { OD: 0, OS: 0 },
   };
   return models ? withFog(s, [...EYES], models) : s;
 }
@@ -50,7 +59,7 @@ function withFog(s: SessionState, eyes: Eye[], models: Record<Eye, EyeModel>): S
   const proto = { ...s.proto };
   for (const e of eyes) {
     if (proto[e].fogged) continue;
-    if (effectiveResidual(models[e], s.lenses[e]).raw.M <= -0.5 + 1e-9) proto[e] = { ...proto[e], fogged: true };
+    if (effectiveResidual(models[e], s.lenses[e]).raw.M <= -FOG_D + 1e-9) proto[e] = { ...proto[e], fogged: true };
   }
   return { ...s, proto };
 }
@@ -114,7 +123,9 @@ export type AskKind = 'lens' | 'jcc-axis' | 'jcc-power' | 'duochrome' | 'read' |
 export function recordAsk(s: SessionState, kind: AskKind): SessionState {
   const eyes = eyesOf(s.active);
   const proto = { ...s.proto };
+  const unfogAsks = { ...s.unfogAsks };
   for (const e of eyes) {
+    if (kind === 'lens' && proto[e].fogged) unfogAsks[e] += 1;
     const p = { ...proto[e], asks: proto[e].asks + 1 };
     if (kind === 'lens') p.sphereAsks += 1;
     if (kind === 'jcc-axis') p.jccAxisFlips += 1;
@@ -123,7 +134,7 @@ export function recordAsk(s: SessionState, kind: AskKind): SessionState {
     proto[e] = p;
   }
   const base = kind === 'lens' ? { OD: copy(s.lenses.OD), OS: copy(s.lenses.OS) } : s.base;
-  return { ...s, proto, base, balanceChecked: s.balanceChecked || kind === 'balance' };
+  return { ...s, proto, base, unfogAsks, balanceChecked: s.balanceChecked || kind === 'balance' };
 }
 
 export const sameLens = (a: Lens, b: Lens) =>
@@ -134,7 +145,7 @@ export function changedSinceAsk(s: SessionState): boolean {
   return eyesOf(s.active).some((e) => !sameLens(s.lenses[e], s.base[e]));
 }
 
-// ───────────────────────── coaching
+// ───────────────────────── protocol stages (the steps of the guidance)
 
 export interface Stages {
   fog: boolean;
@@ -144,11 +155,13 @@ export interface Stages {
   duo: boolean;
 }
 
+/** What each stage has achieved: a stage is done when its result exists, never on a touch. */
 export function stages(s: SessionState, e: Eye): Stages {
   const p = s.proto[e];
   return {
     fog: p.fogged,
-    sphere: p.fogged && p.sphereAsks >= 2,
+    // unfogging = comparing sphere steps once the eye was fogged
+    sphere: p.fogged && s.unfogAsks[e] >= 2,
     axis: p.jccAxisFlips > 0,
     power: p.jccPowerFlips > 0,
     duo: p.duochrome,
@@ -159,25 +172,3 @@ export const eyeComplete = (s: SessionState, e: Eye) => {
   const st = stages(s, e);
   return st.fog && st.sphere && st.duo;
 };
-
-/** One-line instruction for the header. */
-export function hint(s: SessionState, locale: Locale = 'en'): string {
-  const t = pickStrings(S, locale);
-  if (s.active === 'OU') {
-    if (s.prism) return t.hintOuPrism;
-    return t.hintOu;
-  }
-  const e = s.active;
-  const st = stages(s, e);
-  const other: Eye = e === 'OD' ? 'OS' : 'OD';
-  if (s.jcc === 'axis') return t.hintJccAxis;
-  if (s.jcc === 'power') return t.hintJccPower;
-  if (s.duo) return t.hintDuo;
-  if (!st.fog) return t.hintFog(e);
-  if (!st.sphere) return t.hintSphere;
-  if (s.lenses[e].cyl < 0 && !st.axis) return t.hintAxis;
-  if (s.lenses[e].cyl < 0 && !st.power) return t.hintPower;
-  if (!st.duo) return t.hintPushPlus;
-  if (!eyeComplete(s, other)) return t.hintSwitch(e, other);
-  return t.hintDone;
-}

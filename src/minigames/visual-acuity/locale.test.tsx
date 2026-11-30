@@ -27,7 +27,9 @@ describe('visual-acuity Hebrew edition', () => {
       audio: { play: vi.fn() }, fx: { burst: vi.fn(), shake: vi.fn() }, reducedMotion: true, locale: 'he',
     } as unknown as MiniGameContext;
     const cleanup = modules[0]!.mount(host, ctx, vi.fn());
-    expect(host.querySelector('.va h2')?.textContent).toBe('חדות ראייה');
+    expect(host.querySelector('.lm-guide__title')?.textContent).toBe('חדות ראייה');
+    expect(host.querySelector('[data-testid="guide-next"]')?.textContent).toContain('כסו את OS ופתחו את OD');
+    expect(host.querySelector('.lm-guide')?.getAttribute('dir')).toBe('rtl');
     cleanup();
   });
   it('practice scenarios take the edition from the document', () => {

@@ -1,8 +1,7 @@
 import { EYES, type Eye, type PatientFindings, type PatientProfile } from '@core';
-import { Button, Icon } from '@ui-kit';
+import { GuideWhy } from '@ui-kit';
 import { REFLEX_CHOICES, reflexTruth, type ReflexChoice } from './model';
-import { useLocale, useT } from './locale';
-import { fix } from './strings';
+import { useT } from './locale';
 
 type Tone = NonNullable<PatientFindings['posterior']['OD']['fundusTone']>;
 
@@ -77,68 +76,68 @@ function Pupil({ eye, truth, tone, iris, reduced, lit }: { eye: Eye; truth: Refl
   );
 }
 
-export interface ReflexStepProps {
+export interface ReflexViewProps {
   findings: PatientFindings;
   patient: PatientProfile;
-  calls: Record<Eye, ReflexChoice | null>;
-  onCall: (eye: Eye, c: ReflexChoice) => void;
-  onContinue: () => void;
   reducedMotion: boolean;
   lit: boolean;
-  onLight: () => void;
 }
 
-/** Step one: compare the two red reflexes from arm's length. */
-export function ReflexStep({ findings, patient, calls, onCall, onContinue, reducedMotion, lit, onLight }: ReflexStepProps) {
+/** The instrument view of the first step: both pupils from arm's length (clinical space, never mirrored). */
+export function ReflexView({ findings, patient, reducedMotion, lit }: ReflexViewProps) {
   const t = useT();
-  const loc = useLocale();
-  const ready = EYES.every((e) => calls[e]);
   return (
-    <div class="oph-reflex">
-      <div class="oph-reflex__scope">
-        <div class="oph-reflex__eyes" dir="ltr">
-          {EYES.map((e) => (
-            <figure key={e} class="oph-reflex__eye">
-              <Pupil eye={e} truth={reflexTruth(findings.redReflex[e])} tone={findings.posterior[e].fundusTone ?? 'medium'} iris={patient.avatar.irisColor} reduced={reducedMotion} lit={lit} />
-              <figcaption><b>{e}</b> {t.pupilCaption[e]}</figcaption>
-            </figure>
+    <div class="oph-reflex__scope">
+      <div class="oph-reflex__eyes" dir="ltr">
+        {EYES.map((e) => (
+          <figure key={e} class="oph-reflex__eye">
+            <Pupil eye={e} truth={reflexTruth(findings.redReflex[e])} tone={findings.posterior[e].fundusTone ?? 'medium'} iris={patient.avatar.irisColor} reduced={reducedMotion} lit={lit} />
+            <figcaption><b>{e}</b> {t.pupilCaption[e]}</figcaption>
+          </figure>
+        ))}
+      </div>
+      {!lit && <span class="oph-reflex__off">{t.lightOff}</span>}
+    </div>
+  );
+}
+
+export interface ReflexChoicesProps {
+  calls: Record<Eye, ReflexChoice | null>;
+  onCall: (eye: Eye, c: ReflexChoice) => void;
+  lit: boolean;
+}
+
+/**
+ * The reflex calls, one row per eye. Until the light is on the chips stay pressable but do nothing
+ * (aria-disabled), and say why beside them.
+ */
+export function ReflexChoices({ calls, onCall, lit }: ReflexChoicesProps) {
+  const t = useT();
+  return (
+    <div class="oph-reflex__panel">
+      <p class="oph-reflex__body">{t.reflexBody}</p>
+      {EYES.map((e) => (
+        <div class="oph-reflex__row" key={e} role="radiogroup" aria-label={t.reflexRowAria(e)} aria-describedby={lit ? undefined : 'oph-reflex-why'} dir="ltr">
+          <span class="oph-reflex__eyecode">{e}</span>
+          {REFLEX_CHOICES.map((c) => (
+            <button
+              key={c}
+              type="button"
+              role="radio"
+              aria-checked={calls[e] === c}
+              aria-disabled={lit ? undefined : 'true'}
+              class={`oph-chip${calls[e] === c ? ' is-on' : ''}${lit ? '' : ' is-off'}`}
+              onClick={() => { if (lit) onCall(e, c); }}
+              data-testid={`oph-reflex-${e}-${c}`}
+              dir="auto"
+            >
+              <strong>{t.reflexChoice[c].title}</strong>
+              <small>{t.reflexChoice[c].sub}</small>
+            </button>
           ))}
         </div>
-        {!lit && (
-          <div class="oph-reflex__lightbtn">
-            <Button variant="primary" size="lg" icon="ophthalmoscopy" sfx={false} onClick={onLight} data-testid="oph-light">{t.shineLight}</Button>
-            <span>{fix(loc, t.shineHint)}</span>
-          </div>
-        )}
-      </div>
-      <div class={`oph-reflex__panel${lit ? ' is-on' : ''}`}>
-        <h3>{t.reflexQ}</h3>
-        <p>{t.reflexBody}</p>
-        {EYES.map((e) => (
-          <div class="oph-reflex__row" key={e} role="radiogroup" aria-label={t.reflexRowAria(e)}>
-            <span class="oph-reflex__eyecode">{e}</span>
-            {REFLEX_CHOICES.map((c) => (
-              <button
-                key={c}
-                type="button"
-                role="radio"
-                aria-checked={calls[e] === c}
-                disabled={!lit}
-                class={`oph-chip${calls[e] === c ? ' is-on' : ''}`}
-                onClick={() => onCall(e, c)}
-                data-testid={`oph-reflex-${e}-${c}`}
-              >
-                <strong>{t.reflexChoice[c].title}</strong>
-                <small>{t.reflexChoice[c].sub}</small>
-              </button>
-            ))}
-          </div>
-        ))}
-        <div class="oph-reflex__go">
-          <Button variant="primary" size="lg" trailingIcon="arrow-right" disabled={!ready} sfx={false} onClick={onContinue} data-testid="oph-reflex-continue">{t.lookFundus}</Button>
-          {!ready && lit && <span><Icon name="info" size={13} /> {t.pickReflex}</span>}
-        </div>
-      </div>
+      ))}
+      {!lit && <GuideWhy id="oph-reflex-why">{t.needLight}</GuideWhy>}
     </div>
   );
 }

@@ -1,13 +1,12 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { EYES, formatDiopters, formatRx, pickStrings, type AudioPort, type Eye, type Locale } from '@core';
-import { Button, CountUp, Icon, RingMeter } from '@ui-kit';
+import { EYES, formatDiopters, formatRx, pickStrings, type AudioPort, type Eye, type Locale, type UnitSystem } from '@core';
+import { Button, CountUp, Icon, ReviewDone, RingMeter } from '@ui-kit';
 import { perceivedVA, snellen, type EyeModel, type Lens } from './optics';
 import type { Challenge } from './practice';
 import type { Assessment, EyeProtocol } from './scoring';
 import { S, useLoc, useT } from './strings';
 
 export interface DebriefProps {
-  mode: 'case' | 'practice';
   assessment: Assessment;
   finals: Record<Eye, Lens>;
   truths: Record<Eye, Lens>;
@@ -15,7 +14,10 @@ export interface DebriefProps {
   protocol: Record<Eye, EyeProtocol>;
   challenge: Challenge | null;
   audio: AudioPort;
-  onFinish: (challengeCorrect: boolean | null) => void;
+  /** the player's acuity notation */
+  units: UnitSystem;
+  /** The review's one Done (the result is already recorded): the recognition answer, if one was asked. */
+  onDone: (challengeCorrect: boolean | null) => void;
 }
 
 const rx = (l: Lens) => formatRx({ sphere: l.sphere, cylinder: l.cyl, axis: l.axis });
@@ -73,7 +75,7 @@ export function Debrief(p: DebriefProps) {
             <div class="php-result__eyes">
               {EYES.map((e) => {
                 const err = p.assessment.perEye[e].error;
-                const va = snellen(perceivedVA(p.models[e], p.finals[e]));
+                const va = snellen(perceivedVA(p.models[e], p.finals[e]), p.units);
                 return (
                   <div class={`php-rx${err.exact ? ' is-exact' : ''}`} key={e}>
                     <div class="php-rx__eye">{e}</div>
@@ -100,7 +102,7 @@ export function Debrief(p: DebriefProps) {
                   {t.recognitionCheck}
                 </Button>
               ) : (
-                <Button variant="primary" size="lg" icon="chart" sfx={false} onClick={() => { p.audio.play('stamp'); p.onFinish(null); }} autoFocus>{t.finish}</Button>
+                <ReviewDone locale={loc} onDone={() => { p.audio.play('stamp'); p.onDone(null); }} />
               )}
             </div>
           </section>
@@ -133,7 +135,8 @@ export function Debrief(p: DebriefProps) {
             </div>
             {picked !== null && (
               <div class="php-result__foot">
-                <Button variant="primary" size="lg" icon="chart" sfx={false} onClick={() => { p.audio.play('stamp'); p.onFinish(correct); }} autoFocus>{t.finish}</Button>
+                {/* The result is already recorded: one plain Done ends the review. */}
+                <ReviewDone locale={loc} onDone={() => { p.audio.play('stamp'); p.onDone(correct); }} />
               </div>
             )}
           </section>

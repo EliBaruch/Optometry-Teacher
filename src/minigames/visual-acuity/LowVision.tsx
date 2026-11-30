@@ -61,11 +61,12 @@ function Light(props: { lit: boolean }) {
   );
 }
 
-export function LowVisionCard(props: { level: number; fingers: number }) {
+/** `near` is the bedside distance (1 m / 3 ft) in the player's units. */
+export function LowVisionCard(props: { level: number; fingers: number; near: string }) {
   const t = useT();
   const lv = LOW_VISION[-1 - props.level]!;
   const name = t.lowVision[lv.code];
-  const dist = t.lvDist[lv.code];
+  const dist = t.lvDist(props.near)[lv.code];
   return (
     <div class="va-lv" aria-label={`${name}: ${dist}`}>
       <svg viewBox="-120 -130 240 240" class="va-lv__art" aria-hidden="true">

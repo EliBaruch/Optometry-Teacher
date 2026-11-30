@@ -45,7 +45,7 @@ export function Sheet({ title, icon, onCancel, onSave, saveLabel, children, test
     ref.current?.querySelector<HTMLElement>('[data-autofocus]')?.focus({ preventScroll: true });
   }, []);
   return (
-    <div class="oph-sheet-scrim" onPointerDown={(e) => { if (e.target === e.currentTarget) onCancel(); }}>
+    <div class="oph-sheet-scrim oph-overlay" onPointerDown={(e) => { if (e.target === e.currentTarget) onCancel(); }}>
       <div
         class="oph-sheet"
         ref={ref}

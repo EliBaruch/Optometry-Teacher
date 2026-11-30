@@ -3,33 +3,12 @@ import { Button, Icon } from '@ui-kit';
 import type { Locale } from '@core';
 import { T } from './strings';
 
-const KEY = 'lumen:amsler:tutorial-seen';
-
-export function tutorialSeen(): boolean {
-  try {
-    return localStorage.getItem(KEY) === '1';
-  } catch {
-    return false;
-  }
-}
-
-function markSeen() {
-  try {
-    localStorage.setItem(KEY, '1');
-  } catch {
-    /* private mode — the tutorial simply shows again */
-  }
-}
-
+/** The how-to: the shell opens it the first time and from its "How to" button; closing it is `onClose`. */
 export function Tutorial({ onClose, reducedMotion, locale = 'en' }: { onClose: () => void; reducedMotion: boolean; locale?: Locale }) {
   const t = T(locale);
   const STEPS = t.tutSteps;
   const [i, setI] = useState(0);
   const btn = useRef<HTMLDivElement>(null);
-  const close = () => {
-    markSeen();
-    onClose();
-  };
   useEffect(() => {
     btn.current?.querySelector('button')?.focus({ preventScroll: true });
   }, [i]);
@@ -41,12 +20,6 @@ export function Tutorial({ onClose, reducedMotion, locale = 'en' }: { onClose: (
       role="dialog"
       aria-modal="true"
       aria-label={t.tutAria}
-      onKeyDown={(e) => {
-        if (e.key === 'Escape') {
-          e.stopPropagation();
-          close();
-        }
-      }}
     >
       <div class="amsler-tutorial__card" key={i}>
         <div class="amsler-tutorial__icon"><Icon name={step.icon} size={26} /></div>
@@ -57,10 +30,10 @@ export function Tutorial({ onClose, reducedMotion, locale = 'en' }: { onClose: (
           {STEPS.map((_, k) => <i key={k} class={k === i ? 'is-on' : ''} />)}
         </div>
         <div class="amsler-tutorial__actions" ref={btn}>
-          <Button variant="primary" sfx={false} onClick={() => (last ? close() : setI(i + 1))} data-testid="amsler-tutorial-next">
+          <Button variant="primary" sfx={false} onClick={() => (last ? onClose() : setI(i + 1))} data-testid="amsler-tutorial-next">
             {last ? t.begin : t.next}
           </Button>
-          {!last && <Button variant="ghost" sfx={false} onClick={close} data-testid="amsler-tutorial-skip">{t.skip}</Button>}
+          {!last && <Button variant="ghost" sfx={false} onClick={onClose} data-testid="amsler-tutorial-skip">{t.skip}</Button>}
         </div>
       </div>
     </div>

@@ -3,18 +3,14 @@
  * ladder (CF / HM / LP / NLP) and the normal / abnormal / critical flags.
  * Pure — no DOM.
  */
-import { pickStrings, type Locale, type RevealedFinding } from '@core';
+import {
+  OFF_CHART_LOGMAR as CORE_OFF_CHART, SNELLEN_LINES_FEET, formatAcuity, lowVisionLevelOf, nearestSnellenFeet, pickStrings, snellen,
+  type Locale, type RevealedFinding, type UnitSystem,
+} from '@core';
 import { S } from './strings';
 
-/** Standard logMAR-step Snellen denominators (feet), 20/10 .. 20/400. */
-export const FEET_LINES = [10, 12.5, 16, 20, 25, 32, 40, 50, 63, 80, 100, 125, 160, 200, 250, 320, 400] as const;
-
-/** Metric equivalents of every feet denominator used anywhere in the game. */
-const METRIC: Record<string, string> = {
-  '10': '6/3', '12.5': '6/3.8', '15': '6/4.5', '16': '6/4.8', '20': '6/6', '25': '6/7.5', '30': '6/9',
-  '32': '6/9.5', '40': '6/12', '50': '6/15', '60': '6/18', '63': '6/19', '70': '6/21', '80': '6/24',
-  '100': '6/30', '125': '6/38', '160': '6/48', '200': '6/60', '250': '6/75', '320': '6/95', '400': '6/120',
-};
+/** Standard logMAR-step Snellen denominators (feet), 20/10 .. 20/400 (the table lives in core/units.ts). */
+export const FEET_LINES = SNELLEN_LINES_FEET;
 
 export type LowVision = 'CF' | 'HM' | 'LP' | 'NLP';
 
@@ -31,12 +27,11 @@ export const LOW_VISION: readonly { code: LowVision; name: string; logmar: numbe
 ];
 
 /** Worse than this the 20/400 optotype can't be read from the lane. */
-export const OFF_CHART_LOGMAR = 1.35;
+export const OFF_CHART_LOGMAR = CORE_OFF_CHART;
 
 /** Low-vision level for a true logMAR, or null when a chart line is still readable. */
 export function lowVisionLevel(logmar: number): LowVision | null {
-  if (logmar < OFF_CHART_LOGMAR) return null;
-  return (LOW_VISION.find((l) => logmar <= l.upTo) ?? LOW_VISION[LOW_VISION.length - 1]!).code;
+  return lowVisionLevelOf(logmar);
 }
 
 /** Can the patient achieve this ladder level? (CF is easier than HM is easier than LP…) */
@@ -47,22 +42,27 @@ export function achievesLevel(logmar: number, level: LowVision): boolean {
 
 /** Nearest standard feet denominator (log-space). */
 export function snellenFeet(logmar: number): number {
-  const raw = Math.log10(20 * Math.pow(10, logmar));
-  let best: number = FEET_LINES[0];
-  for (const d of FEET_LINES) if (Math.abs(Math.log10(d) - raw) < Math.abs(Math.log10(best) - raw)) best = d;
-  return best;
+  return nearestSnellenFeet(logmar);
 }
 
+/** The metric fraction of a feet denominator: 40 → "6/12" (standard published equivalents, core/units.ts). */
 export function metricFor(feet: number): string {
-  return METRIC[String(feet)] ?? `6/${Math.round(((feet * 6) / 20) * 10) / 10}`;
+  const m = snellen(feet, 'metric');
+  return m.startsWith('6/') ? m : `6/${Math.round(((feet * 6) / 20) * 10) / 10}`;
 }
 
+/** Canonical (chart) form: always feet. The screen uses `formatAcuity(logmar, units)` instead. */
 export function formatFeet(logmar: number): string {
-  return lowVisionLevel(logmar) ?? `20/${snellenFeet(logmar)}`;
+  return formatAcuity(logmar, 'us');
 }
 
 export function formatMetric(logmar: number): string {
-  return lowVisionLevel(logmar) ?? metricFor(snellenFeet(logmar));
+  return formatAcuity(logmar, 'metric');
+}
+
+/** A chart line (feet denominator) in the player's notation: 40 → "6/12" or "20/40". */
+export function lineIn(feet: number, units: UnitSystem): string {
+  return snellen(feet, units);
 }
 
 /** "0.30", "−0.10", "0.00" — two decimals, true minus sign. */

@@ -1,13 +1,14 @@
 /**
- * The projector remote: a glowing line readout, the brass line-selector knob,
- * "Ask to read" / "Chart it" keys and the chart / optotype selectors.
- * Pinhole variant adds the pinhole flip and the improves / NI verdict.
+ * The projector remote: a line readout and the line-selector knob; the pinhole flip and the
+ * improves / NI verdict; the chart and optotype selectors. "Ask to read" and "Chart" are the
+ * shell's pinned step actions (GuideShell), never buttons in here.
  */
+import { testDistance, type Locale, type UnitSystem } from '@core';
 import { Icon, Kbd } from '@ui-kit';
 import { levelLabel, type ChartKind, type ChartLine, type Optotype } from './charts';
 import { Dial } from './Dial';
 import { useLoc, useT } from './strings';
-import { levelName, LADDER_MIN } from './session';
+import { levelName, levelText, LADDER_MIN } from './session';
 import type { PinholeCall } from './report';
 import type { Slot } from './scoring';
 
@@ -17,23 +18,12 @@ export interface RemoteProps {
   lines: readonly ChartLine[];
   level: number;
   chart: ChartKind;
-  slot: Slot;
+  units: UnitSystem;
   disabled: boolean;
-  /** Small reference shown in the readout, e.g. "Unaided 20/200" */
+  /** Small reference shown in the readout, e.g. "sc 6/60" */
   reference?: string;
   onLevel(level: number): void;
-  onAsk(): void;
-  onRecord(): void;
-  recordDisabled: boolean;
-  /** pinhole module only */
-  pinhole?: {
-    on: boolean;
-    verdict: Verdict | null;
-    onToggle(): void;
-    onVerdict(v: Verdict): void;
-  };
 }
-
 
 function Seg<T extends string>(props: { label: string; value: T; items: { id: T; label: string; title?: string }[]; onChange(v: T): void; disabled?: boolean }) {
   return (
@@ -59,87 +49,82 @@ function Seg<T extends string>(props: { label: string; value: T; items: { id: T;
 export function Remote(p: RemoteProps) {
   const t = useT();
   const loc = useLoc();
-  const VERDICTS: { id: Verdict; label: string; sub: string }[] = [
-    { id: 'improves', label: t.verdicts.improves, sub: t.verdicts.improvesSub },
-    { id: 'no-improvement', label: t.verdicts.ni, sub: t.verdicts.niSub },
-    { id: 'not-needed', label: t.verdicts.notNeeded, sub: t.verdicts.notNeededSub },
-  ];
   const lab = levelLabel(p.lines, p.level);
   const offChart = p.level < 0;
   const line = offChart ? null : p.lines[p.level]!;
   const max = p.lines.length - 1;
   return (
     <div class="va-remote">
-      <div class="va-remote__top">
-        <div class="va-lcd" aria-live="polite">
-          <div class="va-lcd__eyebrow">
-            <bdi>{offChart ? t.offChart : p.chart === 'snellen' ? t.snellenLcd : t.etdrsLcd}</bdi>
-            {p.reference && <bdi class="va-lcd__ref">{p.reference}</bdi>}
-          </div>
-          <div class="va-lcd__main"><bdi dir="ltr">{lab.feet}</bdi></div>
-          <div class="va-lcd__sub">
-            {offChart ? <bdi>{levelName(p.lines, p.level, loc)}</bdi> : <bdi dir="ltr">{lab.metric} <i>·</i> {t.logmarWord} {lab.logmar} <i>·</i> {line!.count}×</bdi>}
-          </div>
-          <div class="va-lcd__steps">
-            <button type="button" class="va-step" aria-label={t.biggerLine} disabled={p.disabled || p.level <= LADDER_MIN} onClick={() => p.onLevel(p.level - 1)}>
-              <Icon name="chevron-left" size={15} style={{ transform: 'rotate(90deg)' }} />
-            </button>
-            <button type="button" class="va-step" aria-label={t.smallerLine} disabled={p.disabled || p.level >= max} onClick={() => p.onLevel(p.level + 1)}>
-              <Icon name="chevron-right" size={15} style={{ transform: 'rotate(90deg)' }} />
-            </button>
-          </div>
+      <div class="va-lcd" aria-live="polite">
+        <div class="va-lcd__eyebrow">
+          <bdi>{offChart ? t.offChart : p.chart === 'snellen' ? t.snellenLcd(testDistance(p.units, loc)) : t.etdrsLcd}</bdi>
+          {p.reference && <bdi class="va-lcd__ref">{p.reference}</bdi>}
         </div>
-        <div class="va-remote__dial">
-          <Dial value={p.level} min={LADDER_MIN} max={max} label={t.chartLine} valueText={levelName(p.lines, p.level, loc)} onChange={p.onLevel} />
+        <div class="va-lcd__main"><bdi dir="ltr">{levelText(p.lines, p.level, p.units)}</bdi></div>
+        <div class="va-lcd__sub">
+          {offChart ? <bdi>{levelName(p.lines, p.level, loc, p.units)}</bdi> : <bdi dir="ltr">{t.logmarWord} {lab.logmar} <i>·</i> {line!.count}×</bdi>}
         </div>
-      </div>
-
-      {p.pinhole && (
-        <div class="va-remote__ph">
-          <button type="button" class={`va-flip${p.pinhole.on ? ' is-on' : ''}`} aria-pressed={p.pinhole.on} onClick={p.pinhole.onToggle} disabled={p.disabled} data-testid="va-pinhole">
-            <span class="va-flip__disc" aria-hidden="true"><i /><i /><i /><i /><i /><i /><i /></span>
-            <span class="va-flip__text">
-              <b>{p.pinhole.on ? t.pinholeIn : t.pinholeOut}</b>
-              <small>{t.flipOccluder} · <Kbd>P</Kbd></small>
-            </span>
+        <div class="va-lcd__steps">
+          <button type="button" class="va-step" aria-label={t.biggerLine} disabled={p.disabled || p.level <= LADDER_MIN} onClick={() => p.onLevel(p.level - 1)}>
+            <Icon name="chevron-left" size={15} style={{ transform: 'rotate(90deg)' }} />
           </button>
-          <div class="va-verdict" role="radiogroup" aria-label={t.verdictAria(p.slot)}>
-            {VERDICTS.map((v) => (
-              <button
-                key={v.id}
-                type="button"
-                role="radio"
-                aria-checked={p.pinhole!.verdict === v.id}
-                class={p.pinhole!.verdict === v.id ? 'is-on' : ''}
-                onClick={() => p.pinhole!.onVerdict(v.id)}
-                disabled={p.disabled}
-                data-testid={`va-verdict-${v.id}`}
-              >
-                <b>{v.label}</b>
-                <small>{v.sub}</small>
-              </button>
-            ))}
-          </div>
+          <button type="button" class="va-step" aria-label={t.smallerLine} disabled={p.disabled || p.level >= max} onClick={() => p.onLevel(p.level + 1)}>
+            <Icon name="chevron-right" size={15} style={{ transform: 'rotate(90deg)' }} />
+          </button>
         </div>
-      )}
-
-      <div class="va-remote__keys">
-        <button type="button" class="va-key va-key--ask" onClick={p.onAsk} disabled={p.disabled} data-testid="va-ask">
-          <Icon name="eye" size={18} />
-          <span>{offChart ? t.testOff : t.ask}</span>
-        </button>
-        <button type="button" class="va-key va-key--rec" onClick={p.onRecord} disabled={p.disabled || p.recordDisabled} data-testid="va-chart">
-          <Icon name="check" size={18} />
-          <span>{p.pinhole?.verdict === 'not-needed' ? t.chartPh(p.slot) : <>{t.chartVerb} <b dir="ltr">{lab.feet}</b></>}</span>
-        </button>
       </div>
+      <div class="va-remote__dial">
+        <Dial value={p.level} min={LADDER_MIN} max={max} label={t.chartLine} valueText={levelName(p.lines, p.level, loc, p.units)} onChange={p.onLevel} />
+      </div>
+    </div>
+  );
+}
 
+/** Pinhole flip: the tested eye looks through the pinhole side of the occluder. */
+export function PinholeFlip(p: { on: boolean; disabled: boolean; onToggle(): void }) {
+  const t = useT();
+  return (
+    <button type="button" class={`va-flip${p.on ? ' is-on' : ''}`} aria-pressed={p.on} onClick={p.onToggle} disabled={p.disabled} data-testid="va-pinhole">
+      <span class="va-flip__disc" aria-hidden="true"><i /><i /><i /><i /><i /><i /><i /></span>
+      <span class="va-flip__text">
+        <b>{p.on ? t.pinholeIn : t.pinholeOut}</b>
+        <small>{t.flipOccluder} · <Kbd>P</Kbd></small>
+      </span>
+    </button>
+  );
+}
+
+/** The pinhole call for one eye, each choice with the rule that makes it. */
+export function VerdictPicker(p: { slot: Slot; verdict: Verdict | null; limit: string; disabled: boolean; onVerdict(v: Verdict): void }) {
+  const t = useT();
+  const VERDICTS: { id: Verdict; label: string; sub: string }[] = [
+    { id: 'improves', label: t.verdicts.improves, sub: t.verdicts.improvesSub },
+    { id: 'no-improvement', label: t.verdicts.ni, sub: t.verdicts.niSub },
+    { id: 'not-needed', label: t.verdicts.notNeeded, sub: t.verdicts.notNeededSub(p.limit) },
+  ];
+  return (
+    <div class="va-verdict" role="radiogroup" aria-label={t.verdictAria(p.slot)}>
+      {VERDICTS.map((v) => (
+        <button
+          key={v.id}
+          type="button"
+          role="radio"
+          aria-checked={p.verdict === v.id}
+          class={p.verdict === v.id ? 'is-on' : ''}
+          onClick={() => p.onVerdict(v.id)}
+          disabled={p.disabled}
+          data-testid={`va-verdict-${v.id}`}
+        >
+          <b>{v.label}</b>
+          <small>{v.sub}</small>
+        </button>
+      ))}
     </div>
   );
 }
 
 /** Projector-body controls: chart type, optotype, and the keyboard legend. */
-export function ProjectorControls(p: { chart: ChartKind; optotype: Optotype; disabled: boolean; pinhole: boolean; onChart(k: ChartKind): void; onOptotype(o: Optotype): void }) {
+export function ProjectorControls(p: { chart: ChartKind; optotype: Optotype; disabled: boolean; pinhole: boolean; locale?: Locale; onChart(k: ChartKind): void; onOptotype(o: Optotype): void }) {
   const t = useT();
   const OPTOTYPES: { id: Optotype; label: string; title: string }[] = [
     { id: 'letters', label: 'ABC', title: t.optSloan },

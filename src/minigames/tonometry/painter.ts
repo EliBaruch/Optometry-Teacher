@@ -85,10 +85,12 @@ export class FieldPainter {
     if (mode === 'goldmann') {
       ctx.fillStyle = 'rgba(6, 22, 150, 0.46)';
       ctx.fillRect(0, 0, S, S);
+      this.target(ctx, S, mode);
       this.mires(ctx, S, mid + ox, mid + oy, sc);
     } else {
       ctx.fillStyle = 'rgba(8, 4, 24, 0.22)';
       ctx.fillRect(0, 0, S, S);
+      this.target(ctx, S, mode);
       this.probe(ctx, S, mid + ox, mid + oy, sc);
     }
     // lid blink
@@ -114,7 +116,7 @@ export class FieldPainter {
     ctx.fillStyle = vg;
     ctx.fillRect(0, 0, S, S);
     ctx.restore();
-    this.reticle(ctx, S, mode);
+    this.reticle(ctx, S);
   }
 
   private mires(ctx: CanvasRenderingContext2D, S: number, rx: number, ry: number, sc: Scene) {
@@ -204,17 +206,35 @@ export class FieldPainter {
     ctx.restore();
   }
 
-  private reticle(ctx: CanvasRenderingContext2D, S: number, mode: 'goldmann' | 'icare') {
+  /**
+   * The target the guidance names: a clearly visible gold ring (solid for Goldmann, dashed for the
+   * iCare) on a dark keyline, so it reads on the cobalt field. A guidance mark, not part of the
+   * clinical image: it is drawn under the mires, so centred mires cover it and never hide their edges.
+   */
+  private target(ctx: CanvasRenderingContext2D, S: number, mode: 'goldmann' | 'icare') {
+    const mid = S / 2;
+    const r = mode === 'goldmann' ? RING_R * S : S * 0.133;
+    const lw = Math.max(2, S * 0.0055);
+    ctx.save();
+    ctx.setLineDash(mode === 'goldmann' ? [] : [S * 0.018, S * 0.014]);
+    ctx.lineWidth = lw + 2.5;
+    ctx.strokeStyle = 'rgba(6, 10, 30, 0.55)';
+    ctx.beginPath();
+    ctx.arc(mid, mid, r, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.lineWidth = lw;
+    ctx.strokeStyle = 'rgba(255, 196, 61, 0.95)';
+    ctx.beginPath();
+    ctx.arc(mid, mid, r, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  private reticle(ctx: CanvasRenderingContext2D, S: number) {
     const mid = S / 2;
     const R = S * 0.49;
     ctx.save();
     ctx.lineWidth = 1.5;
-    ctx.strokeStyle = 'rgba(255, 215, 130, 0.22)';
-    ctx.beginPath();
-    ctx.arc(mid, mid, mode === 'goldmann' ? RING_R * S : S * 0.133, 0, Math.PI * 2);
-    ctx.setLineDash([3, 7]);
-    ctx.stroke();
-    ctx.setLineDash([]);
     ctx.strokeStyle = 'rgba(255, 215, 130, 0.5)';
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
       ctx.beginPath();

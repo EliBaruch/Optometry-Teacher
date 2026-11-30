@@ -1,27 +1,33 @@
 /**
- * Visual acuity / pinhole exam: projector chart (as the patient sees it),
- * patient with a hand-held occluder, projector remote. One component serves
- * both TestIds; `variant` switches the pinhole workflow on.
+ * Visual acuity / pinhole exam: projector chart (as the patient sees it), patient with a hand-held
+ * occluder, projector remote. One component serves both TestIds; `variant` switches the pinhole
+ * workflow on. Built in ui-kit's GuideShell (docs/DESIGN_SYSTEM.md, "Mini-game guidance"): the steps
+ * below are the only source of what the player is told to do next.
  */
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { EYES, pickStrings, type Eye, type MiniGameContext, type MiniGameResult, type SfxId } from '@core';
-import { Button, Icon, Kbd, SpeechBubble, useTutorialPause } from '@ui-kit';
+import {
+  DEFAULT_UNITS, EYES, formatAcuity, formatDistance, pickStrings, snellen,
+  type Eye, type MiniGameContext, type MiniGameResult, type SfxId,
+} from '@core';
+import { GuideShell, buildGuide, guideDir, guideTarget, useHowTo, useRecordOnce, type GuideAction, type GuideStepInput } from '@ui-kit';
 import type { AvatarExpression } from '@render';
+import { SpeechBubble, Icon, Kbd } from '@ui-kit';
 import { canUseOptotype, chartLines, defaultOptotype, expectedLevel, lineSymbols, levelLabel, type ChartKind, type Optotype } from './charts';
 import { acuityChallenge, pinholeChallenge } from './challenge';
 import { LowVisionCard } from './LowVision';
-import { formatFeet } from './notation';
+import { LOW_VISION } from './notation';
 import { binocularLogmar, effectiveLogmar, pinholeLogmar, viewBlur, type OpenEyes } from './optics';
-import { ChallengeCard, ChartedStamp, Tutorial } from './Overlays';
-import { ChartLog } from './ChartLog';
+import { ChallengeCard, ChartedReview, Tutorial } from './Overlays';
 import { PatientPane } from './PatientPane';
 import { Projector } from './Projector';
 import { readLine, type Mood } from './reader';
-import { ProjectorControls, Remote, type Verdict } from './Remote';
+import { PinholeFlip, ProjectorControls, Remote, VerdictPicker, type Verdict } from './Remote';
 import { pinholeExpected, reportAcuity, reportPinhole } from './report';
 import { combineAcuity, scorePinhole, scoreRecord, type AcuityRecord, type PinholeEyeResult, type RecordScore, type Slot } from './scoring';
-import { buildRecord, ladderRead, LADDER_MIN, logKey, openFor, recordFull, recordNotation, type LevelLog } from './session';
-import { markTutorialSeen, stepsFor, tutorialSeen, type Variant } from './steps';
+import {
+  buildRecord, fullIn, ladderRead, LADDER_MIN, levelText, logKey, notationIn, openFor, provenThreshold, topLineMissed, type LevelLog,
+} from './session';
+import { stepsFor, tutorialKey, type Variant } from './steps';
 import { LocaleCtx, S } from './strings';
 
 export interface GameProps {
@@ -32,8 +38,9 @@ export interface GameProps {
 
 interface SlotRecord {
   rec: AcuityRecord | null;
+  /** the charted line in the player's units, e.g. "6/12 −1" */
   notation: string;
-  /** notation with metric (and logMAR on ETDRS) for the chart stamp */
+  /** with logMAR on ETDRS, for the review */
   full: string;
   pinhole: boolean;
   verdict?: Verdict;
@@ -50,9 +57,11 @@ interface Outcome {
 
 const MOOD_FACE: Record<Mood, AvatarExpression> = { confident: 'neutral', hesitant: 'squint', struggling: 'squint', lost: 'worried' };
 const SLOT_SALT: Record<Slot, number> = { OD: 0, OS: 7919, OU: 104729 };
+const fellowOf = (e: Eye): Eye => (e === 'OD' ? 'OS' : 'OD');
 
 export function Game({ ctx, variant, finish }: GameProps) {
   const loc = ctx.locale;
+  const units = ctx.units ?? DEFAULT_UNITS;
   const t = pickStrings(S, loc);
   const VERDICT_WORD = t.verdictWord;
   const f = ctx.findings;
@@ -62,9 +71,12 @@ export function Game({ ctx, variant, finish }: GameProps) {
   const seed = useMemo(() => ctx.rng.int(1, 1_000_000_000), []);
   const rng = useMemo(() => ctx.rng.fork(`va-reader-${variant}`), []);
   const quizRng = useMemo(() => ctx.rng.fork(`va-quiz-${variant}`), []);
-  const required: Slot[] = ['OD', 'OS'];
+  const required: Eye[] = ['OD', 'OS'];
+  /** The "pinhole not needed" line: 6/7.5 or 20/25. */
+  const limit = snellen(25, units);
 
   const [slot, setSlot] = useState<Slot>('OD');
+  const [lastEye, setLastEye] = useState<Eye>('OD');
   const [open, setOpen] = useState<OpenEyes>(isPH ? openFor('OD') : { OD: true, OS: true });
   const [chart, setChart] = useState<ChartKind>('snellen');
   const [optotype, setOptotype] = useState<Optotype>(() => defaultOptotype(age));
@@ -79,19 +91,19 @@ export function Game({ ctx, variant, finish }: GameProps) {
     mood: 'confident', n: 0,
   }));
   const [fingers, setFingers] = useState(2);
-  const [phase, setPhase] = useState<'exam' | 'quiz' | 'stamp'>('exam');
+  const [phase, setPhase] = useState<'exam' | 'quiz' | 'review'>('exam');
   const [outcome, setOutcome] = useState<Outcome | null>(null);
-  const [tutorial, setTutorial] = useState(() => !tutorialSeen(variant));
-  // The exam room holds the case clock while this overlay is open (see ui-kit useTutorialPause).
-  useTutorialPause(ctx, tutorial);
+  // The how-to: opens the first time, reopens from the shell's "How to" button, holds the case clock while open.
+  const howTo = useHowTo(ctx, tutorialKey(variant));
+  // The result goes to the host at the first Record; the review's Done only closes the test.
+  const chartRec = useRecordOnce(ctx, finish);
   const [, setTick] = useState(0);
   const logs = useRef(new Map<string, LevelLog>());
   const marks = useRef(new Map<string, Map<number, boolean[]>>());
   const t0 = useRef(performance.now());
   const rootRef = useRef<HTMLDivElement>(null);
-  const recBtn = useRef<HTMLDivElement>(null);
-  const finished = useRef(false);
-  const quizOk = useRef(false);
+  const quizOk = useRef<boolean | null>(null);
+  const busy = howTo.open || phase !== 'exam';
 
   const play = (id: SfxId, opts?: { volume?: number; pitch?: number }) => {
     try {
@@ -105,51 +117,65 @@ export function Game({ ctx, variant, finish }: GameProps) {
   const markKey = `${condKey}|${optotype}`;
   const blur = useMemo(() => viewBlur(f, open, ph), [f, open.OD, open.OS, ph]);
   const symbolsSeed = seed + SLOT_SALT[slot];
+  /** The readings of one eye taken the right way: that eye open, the other covered (and through the pinhole for PH). */
+  const logOf = (s: Slot, pinhole: boolean) => logs.current.get(`${s}|${logKey(openFor(s), chart, pinhole)}`);
 
   // ── actions ──────────────────────────────────────────────────────────────
   const changeLevel = (next: number) => {
     const v = Math.max(LADDER_MIN, Math.min(lines.length - 1, next));
-    if (v === level || phase !== 'exam') return;
+    if (v === level || busy) return;
     setLevel(v);
     play('dial', { volume: 0.55, pitch: 0.8 + (v - LADDER_MIN) / 30 });
   };
 
   const toggleEye = (e: Eye) => {
-    if (phase !== 'exam') return;
+    if (busy) return;
     const nowCovered = open[e];
     setOpen((o) => ({ ...o, [e]: !o[e] }));
     play(nowCovered ? 'lens-click' : 'whoosh', { volume: nowCovered ? 0.8 : 0.35, pitch: e === 'OD' ? 1 : 1.1 });
   };
 
   const swapOccluder = () => {
-    if (isPH || phase !== 'exam') return;
+    if (isPH || busy) return;
     if (open.OD !== open.OS) setOpen({ OD: !open.OD, OS: !open.OS });
     else if (open.OD) setOpen(slot === 'OS' ? { OD: false, OS: true } : { OD: true, OS: false });
     else setOpen({ OD: true, OS: true });
     play('lens-click');
   };
 
+  /** The occluder where the step asks for it (the pinned action of the "cover the other eye" step). */
+  const setOccluderFor = (e: Eye) => {
+    if (busy) return;
+    setOpen(openFor(e));
+    play('lens-click');
+  };
+
   const selectSlot = (s: Slot) => {
-    if (s === slot || phase !== 'exam') return;
+    if (s === slot || busy) return;
     setSlot(s);
+    if (s !== 'OU') setLastEye(s);
     play('select', { volume: 0.6 });
     if (isPH) {
       setOpen(openFor(s));
       setPinholeOn(false);
       setLevel(scLevel(s as Eye));
       setSpeech({ text: t.swapPaddle, mood: 'confident', n: speech.n + 1 });
+    } else if (s !== 'OU' && !records[s]) {
+      // a fresh eye starts at the top of the chart; the occluder is the player's to move (a step says so)
+      setLevel(0);
+      setSpeech({ text: t.whichNext, mood: 'confident', n: speech.n + 1 });
     }
   };
 
   const togglePinhole = () => {
-    if (!isPH || phase !== 'exam') return;
+    if (!isPH || busy) return;
     setPinholeOn((v) => !v);
     play('lens-click', { pitch: pinholeOn ? 0.9 : 1.3 });
     play('whoosh', { volume: 0.25 });
   };
 
   const ask = () => {
-    if (phase !== 'exam') return;
+    if (busy) return;
     const eff = effectiveLogmar(f, open, ph);
     const log = logs.current.get(condKey) ?? new Map<number, { passed: boolean; nCorrect: number; n: number }>();
     logs.current.set(condKey, log);
@@ -174,7 +200,7 @@ export function Game({ ctx, variant, finish }: GameProps) {
       marks.current.set(markKey, m);
     }
     setSpeech({ text: r.text, mood: r.mood, n });
-    setTick((t) => t + 1);
+    setTick((x) => x + 1);
     if (r.kind === 'read' && r.passed) play('tick', { volume: 0.5, pitch: 1.2 });
     else play('pop', { volume: 0.4, pitch: 0.8 });
   };
@@ -184,53 +210,44 @@ export function Game({ ctx, variant, finish }: GameProps) {
     if (r && !ctx.reducedMotion) ctx.fx.burst(r.left + r.width / 2, r.top + r.height / 2, { kind, count: 14, color: '#5c87ff' });
   };
 
-  const occluderOkNow = () => (slot === 'OU' ? open.OD && open.OS : open[slot as Eye] && !open[slot === 'OD' ? 'OS' : 'OD']);
-  const [toast, setToast] = useState<{ text: string; n: number } | null>(null);
-  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => { if (toastTimer.current) clearTimeout(toastTimer.current); }, []);
-  const warn = (text: string) => {
-    setToast((t) => ({ text, n: (t?.n ?? 0) + 1 }));
-    if (toastTimer.current) clearTimeout(toastTimer.current);
-    toastTimer.current = setTimeout(() => setToast(null), 3200);
-    play('fail', { volume: 0.4 });
-  };
-
-  const record = () => {
-    if (phase !== 'exam') return;
-    if (!isPH && !occluderOkNow()) {
-      warn(slot === 'OU' ? t.warnBinocular : t.warnOcclude(slot, slot === 'OD' ? 'OS' : 'OD'));
-      return;
-    }
+  /** Chart the line on the dial for the slot on the instrument (the pinned step action). */
+  const chartLine = () => {
+    if (busy) return;
+    const log = logs.current.get(condKey);
     let entry: SlotRecord;
     if (isPH) {
       const v = verdicts[slot as Eye];
       if (!v) return;
       if (v === 'not-needed') entry = { rec: null, notation: '—', full: '—', pinhole: false, verdict: v };
       else {
-        const rec = buildRecord(slot, chart, level, open, logs.current.get(condKey), lines.length);
-        entry = { rec, notation: recordNotation(lines, level, logs.current.get(condKey)), full: recordFull(lines, level, logs.current.get(condKey), chart), pinhole: ph, verdict: v };
+        const rec = buildRecord(slot, chart, level, open, log, lines.length);
+        entry = { rec, notation: notationIn(lines, level, log, units), full: fullIn(lines, level, log, chart, units), pinhole: ph, verdict: v };
       }
     } else {
-      const rec = buildRecord(slot, chart, level, open, logs.current.get(condKey), lines.length);
-      entry = { rec, notation: recordNotation(lines, level, logs.current.get(condKey)), full: recordFull(lines, level, logs.current.get(condKey), chart), pinhole: false };
+      const rec = buildRecord(slot, chart, level, open, log, lines.length);
+      entry = { rec, notation: notationIn(lines, level, log, units), full: fullIn(lines, level, log, chart, units), pinhole: false };
     }
-    const nextRecords = { ...records, [slot]: entry };
-    setRecords(nextRecords);
+    setRecords((r) => ({ ...r, [slot]: entry }));
     play('stamp', { volume: 0.7 });
-    burstAt(rootRef.current?.querySelector('.va-key--rec'));
-    const nextSlot = required.find((s) => !nextRecords[s]);
-    if (nextSlot && nextSlot !== slot) {
-      setSlot(nextSlot);
-      if (isPH) {
-        setOpen(openFor(nextSlot));
-        setPinholeOn(false);
-        setLevel(scLevel(nextSlot as Eye));
-        setSpeech({ text: t.otherEyePaddle, mood: 'confident', n: speech.n + 1 });
-      } else {
-        setLevel(0);
-        setSpeech({ text: t.whichNext, mood: 'confident', n: speech.n + 1 });
-      }
+    burstAt(rootRef.current?.querySelector('[data-testid="guide-action"]'));
+    // No automatic eye change: the shell offers "Go to the left eye" as the next action.
+  };
+
+  const unchart = (s: Slot, keepVerdict = false) => {
+    if (busy) return;
+    setRecords((r) => {
+      const n = { ...r };
+      delete n[s];
+      return n;
+    });
+    if (isPH && s !== 'OU' && !keepVerdict) {
+      setVerdicts((d) => {
+        const n = { ...d };
+        delete n[s];
+        return n;
+      });
     }
+    play('back', { volume: 0.5 });
   };
 
   const changeChart = (k: ChartKind) => {
@@ -252,281 +269,364 @@ export function Game({ ctx, variant, finish }: GameProps) {
 
   // ── scoring ──────────────────────────────────────────────────────────────
   const truthFor = (s: Slot) => (s === 'OU' ? binocularLogmar(f.va.OD.uncorrected, f.va.OS.uncorrected) : f.va[s].uncorrected);
-  const canFinish = required.every((s) => !!records[s]);
+  const elapsed = () => Math.max(0, Math.round(performance.now() - t0.current - howTo.heldMs()));
 
+  /** Works with anything charted, nothing included: an eye not charted scores as not done. */
   const evaluate = (): Outcome => {
-    const timeMs = Math.round(performance.now() - t0.current);
+    const timeMs = elapsed();
     if (!isPH) {
-      const recs = required.map((s) => records[s]!.rec!);
+      const recs = required.flatMap((s) => (records[s]?.rec ? [records[s]!.rec!] : []));
       const scores: RecordScore[] = recs.map((r) => scoreRecord(r, truthFor(r.slot), chartLines(r.chart), loc));
       const c = combineAcuity(scores, required, timeMs, recs);
       const extra = records.OU?.rec ? [records.OU] : [];
       return {
         accuracy: c.accuracy, perfect: c.perfect, timeMs,
         summary: [
-          ...required.map((s, i) => ({ label: t.vaScLabel(s), value: `${records[s]!.notation}  ·  ${t.trueWord} ${formatFeet(truthFor(s))}`, ok: scores[i]!.steps === 0 && scores[i]!.occlusionOk })),
+          ...required.map((s) => {
+            const sc = scores.find((x) => x.slot === s);
+            return { label: t.vaScLabel(s), value: `${records[s]?.notation ?? t.notCharted}  ·  ${t.trueWord} ${formatAcuity(truthFor(s), units)}`, ok: !!sc && sc.steps === 0 && sc.occlusionOk };
+          }),
           ...extra.map((r) => ({ label: t.vaScLabel('OU'), value: r!.notation, ok: null })),
         ],
         notes: scores.flatMap((s) => s.notes.map((n) => `${s.slot}: ${n}`)),
-        stamp: required.map((s) => `${s}  ${records[s]!.full}`),
+        stamp: [...required, ...(records.OU ? (['OU'] as Slot[]) : [])].map((s) => `${s}  ${records[s]?.full ?? t.notCharted}`),
       };
     }
     const results: PinholeEyeResult[] = [];
     const notes: string[] = [];
     const summary: Outcome['summary'] = [];
+    const callOf = (r: SlotRecord) => (r.verdict === 'not-needed' ? t.notNeeded : `${r.notation} ${VERDICT_WORD[r.verdict!]}`);
     for (const eye of EYES) {
-      const r = records[eye]!;
+      const r = records[eye];
       const truth = pinholeExpected(f, eye);
+      const trueTxt = truth === 'not-needed' ? t.notNeeded : `${formatAcuity(pinholeLogmar(f, eye), units)} ${VERDICT_WORD[truth]}`;
+      if (!r) {
+        results.push({ eye, verdictCorrect: false, steps: null });
+        summary.push({ label: t.phLabel(eye), value: `${t.notCharted}  ·  ${t.trueWord} ${trueTxt}`, ok: false });
+        continue;
+      }
       const verdictCorrect = r.verdict === truth;
       let steps: number | null = null;
       if (truth === 'not-needed' && verdictCorrect) steps = 0;
       else if (r.rec && r.pinhole && r.rec.read) steps = Math.abs(r.rec.level - expectedLevel(chartLines(r.rec.chart), pinholeLogmar(f, eye)));
       results.push({ eye, verdictCorrect, steps });
-      const trueTxt = truth === 'not-needed' ? t.notNeeded : `${formatFeet(pinholeLogmar(f, eye))} ${VERDICT_WORD[truth]}`;
-      summary.push({ label: t.phLabel(eye), value: `${r.verdict === 'not-needed' ? t.notNeeded : `${r.notation} ${VERDICT_WORD[r.verdict!]}`}  ·  ${t.trueWord} ${trueTxt}`, ok: verdictCorrect && steps === 0 });
+      summary.push({ label: t.phLabel(eye), value: `${callOf(r)}  ·  ${t.trueWord} ${trueTxt}`, ok: verdictCorrect && steps === 0 });
       if (!verdictCorrect) notes.push(t.noteWrongCall(eye, VERDICT_WORD[truth]));
       if (r.rec && !r.pinhole) notes.push(t.noteNoPinhole(eye));
       else if (r.rec && !r.rec.read) notes.push(t.noteNotRead(eye));
       else if (steps !== null && steps > 0) notes.push(t.noteOff(eye, steps));
     }
     const c = scorePinhole(results, timeMs);
-    return { accuracy: c.accuracy, perfect: c.perfect, timeMs, summary, notes, stamp: EYES.map((e) => `${t.phLabel(e)}  ${records[e]!.verdict === 'not-needed' ? t.notNeeded : `${records[e]!.full} ${VERDICT_WORD[records[e]!.verdict!]}`}`) };
+    const stampOf = (e: Eye) => {
+      const r = records[e];
+      return `${t.phLabel(e)}  ${!r ? t.notCharted : r.verdict === 'not-needed' ? t.notNeeded : `${r.full} ${VERDICT_WORD[r.verdict!]}`}`;
+    };
+    return { accuracy: c.accuracy, perfect: c.perfect, timeMs, summary, notes, stamp: EYES.map(stampOf) };
   };
 
-  const recordFindings = () => {
-    if (!canFinish || phase !== 'exam') return;
-    const o = evaluate();
-    setOutcome(o);
-    play('reveal');
-    if (o.perfect) {
-      burstAt(recBtn.current, 'stars');
-      play('sparkle');
-    }
-    setPhase(practice ? 'quiz' : 'stamp');
-  };
-
-  const complete = (o: Outcome) => {
-    if (finished.current) return;
-    finished.current = true;
+  const resultOf = (o: Outcome, quiz: boolean | null): MiniGameResult => {
     let accuracy = o.accuracy;
     let perfect = o.perfect;
-    if (practice) {
-      accuracy = 0.75 * accuracy + 0.25 * (quizOk.current ? 1 : 0);
-      perfect = perfect && quizOk.current;
+    if (practice && quiz !== null) {
+      accuracy = 0.75 * accuracy + 0.25 * (quiz ? 1 : 0);
+      perfect = perfect && quiz;
     }
-    finish({
+    return {
       testId: isPH ? 'pinhole' : 'visual-acuity',
       accuracy: Math.round(Math.max(0, Math.min(1, accuracy)) * 1000) / 1000,
       timeMs: o.timeMs,
       findings: isPH ? reportPinhole(f, ctx.patient, loc) : reportAcuity(f, ctx.patient, loc),
       perfect,
-    });
+    };
   };
 
-  useEffect(() => {
-    if (phase !== 'stamp' || !outcome) return;
-    const t = setTimeout(() => complete(outcome), ctx.reducedMotion ? 700 : 1500);
-    return () => clearTimeout(t);
-  }, [phase, outcome]);
+  /** Record: called by the shell, at once when nothing is missing or after "Record anyway". */
+  const recordFindings = () => {
+    if (busy) return;
+    const o = evaluate();
+    setOutcome(o);
+    play('reveal');
+    if (o.perfect) {
+      burstAt(rootRef.current?.querySelector('[data-testid="guide-record"]'), 'stars');
+      play('sparkle');
+    }
+    // The result is final here and goes to the chart now; what follows only explains.
+    chartRec.record(resultOf(o, null));
+    setPhase(practice ? 'quiz' : 'review');
+  };
+  /** The review's one Done. In practice the quiz may still amend the score. */
+  const finishReview = () => {
+    if (outcome) chartRec.finish(resultOf(outcome, quizOk.current));
+  };
 
-  const challenge = useMemo(() => (outcome && practice ? (isPH ? pinholeChallenge(f, loc) : acuityChallenge(f, quizRng, loc)) : null), [outcome]);
+  const challenge = useMemo(() => (outcome && practice ? (isPH ? pinholeChallenge(f, loc, units) : acuityChallenge(f, quizRng, loc, units)) : null), [outcome]);
 
   // ── keyboard ─────────────────────────────────────────────────────────────
+  /** Enter: press the pinned step action, so a blocked one explains itself the same way as a click. */
+  const primary = () => rootRef.current?.querySelector<HTMLButtonElement>('[data-testid="guide-action"]')?.click();
+  const onKey = (e: KeyboardEvent) => {
+    if (busy || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+    const tg = e.target as HTMLElement | null;
+    const ownsArrows = !!tg?.closest?.('input, [role="slider"]');
+    const onControl = ownsArrows || !!tg?.closest?.('button, [role="radio"], [role="tab"]');
+    const k = e.key;
+    if (k === 'ArrowUp' && !ownsArrows) changeLevel(level - 1);
+    else if (k === 'ArrowDown' && !ownsArrows) changeLevel(level + 1);
+    else if (k === ' ' && !onControl) ask();
+    else if (k === 'Enter' && !onControl) primary();
+    else if (k === 'c' || k === 'C') swapOccluder();
+    else if (k === 'p' || k === 'P') togglePinhole();
+    else return;
+    e.preventDefault();
+  };
+  // After a mouse/touch click on an instrument control, hand focus back to the instrument
+  // so the line / read / action keys keep working (keyboard activations keep focus).
   useEffect(() => {
     const el = rootRef.current;
     if (!el) return;
-    const h = (e: KeyboardEvent) => {
-      if (tutorial || phase !== 'exam' || e.ctrlKey || e.metaKey || e.altKey) return;
-      const t = e.target as HTMLElement | null;
-      const ownsArrows = !!t?.closest('input, [role="slider"]');
-      const onControl = ownsArrows || !!t?.closest('button, [role="radio"], [role="tab"]');
-      const k = e.key;
-      if (k === 'ArrowUp' && !ownsArrows) changeLevel(level - 1);
-      else if (k === 'ArrowDown' && !ownsArrows) changeLevel(level + 1);
-      else if (k === ' ' && !onControl) ask();
-      else if (k === 'Enter' && !onControl) record();
-      else if (k === 'c' || k === 'C') swapOccluder();
-      else if (k === 'p' || k === 'P') togglePinhole();
-      else return;
-      e.preventDefault();
-    };
-    // After a mouse/touch click on a control, hand focus back to the instrument
-    // so the line / read / chart keys keep working (keyboard activations keep focus).
     const refocus = (e: MouseEvent) => {
-      const t = e.target as HTMLElement | null;
-      if (e.detail > 0 && t?.closest('button') && !t.closest('.va-overlay')) el.focus({ preventScroll: true });
+      const tg = e.target as HTMLElement | null;
+      if (e.detail > 0 && tg?.closest('button') && tg.closest('.lm-guide__panel, .va-view')) el.focus({ preventScroll: true });
     };
-    el.addEventListener('keydown', h);
     el.addEventListener('click', refocus);
-    return () => {
-      el.removeEventListener('keydown', h);
-      el.removeEventListener('click', refocus);
-    };
+    return () => el.removeEventListener('click', refocus);
   });
-
   useEffect(() => {
-    if (!tutorial) rootRef.current?.focus({ preventScroll: true });
-  }, [tutorial]);
-
+    if (!howTo.open) rootRef.current?.focus({ preventScroll: true });
+  }, [howTo.open]);
   const closeTutorial = () => {
-    markTutorialSeen(variant);
-    setTutorial(false);
-    t0.current = performance.now();
+    howTo.close();
     play('click');
   };
 
+  // ── the step model: the one source of the next-step line, the checklist, blocked reasons and the Record gate
+  const lineNow = levelText(lines, level, units);
+  const thresholdOf = (s: Slot, pinhole: boolean) => provenThreshold(logOf(s, pinhole), lines.length);
+  const readDetail = (log: LevelLog | undefined, start: string, off: string) =>
+    topLineMissed(log) ? off
+      : log && [...log.values()].some((x) => x.passed) ? t.detailReadDown
+        : log && log.size ? t.detailReadUp
+          : start;
+  const acuitySteps = (e: Eye): GuideStepInput[] => {
+    const charted = !!records[e];
+    const fellow = fellowOf(e);
+    const log = logOf(e, false);
+    const thr = thresholdOf(e, false);
+    const thrText = thr === null ? undefined : levelText(lines, thr, units);
+    return [
+      { id: `${e}:occlude`, eye: e, label: t.stepOcclude(e, fellow), detail: t.detailOcclude(e, fellow, !!records[fellow]), done: charted || (open[e] && !open[fellow]) },
+      { id: `${e}:read`, eye: e, label: t.stepRead, detail: readDetail(log, t.detailReadStart, t.detailReadOff), done: charted || thr !== null, value: thrText },
+      { id: `${e}:chart`, eye: e, label: t.stepChart, detail: thrText ? t.detailChart(e, thrText) : t.detailReadDown, done: charted, value: records[e]?.notation },
+    ];
+  };
+  const pinholeSteps = (e: Eye): GuideStepInput[] => {
+    const charted = !!records[e];
+    const v = verdicts[e];
+    const log = logOf(e, true);
+    const thr = thresholdOf(e, true);
+    const thrText = thr === null ? undefined : levelText(lines, thr, units);
+    const sc = formatAcuity(f.va[e].uncorrected, units);
+    const verdict: GuideStepInput = { id: `${e}:verdict`, eye: e, label: t.stepVerdict, detail: t.detailVerdict(sc, thrText ?? '—', limit), done: !!v, value: v ? VERDICT_WORD[v] : undefined };
+    const chartIt: GuideStepInput = {
+      id: `${e}:chart`, eye: e, label: t.stepChartPh, done: charted, value: records[e] ? (records[e]!.verdict === 'not-needed' ? t.notNeeded : records[e]!.notation) : undefined,
+      detail: v === 'not-needed' ? t.detailChartPhNone : thrText ? t.detailChartPh(thrText) : t.detailReadDown,
+    };
+    if (v === 'not-needed') return [verdict, chartIt];
+    return [
+      { id: `${e}:flip`, eye: e, label: t.stepFlip, detail: t.detailFlip(fellowOf(e)), done: charted || thr !== null || (slot === e && pinholeOn) },
+      { id: `${e}:ph`, eye: e, label: t.stepPh, detail: readDetail(log, t.detailPhStart(sc), t.detailPhOff), done: charted || thr !== null, value: thrText },
+      verdict,
+      chartIt,
+    ];
+  };
+  const ouStep: GuideStepInput = { id: 'OU:chart', eye: 'OU', label: t.stepOU, detail: t.detailOU, optional: true, done: !!records.OU, value: records.OU?.notation };
+  const eyeNow: Eye = slot === 'OU' ? lastEye : slot;
+  const guide = buildGuide({
+    steps: [...EYES.flatMap(isPH ? pinholeSteps : acuitySteps), ...(isPH ? [] : [ouStep])],
+    eye: eyeNow,
+    current: slot === 'OU' ? 'OU:chart' : undefined,
+  });
+  const cur = guide.current?.id ?? null;
+
+  // ── the pinned step action of this state
+  const askAction = (step?: string): GuideAction => ({
+    label: level < 0 ? t.actTest(t.lowVisionShort[LOW_VISION[-1 - level]!.code]) : t.actAsk(lineNow),
+    icon: 'eye', step, onPress: ask,
+  });
+  const eyeDone = slot !== 'OU' && guide.steps.filter((s) => s.eye === slot && !s.optional).every((s) => s.done);
+  let action: GuideAction | null = null;
+  let secondary: GuideAction | null = null;
+  if (slot === 'OU') {
+    action = { label: t.actChart('OU', lineNow), icon: 'check', step: 'OU:chart', blocked: open.OD && open.OS ? null : t.blockedOU, onPress: chartLine };
+    secondary = askAction();
+  } else if (eyeDone) {
+    action = null; // the shell offers "Go to the left eye (OS)", or Record
+    secondary = { label: t.reChart(isPH ? t.phLabel(slot) : slot), icon: 'refresh', onPress: () => unchart(slot) };
+  } else if (!isPH) {
+    const e = slot;
+    if (cur === `${e}:occlude`) action = { label: t.actOcclude(e, fellowOf(e)), icon: 'eye', step: `${e}:occlude`, onPress: () => setOccluderFor(e) };
+    else if (cur === `${e}:read`) action = askAction(`${e}:read`);
+    else {
+      action = { label: t.actChart(e, lineNow), icon: 'check', step: `${e}:chart`, needs: [`${e}:occlude`, `${e}:read`], onPress: chartLine };
+      secondary = askAction();
+    }
+  } else {
+    const e = slot;
+    const v = verdicts[e];
+    const phId = t.phLabel(e);
+    const chartAction: GuideAction = {
+      label: v === 'not-needed' ? t.actChartPhNone(phId) : v ? t.actChartPh(phId, lineNow, VERDICT_WORD[v]) : t.actChart(phId, lineNow),
+      icon: 'check', step: `${e}:chart`, needs: v === 'not-needed' ? [`${e}:verdict`] : [`${e}:ph`, `${e}:verdict`], onPress: chartLine,
+    };
+    if (cur === `${e}:flip`) action = { label: t.actFlip, icon: 'pinhole', step: `${e}:flip`, onPress: togglePinhole };
+    else if (cur === `${e}:ph`) action = askAction(`${e}:ph`);
+    else {
+      action = chartAction;
+      if (v !== 'not-needed') secondary = askAction();
+    }
+  }
+
   // ── view ─────────────────────────────────────────────────────────────────
+  const dir = guideDir(loc);
   const covered: OpenEyes = { OD: !open.OD, OS: !open.OS };
   const slots: Slot[] = isPH ? ['OD', 'OS'] : ['OD', 'OS', 'OU'];
   const curMarks = marks.current.get(markKey) ?? new Map<number, boolean[]>();
   const occluderHint = isPH
-    ? t.hintPinhole(slot === 'OD' ? 'OS' : 'OD', ph)
+    ? t.hintPinhole(fellowOf(eyeNow), ph)
     : open.OD && open.OS ? t.hintBothOpen : !open.OD && !open.OS ? t.hintBothCovered : t.hintOneCovered(open.OD ? 'OS' : 'OD', open.OD ? 'OD' : 'OS');
-  const occluderOk = isPH || occluderOkNow();
-  const instruction = isPH ? t.instructionPinhole : t.instructionAcuity;
-  const done = (s: Slot) => !!records[s];
+  const occluderOk = isPH || (slot === 'OU' ? open.OD && open.OS : open[slot] && !open[fellowOf(slot)]);
+  const lineIds = isPH ? [`${eyeNow}:ph`, `${eyeNow}:chart`] : [`${eyeNow}:read`, `${eyeNow}:chart`, 'OU:chart'];
+
+  const view = (
+    <section class="va-view" aria-label={ph ? t.throughPinhole : t.patientView}>
+      <div class="va-bezel">
+        <div class="va-screen">
+          <Projector
+            kind={chart}
+            optotype={optotype}
+            seed={symbolsSeed}
+            index={Math.max(0, level)}
+            blur={blur}
+            marks={curMarks}
+            pinhole={ph}
+            reducedMotion={ctx.reducedMotion}
+            onPick={(i) => changeLevel(i)}
+          />
+          {level < 0 && <LowVisionCard level={level} fingers={fingers} near={formatDistance(1, units, loc)} />}
+        </div>
+        <div class="va-bezel__pov" aria-hidden="true" dir={dir}>{ph ? t.throughPinhole : t.patientView}</div>
+      </div>
+      <div class="va-patient">
+        <div class="va-patient__who" {...(isPH ? {} : guideTarget(`${eyeNow}:occlude`))}>
+          <PatientPane
+            patient={{ ...ctx.patient, avatar: { ...ctx.patient.avatar, glasses: 'none' } }}
+            covered={covered}
+            pinholeEye={ph ? eyeNow : null}
+            expression={!open.OD && !open.OS ? 'surprised' : MOOD_FACE[speech.mood]}
+            reducedMotion={ctx.reducedMotion}
+            onToggleEye={isPH ? null : toggleEye}
+          />
+        </div>
+        <div class="va-patient__talk" dir={dir}>
+          <SpeechBubble key={speech.n} text={speech.text} speaker={ctx.patient.name.split(' ')[0]} tail={loc === 'he' ? 'right' : 'left'} voice={false} speed={62} class="va-bubble" />
+          <div class={`va-occhint${occluderOk ? '' : ' is-warn'}`}>
+            <Icon name={occluderOk ? 'eye' : 'warning'} size={14} /> <bdi>{occluderHint}</bdi>
+            {!isPH && <Kbd>C</Kbd>}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+
+  const shownOf = (s: Slot) => {
+    const r = records[s];
+    if (!r) return '—';
+    if (!isPH) return r.notation;
+    return r.verdict === 'not-needed' ? t.notNeeded : `${r.notation} · ${VERDICT_WORD[r.verdict!]}`;
+  };
+  const status = (
+    <div class="va-status" dir="ltr" aria-label={t.recorded}>
+      {slots.map((s) => (
+        <span key={s} class={`va-status__e${records[s] ? ' is-done' : ''}${slot === s ? ' is-cur' : ''}`}>
+          <b>{isPH ? t.phLabel(s) : s}</b> <bdi>{shownOf(s)}</bdi>
+        </span>
+      ))}
+    </div>
+  );
 
   return (
     <LocaleCtx.Provider value={loc}>
-    <div class={`va${ctx.reducedMotion ? ' is-reduced' : ''}`} ref={rootRef} tabIndex={-1}>
-      <header class="va__head">
-        <div class="va__title">
-          <Icon name={isPH ? 'pinhole' : 'visual-acuity'} size={22} class="va__title-icon" />
-          <div>
-            <h2>{isPH ? t.titlePinhole : t.titleAcuity}</h2>
-            <p>{instruction}</p>
-          </div>
-        </div>
-        <div class="va-eyes" role="tablist" aria-label={t.recordingFor}>
-          {slots.map((s) => (
-            <button
-              key={s}
-              type="button"
-              role="tab"
-              aria-selected={slot === s}
-              class={`va-eyes__btn${slot === s ? ' is-on' : ''}${done(s) ? ' is-done' : ''}${s === 'OU' ? ' is-opt' : ''}`}
-              onClick={() => selectSlot(s)}
-              disabled={phase !== 'exam'}
-              data-testid={`va-slot-${s}`}
-            >
-              <span class="va-eyes__code">{s}</span>
-              <span class="va-eyes__name">{s === 'OD' ? t.eyeRight : s === 'OS' ? t.eyeLeft : t.eyeBoth}</span>
-              {done(s) && <Icon name="check" size={13} class="va-eyes__check" />}
-            </button>
-          ))}
-        </div>
-      </header>
-
-      <div class="va__body">
-        <section class="va__stage">
-          <div class="va-bezel">
-            <div class="va-screen">
-              <Projector
-                kind={chart}
-                optotype={optotype}
-                seed={symbolsSeed}
-                index={Math.max(0, level)}
-                blur={blur}
-                marks={curMarks}
-                pinhole={ph}
-                reducedMotion={ctx.reducedMotion}
-                onPick={(i) => changeLevel(i)}
-              />
-              {level < 0 && <LowVisionCard level={level} fingers={fingers} />}
-            </div>
-            <div class="va-bezel__pov" aria-hidden="true">{ph ? t.throughPinhole : t.patientView}</div>
-            <div class="va-bezel__plate">
-              <ProjectorControls chart={chart} optotype={optotype} disabled={phase !== 'exam'} pinhole={isPH} onChart={changeChart} onOptotype={changeOptotype} />
-            </div>
-          </div>
-        </section>
-
-        <aside class="va__side">
-          <div class="va-patient">
-            <PatientPane
-              patient={{ ...ctx.patient, avatar: { ...ctx.patient.avatar, glasses: 'none' } }}
-              covered={covered}
-              pinholeEye={ph ? (slot as Eye) : null}
-              expression={!open.OD && !open.OS ? 'surprised' : MOOD_FACE[speech.mood]}
-              reducedMotion={ctx.reducedMotion}
-              onToggleEye={isPH ? null : toggleEye}
+      <GuideShell
+        ctx={ctx} class={`va-root${ctx.reducedMotion ? ' is-reduced' : ''}`} rootRef={rootRef} onKeyDown={onKey}
+        title={isPH ? t.titlePinhole : t.titleAcuity} icon={isPH ? 'pinhole' : 'visual-acuity'}
+        guide={guide}
+        howTo={howTo} tutorial={<Tutorial steps={stepsFor(variant, loc, limit)} onClose={closeTutorial} />}
+        eye={{ value: eyeNow, onChange: (e) => selectSlot(e) }}
+        action={action} secondary={secondary} onRecord={recordFindings}
+        status={status} view={view} controlsLabel={t.controls} busy={phase !== 'exam'}
+        overlay={
+          phase === 'quiz' && outcome && challenge ? (
+            <ChallengeCard
+              challenge={challenge}
+              summary={outcome.summary}
+              notes={outcome.notes}
+              onAnswer={(ok) => {
+                quizOk.current = ok;
+                if (ok) {
+                  play('success');
+                  burstAt(rootRef.current?.querySelector('.va-quiz__prompt'), 'stars');
+                } else {
+                  play('fail');
+                  if (!ctx.reducedMotion) ctx.fx.shake(0.3, 220);
+                }
+              }}
+              onDone={finishReview}
             />
-            <div class="va-patient__talk">
-              <SpeechBubble key={speech.n} text={speech.text} speaker={ctx.patient.name.split(' ')[0]} tail={loc === 'he' ? 'right' : 'left'} voice={false} speed={62} class="va-bubble" />
-              <div class={`va-occhint${occluderOk ? '' : ' is-warn'}`}>
-                <Icon name={occluderOk ? 'eye' : 'warning'} size={14} /> <bdi>{occluderHint}</bdi>
-                {!isPH && <Kbd>C</Kbd>}
-              </div>
-            </div>
-          </div>
+          ) : phase === 'review' && outcome ? <ChartedReview lines={outcome.stamp} onDone={finishReview} /> : null
+        }
+      >
+        <div class="va-remotewrap" {...guideTarget(...lineIds)}>
           <Remote
             lines={lines}
             level={level}
             chart={chart}
-            slot={slot}
-            disabled={phase !== 'exam'}
-            reference={isPH ? t.reference(formatFeet(f.va[slot as Eye].uncorrected)) : undefined}
+            units={units}
+            disabled={busy}
+            reference={isPH ? t.reference(formatAcuity(f.va[eyeNow].uncorrected, units)) : undefined}
             onLevel={changeLevel}
-            onAsk={ask}
-            onRecord={record}
-            recordDisabled={isPH && !verdicts[slot as Eye]}
-            pinhole={isPH ? {
-              on: pinholeOn,
-              verdict: verdicts[slot as Eye] ?? null,
-              onToggle: togglePinhole,
-              onVerdict: (v) => {
-                setVerdicts((d) => ({ ...d, [slot]: v }));
-                play('select');
-              },
-            } : undefined}
           />
-          <ChartLog slots={slots} records={records} current={slot} isPH={isPH} />
-        </aside>
-      </div>
-
-      <footer class="va__foot">
-        <ol class="va-progress" aria-label={t.recorded}>
-          {slots.map((s) => (
-            <li key={s} class={`${done(s) ? 'is-done' : ''}${slot === s ? ' is-cur' : ''}${s === 'OU' ? ' is-opt' : ''}`}>
-              <i aria-hidden="true" />
-              <span class="va-progress__code">{isPH ? t.phLabel(s) : s}</span>
-              <b>{records[s] ? (isPH ? (records[s]!.verdict === 'not-needed' ? t.notNeeded : `${records[s]!.notation} · ${VERDICT_WORD[records[s]!.verdict!]}`) : records[s]!.notation) : s === 'OU' ? t.optional : '—'}</b>
-            </li>
-          ))}
-        </ol>
-        <div ref={recBtn}>
-          <Button variant="primary" icon="check" sfx={false} disabled={!canFinish || phase !== 'exam'} onClick={recordFindings} data-testid="va-record">
-            {t.recordFindings}
-          </Button>
         </div>
-      </footer>
-
-      {toast && (
-        <div class="va-toast" role="alert" key={toast.n}>
-          <Icon name="warning" size={16} /> {toast.text}
-        </div>
-      )}
-      {phase === 'quiz' && outcome && challenge && (
-        <ChallengeCard
-          challenge={challenge}
-          summary={outcome.summary}
-          notes={outcome.notes}
-          onAnswer={(ok) => {
-            quizOk.current = ok;
-            if (ok) {
-              play('success');
-              burstAt(rootRef.current?.querySelector('.va-quiz__prompt'), 'stars');
-            } else {
-              play('fail');
-              if (!ctx.reducedMotion) ctx.fx.shake(0.3, 220);
-            }
-          }}
-          onFinish={() => complete(outcome)}
-        />
-      )}
-      {phase === 'stamp' && outcome && <ChartedStamp lines={outcome.stamp} />}
-      {tutorial && <Tutorial steps={stepsFor(variant, loc)} onClose={closeTutorial} />}
-    </div>
+        {isPH && (
+          <div class="va-flipwrap" {...guideTarget(`${eyeNow}:flip`)}>
+            <PinholeFlip on={pinholeOn} disabled={busy} onToggle={togglePinhole} />
+          </div>
+        )}
+        {isPH && (
+          <div class="va-verdictwrap" {...guideTarget(`${eyeNow}:verdict`)}>
+            <VerdictPicker
+              slot={eyeNow}
+              verdict={verdicts[eyeNow] ?? null}
+              limit={limit}
+              disabled={busy}
+              onVerdict={(v) => {
+                setVerdicts((d) => ({ ...d, [eyeNow]: v }));
+                // a new call on a charted eye takes its chart entry back: the "chart" step asks for it again
+                if (records[eyeNow] && records[eyeNow]!.verdict !== v) unchart(eyeNow, true);
+                play('select');
+              }}
+            />
+          </div>
+        )}
+        {!isPH && (
+          <button type="button" class={`va-ou${slot === 'OU' ? ' is-on' : ''}${records.OU ? ' is-done' : ''}`} aria-pressed={slot === 'OU'}
+            onClick={() => selectSlot(slot === 'OU' ? lastEye : 'OU')} disabled={busy} data-testid="va-slot-OU">
+            <Icon name={records.OU ? 'check' : 'users'} size={16} />
+            <span>{t.ouToggle}</span>
+            {records.OU && <b dir="ltr">{records.OU.notation}</b>}
+          </button>
+        )}
+        <ProjectorControls chart={chart} optotype={optotype} disabled={busy} pinhole={isPH} onChart={changeChart} onOptotype={changeOptotype} />
+      </GuideShell>
     </LocaleCtx.Provider>
   );
 }

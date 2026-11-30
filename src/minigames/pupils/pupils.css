@@ -2,23 +2,15 @@
 .pu-host { position: relative; }
 .pu-root {
   --pu-gold: var(--lm-brand-700); --pu-cyan: #0284c7;
-  position: absolute; inset: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 10px; outline: none; overflow: hidden;
-  color: var(--lm-ink); font-family: var(--lm-font-ui, system-ui, sans-serif); background: transparent;
+  /* the eyes get the wider column on a desktop; on a phone they sit over the gauge and the gauge keeps Record size beside it */
+  --lm-guide-view-fr: 1.15fr; --lm-guide-controls-fr: 0.9fr; --lm-guide-view-share: 46%;
 }
-.pu-root button:not(.lm-btn) { font: inherit; color: inherit; }
 .pu-num { font-family: var(--lm-font-num, sans-serif); font-variant-numeric: tabular-nums; }
 .pu-eyebrow { margin: 0; font: 700 var(--lm-fs-2xs, 11px)/1.2 var(--lm-font-ui); letter-spacing: 0.14em; text-transform: uppercase; color: var(--lm-brand-700); }
-.pu-root :focus-visible { outline: 2px solid var(--lm-brand-600); outline-offset: 2px; }
+.pu-seg__b:focus-visible, .pu-eye__tag:focus-visible, .pu-gauge:focus-visible { outline: 2px solid var(--lm-brand-600); outline-offset: 2px; }
 
-/* header */
-.pu-head { display: flex; align-items: center; gap: 12px; padding: 8px 14px; min-width: 0; flex-wrap: wrap; margin: 10px 16px 0; border-radius: var(--lm-r-xl, 28px);
-  background: var(--lm-glass); backdrop-filter: var(--lm-glass-blur); -webkit-backdrop-filter: var(--lm-glass-blur); box-shadow: var(--lm-glass-highlight), var(--lm-glass-shadow); }
-.pu-head__title { display: flex; align-items: center; gap: 8px; flex: none; font: 800 1.05rem/1.1 var(--lm-font-display); letter-spacing: var(--lm-tracking-display, -0.02em); }
-.pu-head__title svg { color: var(--lm-brand-600); }
-.pu-head__hint { flex: 1 1 240px; min-width: 0; margin: 0; padding-inline-start: 14px; border-inline-start: 1px solid var(--lm-rule);
-  font-size: var(--lm-fs-sm, 13.5px); line-height: 1.35; color: var(--lm-ink-2); animation: pu-fade 380ms var(--lm-ease-out, ease-out) both; }
 .pu-seg { display: flex; gap: 3px; padding: 3px; border-radius: var(--lm-r-pill); flex: none; background: var(--lm-surface-3); box-shadow: inset 0 0 0 1px var(--lm-border), inset 0 1px 3px rgba(10, 22, 51, 0.08); }
-.pu-seg__b { display: inline-flex; align-items: center; justify-content: center; min-height: 34px; min-width: 44px; padding: 0 14px; border: 0; border-radius: var(--lm-r-pill); background: transparent; cursor: pointer;
+.pu-seg__b { font: inherit; display: inline-flex; align-items: center; justify-content: center; min-height: 34px; min-width: 44px; padding: 0 14px; border: 0; border-radius: var(--lm-r-pill); background: transparent; cursor: pointer;
   white-space: nowrap; font-weight: 700; font-size: 0.84rem; letter-spacing: 0.03em; color: var(--lm-ink-3) !important; transition: background 160ms, color 160ms, box-shadow 160ms; }
 .pu-seg__b:hover:not(:disabled) { background: rgba(255, 255, 255, 0.65); color: var(--lm-ink) !important; }
 .pu-seg__b.is-on { color: #fff !important; background: var(--lm-accent-gradient); box-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.45), 0 4px 12px -4px rgba(34, 87, 240, 0.55); }
@@ -27,14 +19,15 @@
 .pu-seg--wide { width: 100%; }
 .pu-seg--wide .pu-seg__b { flex: 1; padding: 0 6px; }
 
-/* body */
-.pu-body { display: flex; flex-direction: column; gap: 12px; padding: 12px 16px; min-height: 0; overflow: auto; }
-.pu-fieldwrap { flex: none; display: grid; gap: 8px; }
-.pu-field { position: relative; overflow: hidden; border-radius: var(--lm-r-xl, 28px); touch-action: none; cursor: crosshair; user-select: none;
+/* the instrument view: the two eyes on the dim-room screen, the room and penlight buttons, what just happened, the pupil trace.
+   It never scrolls: the shell keeps it on screen beside the pinned actions. */
+.pu-view { display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 0; }
+.pu-fieldwrap { flex: 1 1 0; min-height: 0; display: grid; }
+.pu-field { position: relative; min-height: 0; overflow: hidden; border-radius: var(--lm-r-xl, 28px); touch-action: none; cursor: crosshair; user-select: none;
   background: radial-gradient(70% 90% at 50% 45%, #1b2540, #070b16);
   box-shadow: 0 0 0 6px rgba(255, 255, 255, 0.55), 0 0 0 7px var(--lm-border-strong), var(--lm-shadow-3); transition: background 500ms, box-shadow 500ms; }
 .pu-field.is-bright { background: radial-gradient(70% 90% at 50% 45%, #5a6585, #1c2438); cursor: default; }
-.pu-eyes { display: flex; align-items: flex-start; justify-content: center; position: relative; }
+.pu-eyes { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
 .pu-eye { position: relative; flex: none; border-radius: 14px; overflow: hidden; }
 .pu-eye canvas { display: block; }
 .pu-eye::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1); transition: box-shadow 200ms; }
@@ -58,20 +51,29 @@
   box-shadow: 0 10px 22px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.9); }
 .pu-pen i::before { content: ''; position: absolute; left: -4px; top: -4px; width: 16px; height: 30px; border-radius: 6px 3px 3px 6px; background: linear-gradient(180deg, #ffffff, #cfd6e4 40%, #6b768b); box-shadow: 0 0 14px rgba(255, 255, 255, 0.9); }
 .pu-pen i::after { content: ''; position: absolute; left: 70px; top: 0; bottom: 0; width: 10px; background: repeating-linear-gradient(90deg, rgba(10, 22, 51, 0.3) 0 2px, transparent 2px 4px); }
-.pu-field__tip { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); margin: 0; padding: 4px 12px; border-radius: 999px; font-size: 0.76rem; font-weight: 700; letter-spacing: 0.06em; color: var(--lm-ink);
-  background: rgba(255, 255, 255, 0.92); box-shadow: var(--lm-shadow-1); pointer-events: none; animation: pu-pulse 1.8s ease-in-out infinite; }
 .pu-nearpin { position: absolute; left: 50%; top: 50%; width: 64px; height: 44px; margin: -22px 0 0 -32px; display: grid; place-content: center; text-align: center; border-radius: 10px; pointer-events: none;
   background: linear-gradient(160deg, #3b6bff, #1b45c4); box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.6), 0 8px 24px rgba(34, 87, 240, 0.5); opacity: 0; transform: translateY(40px) scale(0.2); transition: opacity 500ms, transform 700ms var(--lm-ease-spring, ease-out); }
 .pu-nearpin.is-on { opacity: 1; transform: none; }
 .pu-nearpin b { font: 700 0.72rem/1 var(--lm-font-ui); letter-spacing: 0.1em; text-transform: uppercase; color: #fff; }
 .pu-nearpin i { font-style: normal; font-size: 0.66rem; color: #dbe6ff; margin-top: 3px; }
-.pu-actions-row { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.pu-viewbar { display: flex; align-items: center; justify-content: space-between; gap: 8px 10px; flex-wrap: wrap; }
+.pu-actions-row { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 .pu-actions-row kbd { margin-inline-start: 4px; }
+/* what just happened (a reading was recorded, a swing counted) or why a button waits: one reserved line, so nothing jumps */
+.pu-say { min-height: 30px; display: grid; align-items: center; min-width: 0; }
+.pu-say__t { margin: 0; display: inline-block; font-size: 0.8rem; line-height: 1.3; color: var(--lm-ink-2); animation: pu-fade 300ms var(--lm-ease-out, ease-out) both; }
+.pu-say__t.is-ok { color: var(--lm-normal); font-weight: 600; }
+.pu-say__t.is-warn { color: #b45309; font-weight: 600; }
+.pu-tracebox { position: relative; flex: none; }
+.pu-tracebox .pu-legend { position: absolute; top: 6px; right: 8px; color: rgba(255, 255, 255, 0.85); }
+/* results so far: a readout beside the pinned actions (the shell hides it on phones) */
+.pu-status { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.pu-status__c { display: inline-flex; align-items: baseline; gap: 6px; padding: 4px 10px; border-radius: var(--lm-r-pill); font-size: 0.74rem; color: var(--lm-ink-2); background: rgba(255, 255, 255, 0.6); box-shadow: inset 0 0 0 1px var(--lm-border); }
+.pu-status__c b { font-weight: 700; letter-spacing: 0.03em; }
 
-/* dock */
-.pu-dock { display: grid; grid-template-columns: 1.15fr 1.05fr 0.9fr; gap: 12px; flex: none; }
-.pu-panel { display: flex; flex-direction: column; gap: 9px; min-width: 0; padding: 12px; border-radius: var(--lm-r-xl, 28px);
-  background: var(--lm-glass); backdrop-filter: var(--lm-glass-blur); -webkit-backdrop-filter: var(--lm-glass-blur); box-shadow: var(--lm-glass-highlight), var(--lm-glass-shadow); }
+/* controls (inside the shell's scrolling panel) */
+.pu-panel { display: flex; flex-direction: column; gap: 9px; min-width: 0; }
+.pu-panel + .pu-panel { margin-top: 6px; }
 .pu-panel__h { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .pu-gauge { position: relative; height: 66px; border-radius: 16px; cursor: ew-resize; touch-action: none; overflow: hidden; background: linear-gradient(180deg, #ffffff, #e4e9f3); box-shadow: inset 0 0 0 1px var(--lm-border-strong), 0 8px 18px -8px rgba(10, 22, 51, 0.3); }
 .pu-gauge svg { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -86,33 +88,17 @@
 .pu-settle.is-ok { color: var(--lm-normal); }
 .pu-settle.is-ok i { animation: none; }
 .pu-meas { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+.pu-meas th:first-child { width: 30%; }
 .pu-meas th { font-weight: 700; letter-spacing: 0.06em; font-size: 0.7rem; text-transform: uppercase; color: var(--lm-ink-3); text-align: left; padding: 2px 4px; }
 .pu-meas td { text-align: center; padding: 2px 4px; color: var(--lm-ink); font-weight: 700; }
-.pu-trace { width: 100%; height: 96px; border-radius: 10px; display: block; background: linear-gradient(180deg, #121a2e, #070b16); box-shadow: 0 0 0 1px var(--lm-border-strong); }
+.pu-trace { width: 100%; height: 72px; border-radius: 10px; display: block; background: linear-gradient(180deg, #121a2e, #070b16); box-shadow: 0 0 0 1px var(--lm-border-strong); }
 .pu-legend { display: inline-flex; align-items: center; gap: 5px; font-size: 0.72rem; font-weight: 700; color: var(--lm-ink-3); }
 .pu-legend i { width: 14px; height: 3px; border-radius: 2px; margin-left: 6px; }
-.pu-tasks { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
-.pu-tasks li { display: flex; align-items: center; gap: 8px; padding: 3px 0; font-size: 0.8rem; opacity: 0.85; }
-.pu-tasks li.is-done { opacity: 1; }
-.pu-tasks__l { display: grid; flex: 1; min-width: 0; line-height: 1.2; }
-.pu-tasks__l small { color: var(--lm-ink-3); font-size: 0.7rem; }
-.pu-tasks__p { font-size: 0.74rem; color: var(--lm-ink-3); }
-.pu-tick { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; flex: none; box-shadow: inset 0 0 0 1.5px var(--lm-border-strong); transition: all 240ms var(--lm-ease-spring, ease-out); }
-.pu-tick svg { width: 11px; height: 11px; }
-.is-done .pu-tick { background: var(--lm-vivid-green); color: var(--lm-ink); box-shadow: none; }
 .pu-note { margin: 0; font-size: 0.8rem; color: var(--lm-ink-2); line-height: 1.35; }
 .pu-note--dim { color: var(--lm-ink-3); font-size: 0.74rem; }
 .pu-grades { display: flex; gap: 3px; padding: 3px; border-radius: var(--lm-r-pill); background: var(--lm-surface-3); box-shadow: inset 0 0 0 1px var(--lm-border); transition: opacity 200ms; }
 .pu-grades .pu-seg__b { flex: 1; }
 .pu-grades.is-off { opacity: 0.4; }
-
-/* footer */
-.pu-foot { display: grid; grid-template-columns: minmax(120px, 220px) minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 8px 14px; margin: 0 16px 10px; border-radius: var(--lm-r-pill);
-  background: var(--lm-glass); backdrop-filter: var(--lm-glass-blur); -webkit-backdrop-filter: var(--lm-glass-blur); box-shadow: var(--lm-glass-highlight), var(--lm-glass-shadow); }
-.pu-toast { min-height: 1.3em; font-size: 0.82rem; overflow: hidden; }
-.pu-toast__t { display: inline-block; animation: pu-fade 300ms var(--lm-ease-out, ease-out) both; color: var(--lm-ink-2); }
-.pu-toast__t.is-ok { color: var(--lm-normal); font-weight: 600; }
-.pu-toast__t.is-warn { color: #b45309; font-weight: 600; }
 
 /* overlays */
 .pu-overlay { position: absolute; inset: 0; z-index: 20; display: grid; place-items: center; padding: 16px; background: rgba(238, 242, 250, 0.55); backdrop-filter: blur(10px) saturate(150%); -webkit-backdrop-filter: blur(10px) saturate(150%); animation: pu-fade 300ms both; overflow: auto; }
@@ -148,46 +134,41 @@
 .pu-quiz__opt.is-wrong { box-shadow: inset 0 0 0 1.5px var(--lm-critical); background: var(--lm-critical-soft); }
 .pu-quiz__why { margin: 10px 0 0; font-size: 0.84rem; line-height: 1.5; color: var(--lm-ink-2); }
 
-/* compact (phone) layout: eyes sized to leave the gauge dock in view */
-.pu-root.is-compact .pu-body { gap: 10px; padding: 10px 12px 0; }
-.pu-root.is-compact .pu-eyes { align-items: center; }
-.pu-root.is-compact .pu-dock { display: contents; }
-.pu-root.is-docked .pu-panel--gauge { position: sticky; bottom: 0; z-index: 5; order: 2; margin: 0 -2px; gap: 7px; padding: 9px 12px;
-  background: var(--lm-glass-sheen), var(--lm-glass-bg-strong); box-shadow: var(--lm-glass-highlight), 0 -10px 24px -8px rgba(10, 22, 51, 0.2); }
-.pu-root.is-compact .pu-panel--gauge .pu-meas { display: none; }
-.pu-root.is-compact .pu-gauge { height: 56px; }
-.pu-root.is-compact .pu-panel--trace, .pu-root.is-compact .pu-panel--call { order: 3; margin-bottom: 4px; }
-.pu-root.is-compact .pu-head { padding: 7px 12px; gap: 8px; }
-.pu-root.is-compact .pu-head__hint { font-size: 0.78rem; }
-.pu-root.is-compact .pu-foot { padding: 8px 12px; }
-
 @keyframes pu-fade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 @keyframes pu-rise { from { opacity: 0; transform: translateY(14px) scale(0.97); } to { opacity: 1; transform: none; } }
 @keyframes pu-pulse { 0%, 100% { opacity: 0.5; } 50% { opacity: 1; } }
 
-@media (max-width: 760px) {
-  .pu-dock { grid-template-columns: 1fr; }
-  .pu-foot { grid-template-columns: 1fr auto; }
-  .pu-toast { grid-column: 1 / -1; grid-row: 2; }
-  .pu-head__hint { padding-inline-start: 0; border-inline-start: 0; flex-basis: 100%; order: 3; }
+/* phones: the shell puts the view above the controls; only sizes change here */
+@container lm-guide (max-width: 720px) {
+  .pu-view { gap: 6px; }
+  /* the room switch and the two instrument buttons share one row */
+  .pu-viewbar { gap: 6px; flex-wrap: wrap; }
+  .pu-viewbar > .pu-seg { flex: 1 1 auto; }
+  .pu-viewbar .pu-seg__b { flex: 1; min-width: 0; min-height: 30px; padding: 0 8px; font-size: 0.74rem; }
+  .pu-actions-row { flex: 1 1 auto; flex-wrap: nowrap; gap: 6px; justify-content: stretch; }
+  .pu-actions-row .lm-btn { flex: 1 1 0; min-width: 0; min-height: 36px; --btn-px: 8px; font-size: 0.74rem; }
+  /* icons and key hints on those buttons are decoration: a phone has no keyboard and the words stay */
+  .pu-actions-row kbd, .pu-actions-row .lm-btn__icon { display: none; }
+  .pu-say { min-height: 26px; }
+  .pu-say__t { font-size: 0.74rem; }
+  /* the pupil trace is an extra readout, not a step: a phone's view gives its room to the eyes */
+  .pu-tracebox { display: none; }
   .pu-pen i { width: 150px; }
+  .pu-gauge { height: 56px; }
+  /* the recorded sizes are in the step list; the gauge and Record size keep the room */
+  .pu-meas { display: none; }
+  .pu-overlay { padding: 10px; } .pu-card { padding: 16px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .pu-root *, .pu-overlay, .pu-card { animation-duration: 1ms !important; transition-duration: 1ms !important; }
 }
 .pu-teach { margin: 8px 0 0; padding: 10px 12px; border-radius: 14px; background: var(--lm-brand-50); box-shadow: inset 0 0 0 1px var(--lm-brand-100); }
 .pu-teach b { color: var(--lm-brand-700); }
-.pu-foot .lm-btn[disabled], .pu-foot button[disabled] { opacity: 0.6; }
-.pu-root.is-compact .pu-actions-row { flex-wrap: nowrap; gap: 6px; }
-.pu-root.is-compact .pu-actions-row .lm-btn, .pu-root.is-compact .pu-actions-row button { flex: 1 1 0; min-width: 0; padding-inline: 10px; white-space: nowrap; }
-.pu-root.is-compact .pu-actions-row kbd { display: none; }
 
 /* Hebrew edition: numbers and Latin runs keep their order; the clinical field and gauge never mirror. */
 .pu-num { unicode-bidi: isolate; }
 :lang(he) .pu-eyebrow, :lang(he) .pu-meas th, :lang(he) .pu-deb__h { letter-spacing: 0; text-transform: none; }
-.pu-tasks__p { direction: ltr; }
 .pu-lcd { direction: ltr; }
-@media (max-width: 760px) { .pu-head, .pu-foot { margin-inline: 10px; border-radius: 26px; } }
 /* a hovered selected control keeps its selected look */
 .pu-seg__b.is-on:hover:not(:disabled) { background: var(--lm-accent-gradient); color: #fff !important; }
 /* dialogs over the dark viewport: near-opaque glass so they read white, not grey */

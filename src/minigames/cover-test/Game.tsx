@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import type { Eye, MiniGameContext, MiniGameDone, PatientFindings } from '@core';
-import { Button, Icon, ProgressBar, useTutorialPause } from '@ui-kit';
+import type { Eye, MiniGameContext, MiniGameDone, MiniGameResult, PatientFindings } from '@core';
+import { GuideShell, Button, Icon, buildGuide, guideTarget, useHowTo, useRecordOnce, type GuideAction, type GuideStepInput } from '@ui-kit';
 import { pickStrings } from '@core';
 import { fix, S } from './strings';
 import { LocaleContext } from './locale';
 import { drawEye, eyeStateFromFindings, type EyeState } from '@render';
 import {
-  CoverSim, NEAR_CONVERGENCE, baseWord, turnToGaze, truthOf, TARGETS, type Dir, type Kind, type Prism, type Target, type Truth,
+  CoverSim, NEAR_CONVERGENCE, baseWord, kindLabel, lowerLabel, turnToGaze, truthOf, TARGETS, type Dir, type Kind, type Prism, type Target, type Truth,
 } from './model';
 import { examined, scoreCall, totalScore, type Call } from './scoring';
 import { makeChallenge, type Challenge } from './practice';
@@ -15,6 +15,9 @@ import { PrismBar } from './PrismBar';
 import { Tutorial } from './Tutorial';
 import { Debrief } from './Debrief';
 import { Face } from './Face';
+import { EMPTY_DRAFT, NO_SNAP, draftComplete, stepsFor, type Draft, type TgSnap } from './steps';
+
+const TUT_KEY = 'lumen.cover-test.tutorial.v1';
 
 const SKIN_HEX = ['#f7dccb', '#eec3a2', '#d6a27a', '#b77d55', '#8c5a3b', '#5f3b26'];
 const ORTHO = { horizontal: 0, vertical: 0, type: 'ortho' as const };
@@ -22,11 +25,11 @@ const EYES_LIST: Eye[] = ['OD', 'OS'];
 const EYE_ASPECT = 1.9;
 /** Visual gain on the eye turn so small deviations stay readable (render only; truth unchanged). */
 const GAZE_GAIN = 1.35;
-interface Draft { kind: Kind | null; dir: Dir | null; eye: 'OD' | 'OS' | 'alternating' | null }
-const EMPTY: Draft = { kind: null, dir: null, eye: null };
 const KIND_IDS: Kind[] = ['ortho', 'phoria', 'tropia', 'intermittent'];
 const DIR_IDS: Dir[] = ['eso', 'exo', 'hyperR', 'hyperL'];
 const DEV_EYE_IDS: ('OD' | 'OS' | 'alternating')[] = ['OD', 'OS', 'alternating'];
+
+const otherTarget = (tg: Target): Target => (tg === 'distance' ? 'near' : 'distance');
 
 interface Pad { x: number; y: number; tx: number; ty: number; drag: boolean; auto: boolean; autoT: number; autoEye: Eye; ox: number; oy: number }
 interface Lay { W: number; H: number; bw: number; bh: number; cell: Record<Eye, { x0: number; y0: number; x1: number; y1: number }>; rest: { x: number; y: number } }
@@ -48,20 +51,19 @@ export function Game({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDone }
   }, []);
 
   const [target, setTarget] = useState<Target>('distance');
-  const [tutorial, setTutorial] = useState(true);
-  // The exam room holds the case clock while this overlay is open (see ui-kit useTutorialPause).
-  useTutorialPause(ctx, tutorial);
+  // The how-to: opens the first time, reopens from the shell's "How to" button, holds the case clock while open.
+  const howTo = useHowTo(ctx, TUT_KEY);
+  // The result goes to the host at the first Record; the review's Done only closes the test.
+  const chart = useRecordOnce(ctx, done);
   const [phase, setPhase] = useState<'play' | 'debrief'>('play');
-  const [drafts, setDrafts] = useState<Record<Target, Draft>>({ distance: EMPTY, near: EMPTY });
+  const [drafts, setDrafts] = useState<Record<Target, Draft>>({ distance: EMPTY_DRAFT, near: EMPTY_DRAFT });
   const [calls, setCalls] = useState<Record<Target, Call | null>>({ distance: null, near: null });
   const [prisms, setPrisms] = useState<Record<Target, Prism>>({ distance: { mag: 0, base: 'BO', eye: 'OS' }, near: { mag: 0, base: 'BO', eye: 'OS' } });
   const [slow, setSlow] = useState(false);
-  const [tab, setTab] = useState<'call' | 'measure'>('call');
-  const [spot, setSpot] = useState<'stage' | 'panel' | null>('stage');
-  const tabAuto = useRef({ toMeasure: false, toCall: false });
   const [autoAlt, setAutoAlt] = useState(false);
-  const [snap, setSnap] = useState({ od: false, os: false, unc: false, both: false, alt: 0, pr: 0, covered: null as Eye | null });
+  const [snap, setSnap] = useState({ distance: NO_SNAP, near: NO_SNAP, covered: null as Eye | null });
   const [final, setFinal] = useState<{ challenge: Challenge | null; accuracy: number; perfect: boolean; scores: ReturnType<typeof scoreAll> } | null>(null);
+  const busy = howTo.open || phase !== 'play';
 
   const rootRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -69,11 +71,12 @@ export function Game({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDone }
   const cvs = { OD: useRef<HTMLCanvasElement>(null), OS: useRef<HTMLCanvasElement>(null) };
   const cellRef = { OD: useRef<HTMLDivElement>(null), OS: useRef<HTMLDivElement>(null) };
   const startAt = useRef(performance.now());
+  const recordedMs = useRef(0);
+  const snapSig = useRef('');
   const pad = useRef<Pad>({ x: 0, y: 0, tx: 0, ty: 0, drag: false, auto: false, autoT: 0, autoEye: 'OD', ox: 0, oy: 0 });
   const lay = useRef<Lay | null>(null);
-  const live = useRef({ target, tutorial, phase, slow, calls });
-  live.current = { target, tutorial, phase, slow, calls };
-  const doneRef = useRef(false);
+  const live = useRef({ target, busy, phase, slow, calls });
+  live.current = { target, busy, phase, slow, calls };
 
   const play = (id: Parameters<typeof audio.play>[0], o?: { volume?: number; pitch?: number }) => audio.play(id, o);
 
@@ -179,7 +182,7 @@ export function Game({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDone }
       const sim = sims[lv.target];
       sim.slow = lv.slow ? 2.4 : 1;
       if (L) {
-        if (p.auto && !lv.tutorial) {
+        if (p.auto && !lv.busy) {
           p.autoT -= dt;
           if (p.autoT <= 0) { p.autoEye = p.autoEye === 'OD' ? 'OS' : 'OD'; const c = coverPos(p.autoEye); p.tx = c.x; p.ty = c.y; p.autoT = lv.slow ? 3.4 : 1.5; }
         }
@@ -219,9 +222,13 @@ export function Game({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDone }
         }
         if (now - uiAt > 140) {
           uiAt = now;
-          const s = sim.stats;
-          const next = { od: !!s.held.OD, os: !!s.held.OS, unc: !!(s.uncovered.OD || s.uncovered.OS), both: examined(s), alt: s.alt, pr: s.neutralised ? 2 : s.prismUsed ? 1 : 0, covered: sim.cover };
-          setSnap((o) => (o.od === next.od && o.os === next.os && o.unc === next.unc && o.both === next.both && o.alt === next.alt && o.pr === next.pr && o.covered === next.covered ? o : next));
+          const one = (tg: Target): TgSnap => {
+            const st = sims[tg].stats;
+            return { uOD: st.uncovered.OD > 0, uOS: st.uncovered.OS > 0, both: examined(st), alt: st.alt, neut: st.neutralised };
+          };
+          const next = { distance: one('distance'), near: one('near'), covered: sim.cover };
+          const sig = JSON.stringify(next);
+          if (sig !== snapSig.current) { snapSig.current = sig; setSnap(next); }
         }
       }
       raf = requestAnimationFrame(loop);
@@ -232,7 +239,7 @@ export function Game({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDone }
 
   // ───────────── paddle dragging
   const onPaddleDown = (e: PointerEvent) => {
-    if (live.current.tutorial || live.current.phase !== 'play') return;
+    if (live.current.busy) return;
     const L = lay.current;
     if (!L) return;
     const el = e.currentTarget as HTMLElement;
@@ -263,35 +270,35 @@ export function Game({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDone }
     }
   };
   const tapEye = (e: Eye) => {
-    if (live.current.tutorial || live.current.phase !== 'play') return;
+    if (live.current.busy) return;
     goCover(sims[live.current.target].cover === e ? null : e);
   };
 
-  // ───────────── keyboard
-  useEffect(() => {
-    const root = rootRef.current;
-    if (!root) return;
-    const down = (e: KeyboardEvent) => {
-      if (live.current.tutorial || live.current.phase !== 'play' || e.ctrlKey || e.metaKey || e.altKey) return;
-      const onBtn = (e.target as HTMLElement).tagName === 'BUTTON';
-      if (e.key === 'ArrowLeft') { e.preventDefault(); goCover('OD'); }
-      else if (e.key === 'ArrowRight') { e.preventDefault(); goCover('OS'); }
-      else if (e.key === 'ArrowDown' || e.key === 'Escape') { e.preventDefault(); goCover(null); }
-      else if (e.key === ' ' && !onBtn) { e.preventDefault(); goCover(null); }
-      else if (e.key === 'a' || e.key === 'A') toggleAuto();
-      else if (e.key === 't' || e.key === 'T') switchTarget(live.current.target === 'distance' ? 'near' : 'distance');
-    };
-    root.addEventListener('keydown', down);
-    return () => root.removeEventListener('keydown', down);
-  }, [target]);
+  // ───────────── keyboard (the shell calls this unless its Record gate is open)
+  const onKey = (e: KeyboardEvent) => {
+    if (e.defaultPrevented || busy || e.ctrlKey || e.metaKey || e.altKey) return;
+    const onBtn = (e.target as HTMLElement).tagName === 'BUTTON';
+    if (e.key === 'ArrowLeft') { e.preventDefault(); goCover('OD'); }
+    else if (e.key === 'ArrowRight') { e.preventDefault(); goCover('OS'); }
+    else if (e.key === 'ArrowDown' || e.key === 'Escape') { e.preventDefault(); goCover(null); }
+    else if (e.key === ' ' && !onBtn) { e.preventDefault(); goCover(null); }
+    else if (e.key === 'a' || e.key === 'A') toggleAuto();
+    else if (e.key === 't' || e.key === 'T') switchTarget(otherTarget(live.current.target));
+    else if ((e.key === 'l' || e.key === 'L') && !onBtn) {
+      // L presses the pinned step action, so a blocked one explains itself the same way as a click
+      rootRef.current?.querySelector<HTMLButtonElement>('[data-testid="guide-action"]')?.click();
+    }
+  };
   useEffect(() => { rootRef.current?.focus({ preventScroll: true }); }, []);
-  useEffect(() => () => { doneRef.current = true; }, []);
 
   // ───────────── prism + call
   const prism = prisms[target];
+  const setPrismFor = (tg: Target, p: Prism) => {
+    setPrisms((o) => ({ ...o, [tg]: p }));
+    sims[tg].setPrism(p);
+  };
   const onPrism = (p: Prism) => {
-    setPrisms((o) => ({ ...o, [target]: p }));
-    sims[target].setPrism(p);
+    setPrismFor(target, p);
     if (calls[target]) setCalls((o) => ({ ...o, [target]: null }));
   };
   const draft = drafts[target];
@@ -303,131 +310,145 @@ export function Game({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDone }
       if (d.kind === 'phoria' || d.kind === 'ortho') d.eye = null;
       return { ...o, [target]: d };
     });
+    // "No movement" means there is nothing to neutralise: take any prism away
+    if (patch.kind === 'ortho' && prism.mag > 0) setPrismFor(target, { ...prism, mag: 0 });
     if (calls[target]) setCalls((o) => ({ ...o, [target]: null }));
   };
   const needDir = draft.kind !== null && draft.kind !== 'ortho';
   const needEye = draft.kind === 'tropia' || draft.kind === 'intermittent';
-  const complete = draft.kind !== null && (!needDir || draft.dir !== null) && (!needEye || draft.eye !== null);
   const locked = calls[target];
-  // nothing to call until each eye has been covered and uncovered at this distance
-  const ready = examined(sims[target].stats);
   const lockCall = () => {
-    if (locked) { setCalls((o) => ({ ...o, [target]: null })); play('click'); return; }
-    if (!complete || !ready) return;
+    // nothing to call until each eye has been covered and uncovered at this distance
+    if (locked || !draftComplete(draft) || !examined(sims[target].stats)) return;
     const c: Call = { kind: draft.kind!, dir: draft.kind === 'ortho' ? 'none' : draft.dir!, eye: needEye ? draft.eye ?? undefined : undefined, prism: prism.mag > 0 ? { ...prism } : null };
     setCalls((o) => ({ ...o, [target]: c }));
     play('stamp', { volume: 0.7 });
     fx.flash('#ffffff', 140);
   };
+  const unlockCall = () => { setCalls((o) => ({ ...o, [target]: null })); play('click'); };
 
-  // guide the learner to the prism tab once the alternate cover is done, and back to the call once neutralised
-  useEffect(() => {
-    const a = tabAuto.current;
-    if (!tutorial && snap.alt >= 2 && snap.pr < 2 && !a.toMeasure) { a.toMeasure = true; setTab('measure'); }
-    else if (snap.pr === 2 && a.toMeasure && !a.toCall) { a.toCall = true; setTab('call'); }
-  }, [snap.alt, snap.pr, tutorial]);
+  // ───────────── the step model: the one source of the next-step line, the checklist, the reasons and the Record gate
+  const callSummary = (c: Call): string => {
+    const kind = c.kind === 'ortho' ? t.orthophoriaLower : lowerLabel(kindLabel(c.kind, c.dir, c.eye, ctx.locale), ctx.locale);
+    return fix(ctx.locale, `${c.prism ? `${c.prism.mag}Δ ${baseWord(c.prism.base, ctx.locale)}` : t.noPrism} · ${kind}`);
+  };
+  const stepsOf = (tg: Target): GuideStepInput[] =>
+    stepsFor(tg, { snap: snap[tg], draft: drafts[tg], call: calls[tg], onInstrument: tg === target }, ctx.locale, callSummary);
+  const allSteps = TARGETS.flatMap(stepsOf);
+  // the guidance follows the distance on the instrument; when that is finished, on to the other one
+  const ownOpen = stepsOf(target).find((x) => !x.done);
+  const guide = buildGuide({ steps: allSteps, current: ownOpen?.id });
+  const ownDone = !ownOpen;
+  const otherDone = stepsOf(otherTarget(target)).every((x) => x.done);
 
-  // ───────────── finish
-  const anyCall = !!(calls.distance || calls.near);
-  const stepFlags = [snap.od, snap.os, snap.both, snap.alt >= 2, snap.pr === 2, !!locked];
-  const tgWord = target === 'near' ? t.hintNearTarget : t.hintFarTarget;
-  const hint = !snap.od && !snap.os ? t.hint1(tgWord)
-    : !snap.unc ? t.hint2
-      : !snap.both ? t.hint3
-        : snap.alt < 2 ? t.hint4
-          : snap.pr < 2 ? t.hint5
-            : !locked ? t.hint6
-              : target === 'distance' && !calls.near ? t.hint7 : t.hint8;
+  // ───────────── the pinned step action of this state
+  const action: GuideAction | null = !locked
+    ? { label: t.lockCall, icon: 'lock', step: `${target}:lock`, needs: [`${target}:cover`, `${target}:name`], onPress: lockCall }
+    : ownDone && !otherDone
+      ? { label: target === 'distance' ? t.goNear : t.goDistance, icon: 'arrow-right', onPress: () => switchTarget(otherTarget(target)) }
+      : null;
+  const secondary: GuideAction | null = locked ? { label: t.changeCall, icon: 'refresh', onPress: unlockCall } : null;
 
-  const hintShort = !snap.od && !snap.os ? t.s1
-    : !snap.unc ? t.s2
-      : !snap.both ? t.s3
-        : snap.alt < 2 ? t.s4
-          : snap.pr < 2 ? t.s5
-            : !locked ? t.s6
-              : t.s7;
-
+  // ───────────── record, then the review
   function scoreAll(c: Record<Target, Call | null>) {
     return { distance: scoreCall(truths.distance, c.distance), near: scoreCall(truths.near, c.near) };
   }
+  const resultOf = (fin: NonNullable<typeof final>, chOk: boolean | null): MiniGameResult => {
+    const accuracy = chOk === null ? fin.accuracy : 0.68 * fin.accuracy + 0.32 * (chOk ? 1 : 0);
+    return {
+      testId: 'cover-test', accuracy: Math.max(0, Math.min(1, accuracy)), timeMs: Math.round(recordedMs.current),
+      findings: reportFor(ctx.findings, ctx.locale), perfect: fin.perfect && chOk !== false,
+    };
+  };
+  /** Record: called by the shell, at once when nothing is missing or after "Record anyway". Works with nothing done. */
   const record = () => {
-    if (!anyCall) return;
+    if (busy) return;
+    recordedMs.current = Math.max(0, performance.now() - startAt.current - howTo.heldMs());
     const stats = [sims.distance.stats, sims.near.stats];
     const tot = totalScore([truths.distance, truths.near], [calls.distance, calls.near], stats);
     const ch = ctx.mode === 'practice' ? makeChallenge(ctx.findings, rng.fork('challenge'), ctx.locale) : null;
     const fin = { challenge: ch, accuracy: tot.accuracy, perfect: tot.perfect, scores: scoreAll(calls) };
-    if (!ch) { play('reveal'); finish(null, fin); return; } // case mode: Record findings files the chart straight away
     setFinal(fin);
-    setPhase('debrief');
     play('reveal');
+    // The result is final here and goes to the chart now; the review after it only explains.
+    chart.record(resultOf(fin, null));
+    setPhase('debrief');
   };
-  const finish = (chOk: boolean | null, fin = final) => {
-    if (doneRef.current || !fin) return;
-    doneRef.current = true;
-    const accuracy = chOk === null ? fin.accuracy : 0.68 * fin.accuracy + 0.32 * (chOk ? 1 : 0);
-    const perfect = fin.perfect && chOk !== false;
-    if (perfect) { play('success'); fx.burst(window.innerWidth / 2, window.innerHeight / 2, { kind: 'stars', count: 36 }); }
-    done({ testId: 'cover-test', accuracy: Math.max(0, Math.min(1, accuracy)), timeMs: Math.round(performance.now() - startAt.current), findings: reportFor(ctx.findings, ctx.locale), perfect });
+  /** The review's one Done. In practice the recognition quiz may still amend the score. */
+  const finish = (chOk: boolean | null) => {
+    if (!final) return;
+    const r = resultOf(final, chOk);
+    if (r.perfect) { play('success'); fx.burst(window.innerWidth / 2, window.innerHeight / 2, { kind: 'stars', count: 36 }); }
+    chart.finish(r);
   };
 
-  const missing = !calls.distance ? t.distNotCalled : !calls.near ? t.nearNotCalled : '';
-  const done6 = stepFlags.filter(Boolean).length;
   const covered = snap.covered;
+  const tgWord = t.tgWord[target];
+  // the calls locked so far (a readout beside the pinned actions; the shell hides it on phones)
+  const status = (calls.distance || calls.near) ? (
+    <div class="cvt-status" dir="ltr">
+      {TARGETS.filter((tg) => calls[tg]).map((tg) => (
+        <span key={tg} class="cvt-status__c is-done">
+          <b>{t.tgWord[tg]}</b>
+          <span class="cvt-num"><bdi>{callSummary(calls[tg]!)}</bdi></span>
+        </span>
+      ))}
+    </div>
+  ) : undefined;
+
+  const view = (
+    <section class="cvt-wrap" aria-label={t.coverTestAria}>
+      <div class="cvt-seg" role="radiogroup" aria-label={t.fixDistance} dir="ltr">
+        {TARGETS.map((tg) => (
+          <button key={tg} type="button" role="radio" aria-checked={target === tg} class={`cvt-seg__b${target === tg ? ' is-on' : ''}`} onClick={() => switchTarget(tg)}>
+            {tg === 'distance' ? t.distanceBtn : t.nearBtn}{calls[tg] && <Icon name="check" size={13} />}
+          </button>
+        ))}
+      </div>
+      <div class="cvt-stage" ref={stageRef} style={{ '--cvt-skin': SKIN_HEX[ctx.patient.avatar.skin] ?? SKIN_HEX[1] } as Record<string, string>}>
+        <div class={`cvt-fix cvt-fix--${target}`} aria-hidden="true"><span class="cvt-fix__dot" /><span class="cvt-fix__lab">{target === 'near' ? t.fixNear : t.fixFar}</span></div>
+        <Face />
+        <div class="cvt-eyes">
+          {EYES_LIST.map((e) => (
+            <div key={e} class={`cvt-cell${covered === e ? ' is-covered' : ''}`} ref={cellRef[e]} onPointerDown={() => tapEye(e)}>
+              <canvas ref={cvs[e]} class="cvt-canvas" role="img" aria-label={t.eyeAria(e)} />
+              <span class="cvt-eyelab">{e}</span>
+              {prism.mag > 0 && prism.eye === e && (
+                <div class={`cvt-slab cvt-slab--${prism.base}`} aria-hidden="true">
+                  <span class="cvt-slab__lab cvt-num">{prism.mag}Δ {prism.base}</span>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+        <div class="cvt-paddle" ref={paddleRef} onPointerDown={onPaddleDown} onPointerMove={onPaddleMove} onPointerUp={onPaddleUp} onPointerCancel={onPaddleUp} role="img" aria-label={t.paddleAria}>
+          <div class="cvt-paddle__shadow" /><div class="cvt-paddle__blade" /><div class="cvt-paddle__grip" aria-hidden="true"><i /><i /><i /></div>
+        </div>
+      </div>
+      <div class="cvt-tools" dir="ltr" role="toolbar" aria-label={t.occluderControls} {...guideTarget(`${target}:cover`, `${target}:alt`)}>
+        <Button variant="glass" size="sm" sfx={false} icon="chevron-left" onClick={() => goCover('OD')} aria-pressed={covered === 'OD'}>{t.coverOD}</Button>
+        <Button variant="glass" size="sm" sfx={false} onClick={() => goCover(null)}>{t.uncover}</Button>
+        <Button variant="glass" size="sm" sfx={false} trailingIcon="chevron-right" onClick={() => goCover('OS')} aria-pressed={covered === 'OS'}>{t.coverOS}</Button>
+        <span class="cvt-tools__sp" />
+        <Button variant={autoAlt ? 'primary' : 'glass'} size="sm" sfx={false} icon="refresh" onClick={toggleAuto} aria-pressed={autoAlt}>{t.alternate}</Button>
+        <Button variant={slow ? 'primary' : 'glass'} size="sm" sfx={false} icon="clock" onClick={() => { setSlow(!slow); play('click'); }} aria-pressed={slow} title={t.slowTitle}>{t.slow}</Button>
+      </div>
+    </section>
+  );
 
   return (
     <LocaleContext.Provider value={ctx.locale}>
-    <div class="cvt-root" ref={rootRef} tabIndex={-1} aria-label={t.coverTestAria} data-spot={tutorial ? spot ?? '' : ''}>
-      <header class="cvt-head">
-        <div class="cvt-head__title"><Icon name="cover-test" size={18} /> {t.headTitle}</div>
-        <p class="cvt-head__hint" key={hint.slice(0, 18)} aria-live="polite"><span class="cvt-hint-long">{hint}</span><span class="cvt-hint-short">{hintShort}</span></p>
-        <div class="cvt-seg" role="radiogroup" aria-label={t.fixDistance}>
-          {TARGETS.map((tg) => (
-            <button key={tg} type="button" role="radio" aria-checked={target === tg} class={`cvt-seg__b${target === tg ? ' is-on' : ''}`} onClick={() => switchTarget(tg)}>
-              {tg === 'distance' ? t.distanceBtn : t.nearBtn}{calls[tg] && <Icon name="check" size={13} />}
-            </button>
-          ))}
-        </div>
-      </header>
-
-      <div class="cvt-main">
-        <section class="cvt-wrap">
-          <div class="cvt-stage" ref={stageRef} style={{ '--cvt-skin': SKIN_HEX[ctx.patient.avatar.skin] ?? SKIN_HEX[1] } as Record<string, string>}>
-            <div class={`cvt-fix cvt-fix--${target}`} aria-hidden="true"><span class="cvt-fix__dot" /><span class="cvt-fix__lab">{target === 'near' ? t.fixNear : t.fixFar}</span></div>
-            <Face />
-            <div class="cvt-eyes">
-              {EYES_LIST.map((e) => (
-                <div key={e} class={`cvt-cell${covered === e ? ' is-covered' : ''}`} ref={cellRef[e]} onPointerDown={() => tapEye(e)}>
-                  <canvas ref={cvs[e]} class="cvt-canvas" role="img" aria-label={t.eyeAria(e)} />
-                  <span class="cvt-eyelab">{e}</span>
-                  {prism.mag > 0 && prism.eye === e && (
-                    <div class={`cvt-slab cvt-slab--${prism.base}`} aria-hidden="true">
-                      <span class="cvt-slab__lab cvt-num">{prism.mag}Δ {prism.base}</span>
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-            <div class="cvt-paddle" ref={paddleRef} onPointerDown={onPaddleDown} onPointerMove={onPaddleMove} onPointerUp={onPaddleUp} onPointerCancel={onPaddleUp} role="img" aria-label={t.paddleAria}>
-              <div class="cvt-paddle__shadow" /><div class="cvt-paddle__blade" /><div class="cvt-paddle__grip" aria-hidden="true"><i /><i /><i /></div>
-            </div>
-          </div>
-          <div class="cvt-tools" dir="ltr" role="toolbar" aria-label={t.occluderControls}>
-            <Button variant="glass" size="sm" sfx={false} icon="chevron-left" onClick={() => goCover('OD')} aria-pressed={covered === 'OD'}>{t.coverOD}</Button>
-            <Button variant="glass" size="sm" sfx={false} onClick={() => goCover(null)}>{t.uncover}</Button>
-            <Button variant="glass" size="sm" sfx={false} trailingIcon="chevron-right" onClick={() => goCover('OS')} aria-pressed={covered === 'OS'}>{t.coverOS}</Button>
-            <span class="cvt-tools__sp" />
-            <Button variant={autoAlt ? 'primary' : 'glass'} size="sm" sfx={false} icon="refresh" onClick={toggleAuto} aria-pressed={autoAlt}>{t.alternate}</Button>
-            <Button variant={slow ? 'primary' : 'glass'} size="sm" sfx={false} icon="clock" onClick={() => { setSlow(!slow); play('click'); }} aria-pressed={slow} title={t.slowTitle}>{t.slow}</Button>
-          </div>
-        </section>
-
-        <aside class={`cvt-panel is-tab-${tab}`} aria-label={t.findings}>
-          <div class="cvt-tabs" role="tablist" aria-label={t.findingsSteps}>
-            <button type="button" role="tab" aria-selected={tab === 'call'} class={`cvt-tab${tab === 'call' ? ' is-on' : ''}`} onClick={() => { setTab('call'); play('click', { volume: 0.4 }); }}>{t.tabCall}</button>
-            <button type="button" role="tab" aria-selected={tab === 'measure'} class={`cvt-tab${tab === 'measure' ? ' is-on' : ''}`} onClick={() => { setTab('measure'); play('click', { volume: 0.4 }); }}>{t.tabPrism}{snap.alt >= 2 && snap.pr < 2 && <i class="cvt-tab__dot" />}</button>
-          </div>
-          <div class="cvt-sec cvt-sec--call">
-          <p class="cvt-eyebrow">{t.seeQ} · {target === 'distance' ? t.distanceWord : t.nearWord}</p>
+      <GuideShell
+        ctx={ctx} class="cvt-root" rootRef={rootRef} onKeyDown={onKey}
+        title={t.headTitle} icon="cover-test"
+        guide={guide}
+        howTo={howTo} tutorial={<Tutorial onClose={() => { howTo.close(); rootRef.current?.focus({ preventScroll: true }); }} />}
+        action={action} secondary={secondary} onRecord={record}
+        status={status} view={view} controlsLabel={t.controls} busy={phase !== 'play'}
+        overlay={phase === 'debrief' && final ? <Debrief truths={truths} calls={calls} scores={final.scores} challenge={final.challenge} accuracy={final.accuracy} onFinish={finish} /> : null}
+      >
+        <div class="cvt-sec" {...guideTarget(`${target}:name`)}>
+          <p class="cvt-eyebrow">{t.seeQ} · {tgWord}</p>
           <div class="cvt-group" role="radiogroup" aria-label={t.devType}>
             {KIND_IDS.map((k) => <button key={k} type="button" role="radio" aria-checked={draft.kind === k} class={`cvt-chip${draft.kind === k ? ' is-on' : ''}`} onClick={() => setDraft({ kind: k })}>{t.kinds[k]}</button>)}
           </div>
@@ -441,37 +462,16 @@ export function Game({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDone }
               {DEV_EYE_IDS.map((k) => <button key={k} type="button" role="radio" aria-checked={draft.eye === k} class={`cvt-chip${draft.eye === k ? ' is-on' : ''}`} onClick={() => setDraft({ eye: k })}>{t.devEyes[k]}</button>)}
             </div>
           )}
-          </div>
-          <div class="cvt-sec cvt-sec--measure">
-          <PrismBar prism={prism} onChange={onPrism} sound={(pitch) => play('dial', { pitch, volume: 0.5 })} />
-          <p class="cvt-note">{fix(ctx.locale, t.prismNote)}</p>
-          </div>
-          <div class="cvt-sec cvt-sec--lock">
-          <Button variant={locked ? 'glass' : 'primary'} size="md" block disabled={!locked && (!complete || !ready)} icon={locked ? 'check' : 'lock'} onClick={lockCall} sfx={false}>
-            {locked ? t.callLocked : t.lockCall}
-          </Button>
-          {!locked && complete && !ready && <p class="cvt-note" role="status">{t.lockNeedsCover}</p>}
-          {locked && <p class="cvt-locked" role="status"><bdi>{locked.prism ? `${locked.prism.mag}Δ ${baseWord(locked.prism.base, ctx.locale)}` : t.noPrism}</bdi> · {locked.kind === 'ortho' ? t.orthophoriaLower : (ctx.locale === 'he' ? `${t.kinds[locked.kind]}, ${locked.dir === 'none' ? '' : t.dirs[locked.dir]}` : `${locked.kind}, ${locked.dir}`)}</p>}
-          </div>
-        </aside>
-      </div>
-
-      <footer class="cvt-foot">
-        <div class="cvt-steps" aria-label={t.techChecklist}>
-          {t.stepLabels.map((s, i) => <span key={s} class={`cvt-step${stepFlags[i] ? ' is-done' : ''}`}>{stepFlags[i] ? <Icon name="check" size={11} /> : <i />}{s}</span>)}
         </div>
-        <div class="cvt-foot__bar"><ProgressBar value={done6} max={6} size="sm" ariaLabel={t.techProgress} /><span class="cvt-num">{done6}/6</span></div>
-        <div class="cvt-foot__go">
-          {missing && anyCall && <span class="cvt-foot__note">{missing}</span>}
-          <Button variant="primary" size="md" icon="check" disabled={!anyCall} onClick={record}>{t.record}</Button>
-        </div>
-      </footer>
-
-      {tutorial && <Tutorial onStep={(i) => { setSpot(i === 2 ? 'panel' : 'stage'); if (i === 2) setTab('measure'); }} onClose={() => { setTutorial(false); setSpot(null); setTab('call'); rootRef.current?.focus({ preventScroll: true }); }} />}
-      {phase === 'debrief' && final && (
-        <Debrief truths={truths} calls={calls} scores={final.scores} challenge={final.challenge} accuracy={final.accuracy} onFinish={finish} />
-      )}
-    </div>
+        {draft.kind === 'ortho'
+          ? <p class="cvt-note">{t.noPrismNeeded}</p>
+          : (
+            <div class="cvt-sec" {...guideTarget(`${target}:prism`)}>
+              <PrismBar prism={prism} onChange={onPrism} sound={(pitch) => play('dial', { pitch, volume: 0.5 })} />
+              <p class="cvt-note">{fix(ctx.locale, t.prismNote)}</p>
+            </div>
+          )}
+      </GuideShell>
     </LocaleContext.Provider>
   );
 }

@@ -1,77 +1,44 @@
 /* Visual acuity + pinhole — "Clinic Glass": a bright exam lane, a premium projector, glass controls. */
 .va-host { position: absolute; inset: 0; }
 
-.va {
+.va-root {
   --va-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --va-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   --va-glass: var(--lm-glass);
   --va-rim: var(--lm-glass-highlight), var(--lm-glass-shadow);
-  --va-well: rgba(10, 22, 51, 0.045);
-  position: absolute; inset: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto;
-  color: var(--lm-ink); font-family: var(--lm-font-ui, system-ui, sans-serif);
+  /* the projector needs width: a little more of the stage than the default split; phones give it half the height */
+  --lm-guide-view-fr: 1.2fr;
+  --lm-guide-view-share: 52%;
   background:
     radial-gradient(55% 50% at 12% 8%, rgba(120, 160, 255, 0.34), transparent 70%),
     radial-gradient(45% 45% at 92% 12%, rgba(110, 220, 235, 0.28), transparent 70%),
     radial-gradient(50% 50% at 85% 95%, rgba(190, 160, 255, 0.26), transparent 70%),
     radial-gradient(40% 40% at 8% 95%, rgba(255, 190, 160, 0.2), transparent 70%),
     var(--lm-canvas);
-  overflow: hidden; outline: none;
 }
-:where(.va button) { font: inherit; color: inherit; }
-.va :focus-visible { outline: 2px solid var(--lm-brand-500); outline-offset: 2px; }
+:where(.va-root .lm-guide__panel button, .va-view button) { font: inherit; color: inherit; }
+.va-root :focus-visible { outline: 2px solid var(--lm-brand-500); outline-offset: 2px; }
 
-/* ── header: a floating glass bar ───────────────────────────────────────── */
-.va__head {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  margin: 12px 14px 0; padding: 10px 14px 10px 18px; border-radius: 24px;
-  background: var(--va-glass); backdrop-filter: var(--lm-glass-blur); -webkit-backdrop-filter: var(--lm-glass-blur);
-  box-shadow: var(--va-rim);
-}
-.va__title { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.va__title-icon { color: var(--lm-brand-600); flex: none; }
-.va__title h2 { margin: 0; font-family: var(--lm-font-display); font-weight: 780; font-size: 1.2rem; letter-spacing: var(--lm-tracking-display); color: var(--lm-ink); }
-.va__title p { margin: 1px 0 0; color: var(--lm-ink-3); font-size: var(--lm-fs-xs, 12px); line-height: 1.35; }
-
-.va-eyes { display: flex; padding: 3px; gap: 3px; border-radius: 999px; flex: none; background: rgba(10, 22, 51, 0.06); box-shadow: inset 0 0 0 1px rgba(10, 22, 51, 0.06); }
-.va-eyes__btn {
-  position: relative; display: flex; align-items: baseline; gap: 6px; padding: 7px 14px; border: 0; border-radius: 999px;
-  background: transparent; cursor: pointer; color: var(--lm-ink-3);
-  transition: background 220ms var(--va-ease), color 220ms var(--va-ease), box-shadow 220ms var(--va-ease), transform 220ms var(--va-spring);
-}
-.va-eyes__btn:hover:not(:disabled) { color: var(--lm-ink); background: rgba(255, 255, 255, 0.7); }
-.va-eyes__btn.is-on {
-  color: #fff; background: var(--lm-accent-gradient);
-  box-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.45), 0 8px 18px -8px rgba(34, 87, 240, 0.7);
-}
-.va-eyes__btn.is-opt:not(.is-on) { opacity: 0.8; }
-.va-eyes__code { font: 700 0.92rem/1 var(--lm-font-num, sans-serif); letter-spacing: 0.04em; }
-.va-eyes__name { font-size: 0.72rem; opacity: 0.85; }
-.va-eyes__check { color: var(--lm-normal); align-self: center; }
-.va-eyes__btn.is-on .va-eyes__check { color: #fff; }
-
-/* ── body ───────────────────────────────────────────────────────────────── */
-.va__body { display: grid; grid-template-columns: minmax(0, 1fr) 328px; gap: 14px; padding: 14px; min-height: 0; }
-.va__stage { position: relative; min-width: 0; min-height: 0; display: flex; }
-.va__side { display: flex; flex-direction: column; gap: 12px; min-height: 0; overflow: auto; padding: 2px; scrollbar-width: thin; }
+/* ── the view: projector on top, the patient (with the occluder) under it; it never scrolls ── */
+.va-view { display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 10px; min-width: 0; min-height: 0; }
 
 /* projector housing: white-and-silver clinical device in a glass frame */
 .va-bezel {
-  position: relative; flex: 1; min-height: 0; border-radius: 28px; padding: 12px;
+  position: relative; min-height: 0; border-radius: 28px; padding: 12px;
   background: linear-gradient(160deg, rgba(255, 255, 255, 0.92), rgba(226, 233, 246, 0.72));
   backdrop-filter: var(--lm-glass-blur); -webkit-backdrop-filter: var(--lm-glass-blur);
   box-shadow: var(--va-rim);
   display: flex; flex-direction: column;
 }
-.va-bezel::before { content: none; }
-.va-bezel__plate { padding: 10px 4px 0; }
 .va-bezel__pov {
   position: absolute; z-index: 2; top: 22px; inset-inline-start: 22px; padding: 3px 9px; border-radius: 999px; pointer-events: none;
   font: 700 0.6rem/1.3 var(--lm-font-ui); letter-spacing: 0.12em; text-transform: uppercase;
   color: var(--lm-ink); background: rgba(255, 255, 255, 0.82); box-shadow: 0 0 0 1px rgba(10, 22, 51, 0.1);
 }
-.va-pctl { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.va-pctl { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 2px 2px 0; }
 .va-pctl__hint { margin-inline-start: auto; display: flex; align-items: center; flex-wrap: wrap; gap: 3px; font-size: 0.68rem; color: var(--lm-ink-3); }
 .va-pctl__hint .lm-kbd { font-size: 0.58rem; }
+/* keyboard legends are decorative duplicates of the controls: not shown on touch screens or narrow stages */
 @media (hover: none), (max-width: 860px) { .va-pctl__hint, .va-occhint .lm-kbd { display: none; } }
 @media (hover: none) { .va-patient__portrait:hover .va-eyehit__tag { opacity: 0; } }
 
@@ -110,10 +77,11 @@
 
 /* ── patient ────────────────────────────────────────────────────────────── */
 .va-patient {
-  display: grid; grid-template-columns: 116px minmax(0, 1fr); gap: 12px; align-items: start;
-  padding: 12px; border-radius: 24px; background: var(--va-glass); backdrop-filter: var(--lm-glass-blur); -webkit-backdrop-filter: var(--lm-glass-blur); box-shadow: var(--va-rim);
+  display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 12px; align-items: center;
+  padding: 10px; border-radius: 24px; background: var(--va-glass); backdrop-filter: var(--lm-glass-blur); -webkit-backdrop-filter: var(--lm-glass-blur); box-shadow: var(--va-rim);
 }
-.va-patient__portrait { position: relative; width: 116px; aspect-ratio: 200 / 240; border-radius: 18px; overflow: hidden; box-shadow: 0 0 0 1px rgba(10, 22, 51, 0.1), 0 10px 22px -8px rgba(10, 22, 51, 0.35); background: #dfe6f3; }
+.va-patient__who { border-radius: 18px; }
+.va-patient__portrait { position: relative; width: 96px; aspect-ratio: 200 / 240; border-radius: 18px; overflow: hidden; box-shadow: 0 0 0 1px rgba(10, 22, 51, 0.1), 0 10px 22px -8px rgba(10, 22, 51, 0.35); background: #dfe6f3; }
 .va-patient__portrait > :first-child { position: absolute; inset: 0; }
 .va-patient__talk { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .va-bubble { padding: 9px 12px 11px; border-radius: 16px; }
@@ -147,11 +115,8 @@
 .va-patient__portrait:hover .va-eyehit__tag, .va-eyehit:focus-visible .va-eyehit__tag { opacity: 1; }
 
 /* ── remote ─────────────────────────────────────────────────────────────── */
-.va-remote {
-  display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 24px;
-  background: var(--va-glass); backdrop-filter: var(--lm-glass-blur); -webkit-backdrop-filter: var(--lm-glass-blur); box-shadow: var(--va-rim);
-}
-.va-remote__top { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; }
+.va-remotewrap { border-radius: 20px; }
+.va-remote { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; }
 .va-lcd {
   position: relative; padding: 11px 14px; border-radius: 18px; min-width: 0;
   background: linear-gradient(180deg, #fff, #f1f5fc);
@@ -195,22 +160,6 @@
 }
 .va-dial__notch { position: absolute; z-index: 1; left: 50%; top: 5px; width: 4px; height: 13px; margin-left: -2px; border-radius: 2px; background: var(--lm-brand-600); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.7); }
 
-.va-remote__keys { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.va-key {
-  display: flex; align-items: center; gap: 7px; min-height: 44px; padding: 7px 14px; border-radius: 999px; border: 0; cursor: pointer; text-align: start;
-  font-weight: 650; font-size: 0.84rem; line-height: 1.15;
-  transition: transform 160ms var(--va-spring), box-shadow 200ms var(--va-ease), background 200ms var(--va-ease);
-}
-.va-key span { flex: 1; min-width: 0; }
-.va-key .lm-kbd { font-size: 0.6rem; opacity: 0.8; }
-.va-key:hover:not(:disabled) { transform: translateY(-1px); }
-.va-key:active:not(:disabled) { transform: scale(0.96); }
-.va-key:disabled { opacity: 0.45; cursor: default; }
-.va-key--ask { background: color-mix(in srgb, var(--lm-vivid-teal) 42%, #fff); color: var(--lm-ink); box-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.8), 0 0 0 1px rgba(10, 22, 51, 0.06); }
-.va-key--ask:hover:not(:disabled) { box-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.8), 0 0 0 1px rgba(10, 22, 51, 0.1), 0 10px 20px -10px rgba(20, 150, 130, 0.6); }
-.va-key--rec { background: var(--lm-accent-gradient); color: #fff; box-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.45), 0 8px 18px -8px rgba(34, 87, 240, 0.7); }
-.va-key--rec:hover:not(:disabled) { box-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.45), 0 12px 24px -8px rgba(34, 87, 240, 0.8); }
-
 .va-seg { display: flex; padding: 2px; gap: 2px; border-radius: 999px; background: rgba(10, 22, 51, 0.06); }
 .va-seg button {
   border: 0; padding: 5px 10px; border-radius: 999px; cursor: pointer; background: transparent; color: var(--lm-ink-3);
@@ -220,8 +169,9 @@
 .va-seg button.is-on { background: #fff; color: var(--lm-brand-700); box-shadow: 0 1px 3px rgba(10, 22, 51, 0.18); }
 
 /* pinhole controls */
-.va-remote__ph { display: flex; flex-direction: column; gap: 8px; }
+.va-flipwrap, .va-verdictwrap { border-radius: 18px; }
 .va-flip {
+  width: 100%; min-height: 48px;
   display: flex; align-items: center; gap: 10px; padding: 7px 12px; border-radius: 18px; border: 0; cursor: pointer; text-align: start;
   background: rgba(255, 255, 255, 0.6); box-shadow: inset 0 0 0 1px rgba(10, 22, 51, 0.08); transition: box-shadow 220ms var(--va-ease), background 220ms;
 }
@@ -254,27 +204,25 @@
 .va-verdict small { font-size: 0.64rem; color: var(--lm-ink-3); }
 .va-verdict button.is-on { background: color-mix(in srgb, var(--lm-vivid-purple) 24%, #fff); box-shadow: inset 0 0 0 1.5px var(--lm-career); }
 
-/* ── footer: floating progress pills ────────────────────────────────────── */
-.va__foot {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 14px 12px; padding: 8px 12px 8px 14px; border-radius: 999px;
-  background: var(--va-glass); backdrop-filter: var(--lm-glass-blur); -webkit-backdrop-filter: var(--lm-glass-blur); box-shadow: var(--va-rim);
+/* binocular (OU, optional) */
+.va-ou {
+  display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 8px 14px; border: 0; border-radius: 16px; cursor: pointer; text-align: start;
+  font-size: 0.84rem; font-weight: 650; background: rgba(255, 255, 255, 0.6); box-shadow: inset 0 0 0 1px rgba(10, 22, 51, 0.08);
+  transition: box-shadow 220ms var(--va-ease), background 220ms;
 }
-.va-progress { display: flex; gap: 8px; margin: 0; padding: 0; list-style: none; min-width: 0; flex-wrap: wrap; }
-.va-progress li {
-  display: flex; align-items: center; gap: 7px; padding: 6px 12px; border-radius: 999px; font-size: 0.78rem;
-  background: rgba(10, 22, 51, 0.06); color: var(--lm-ink-3);
-  transition: box-shadow 220ms var(--va-ease), color 220ms, background 220ms;
-}
-.va-progress li i { width: 8px; height: 8px; border-radius: 50%; background: rgba(10, 22, 51, 0.22); transition: background 220ms, box-shadow 220ms; }
-.va-progress li.is-cur { background: #fff; box-shadow: 0 0 0 1.5px var(--lm-brand-500); color: var(--lm-ink); }
-.va-progress li.is-cur i { background: var(--lm-brand-500); }
-.va-progress li.is-done { background: var(--lm-vivid-green); color: var(--lm-ink); }
-.va-progress li.is-done i { background: var(--lm-ink); }
-.va-progress li.is-done b { color: var(--lm-ink); animation: va-pop 420ms var(--va-spring); }
-.va-progress li.is-opt:not(.is-done) { opacity: 0.7; }
-.va-progress__code { font: 700 0.72rem/1 var(--lm-font-num); letter-spacing: 0.05em; }
-.va-progress b { font: 700 0.8rem/1 var(--lm-font-num); white-space: nowrap; }
-@keyframes va-pop { from { transform: scale(0.6); opacity: 0; } }
+.va-ou span { flex: 1; min-width: 0; }
+.va-ou b { font-family: var(--lm-font-num); }
+.va-ou:hover:not(:disabled) { background: #fff; }
+.va-ou.is-on { background: var(--lm-brand-50); box-shadow: inset 0 0 0 1.5px var(--lm-brand-500); }
+.va-ou.is-done svg { color: var(--lm-normal); }
+
+/* results so far, in the shell's status slot (a readout, never instructions) */
+.va-status { display: flex; gap: 6px; flex-wrap: wrap; }
+.va-status__e { display: inline-flex; align-items: baseline; gap: 6px; padding: 5px 10px; border-radius: 999px; font-size: 0.78rem; background: rgba(10, 22, 51, 0.06); color: var(--lm-ink-3); }
+.va-status__e b { font: 700 0.72rem/1 var(--lm-font-num); letter-spacing: 0.04em; color: var(--lm-ink-2); }
+.va-status__e bdi { font: 700 0.8rem/1 var(--lm-font-num); color: var(--lm-ink); white-space: nowrap; }
+.va-status__e.is-cur { background: #fff; box-shadow: 0 0 0 1.5px var(--lm-brand-500); }
+.va-status__e.is-done { background: var(--lm-vivid-green); color: var(--lm-ink); }
 
 /* ── overlays: frosted daylight scrim + strong glass cards ──────────────── */
 .va-overlay {
@@ -283,7 +231,7 @@
   backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); animation: va-fade-in 260ms var(--va-ease) both; overflow: auto;
 }
 .va-overlay--clear { background: rgba(238, 242, 250, 0.35); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }
-.va-tut, .va-quiz {
+.va-tut, .va-quiz, .va-review {
   width: min(460px, 100%); padding: 24px 24px 20px; border-radius: 28px;
   background: var(--lm-glass-sheen), var(--lm-glass-bg-strong);
   backdrop-filter: var(--lm-glass-blur); -webkit-backdrop-filter: var(--lm-glass-blur);
@@ -337,60 +285,36 @@
 .va-stamp__line { font: 700 1rem/1.3 var(--lm-font-num); color: var(--lm-ink-2); white-space: pre; }
 @keyframes va-stamp-in { 0% { opacity: 0; transform: scale(1.6) rotate(-6deg); } 60% { opacity: 1; transform: scale(0.96) rotate(1deg); } 100% { transform: none; } }
 
-/* chart log + toast */
-.va-log { padding: 12px 14px 13px; border-radius: 24px; background: var(--va-glass); backdrop-filter: var(--lm-glass-blur); -webkit-backdrop-filter: var(--lm-glass-blur); box-shadow: var(--va-rim); }
-.va-log__title { font: 700 0.66rem/1 var(--lm-font-ui); letter-spacing: 0.14em; text-transform: uppercase; color: var(--lm-brand-700); margin-bottom: 9px; padding-bottom: 8px; border-bottom: 1px solid var(--lm-rule); }
-.va-log ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; }
-.va-log li { display: grid; grid-template-columns: 28px 1fr auto 14px; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 12px; font-size: 0.78rem; background: rgba(10, 22, 51, 0.045); color: var(--lm-ink-3); }
-.va-log li.is-cur { background: #fff; box-shadow: 0 0 0 1.5px var(--lm-brand-500); color: var(--lm-ink); }
-.va-log li.is-done b { color: var(--lm-brand-700); }
-.va-log__eye { font: 700 0.76rem/1 var(--lm-font-num); letter-spacing: 0.05em; color: var(--lm-ink); }
-.va-log b { font: 700 0.8rem/1 var(--lm-font-num); white-space: nowrap; }
-.va-log__ok { color: var(--lm-normal); }
-.va-log__tip { margin: 10px 2px 0; font-size: 0.74rem; line-height: 1.4; color: var(--lm-ink-3); }
-.va-toast {
-  position: absolute; left: 50%; width: max-content; bottom: 78px; transform: translateX(-50%); z-index: 20; max-width: min(92%, 460px);
-  display: flex; gap: 8px; align-items: center; padding: 11px 16px; border-radius: 999px; font-size: 0.86rem; font-weight: 600; line-height: 1.35;
-  color: var(--lm-ink); background: color-mix(in srgb, var(--lm-vivid-orange) 55%, #fff);
-  box-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.8), 0 14px 30px -12px rgba(10, 22, 51, 0.35);
-  animation: va-toast-in 320ms var(--va-spring) both;
-}
-@keyframes va-toast-in { from { opacity: 0; transform: translate(-50%, 12px) scale(0.96); } }
-
 /* ── reduced motion ─────────────────────────────────────────────────────── */
-.va.is-reduced *, .va.is-reduced *::before, .va.is-reduced *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
+.va-root.is-reduced *, .va-root.is-reduced *::before, .va-root.is-reduced *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
 @media (prefers-reduced-motion: reduce) {
-  .va *, .va *::before, .va *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
+  .va-root *, .va-root *::before, .va-root *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
 }
 
-/* ── narrow / phone ─────────────────────────────────────────────────────── */
-@media (max-width: 760px) {
-  .va { grid-template-rows: auto minmax(0, 1fr) auto; }
-  .va__head { flex-wrap: wrap; margin: 8px 10px 0; padding: 8px 12px; gap: 8px; border-radius: 22px; }
-  .va__title p { display: none; }
-  .va-eyes { margin-inline-start: auto; }
-  .va-eyes__btn { padding: 7px 10px; }
-  .va-eyes__name { display: none; }
-  .va__body { grid-template-columns: 1fr; grid-template-rows: auto auto; padding: 10px 12px 22px; gap: 10px; overflow-y: auto; overflow-x: hidden; align-content: start; scroll-padding-bottom: 24px; -webkit-overflow-scrolling: touch; }
-  .va__stage { height: clamp(250px, 42vh, 380px); flex: none; }
-  .va-log__tip { display: none; }
-  .va-toast { bottom: 70px; }
-  .va-bezel { padding: 8px; }
-  .va__side { overflow: visible; }
-  .va-patient { grid-template-columns: 76px minmax(0, 1fr); padding: 8px; }
-  .va-patient__portrait { width: 76px; }
-  .va-bubble .lm-speech__text { font-size: 0.84rem; }
-  .va-lcd__main { font-size: 1.6rem; }
-  .va-dial { width: 76px; height: 76px; }
-  .va__foot { margin: 0 10px 8px; padding: 6px 10px; }
-  .va-progress { flex-wrap: nowrap; gap: 5px; overflow: hidden; }
-  .va-progress li { padding: 5px 7px; gap: 5px; font-size: 0.72rem; }
-  .va-progress b { font-size: 0.72rem; }
-  .va__foot .lm-btn { padding-inline: 14px; }
-  .va-progress li.is-opt { display: none; }
+/* ── phones (the shell stacks the view over the controls; only sizes change here) ── */
+@container lm-guide (max-width: 720px) {
+  .va-view { gap: 6px; }
+  .va-bezel { padding: 6px; border-radius: 22px; }
+  .va-proj, .va-lv { border-radius: 16px; }
+  .va-bezel__pov { top: 12px; inset-inline-start: 12px; }
+  .va-patient { grid-template-columns: 52px minmax(0, 1fr); gap: 8px; padding: 6px 8px; border-radius: 18px; }
+  .va-patient__portrait { width: 52px; border-radius: 12px; }
+  .va-bubble { padding: 5px 9px 6px; border-radius: 12px; }
+  .va-bubble .lm-speech__text { font-size: 0.8rem; line-height: 1.25; }
+  .va-occhint { font-size: 0.68rem; }
+  .va-occhint.is-warn { font-size: 0.7rem; padding: 3px 8px; }
+  .va-lcd { padding: 8px 12px; }
+  .va-lcd__main { font-size: 1.6rem; margin: 4px 0 2px; }
+  .va-dial { width: 70px; height: 70px; }
+  .va-dial__knob { width: 54px; height: 54px; }
+  .va-verdict button { padding: 6px 8px; }
+  .va-flip { min-height: 44px; padding: 5px 10px; }
 }
-
-.va-key b { font-family: var(--lm-font-num); font-weight: 700; }
+/* a short phone stage: the patient's portrait shrinks so the chart keeps its room */
+@container lm-guide (max-width: 720px) and (max-height: 660px) {
+  .va-patient { grid-template-columns: 40px minmax(0, 1fr); }
+  .va-patient__portrait { width: 40px; }
+}
 
 /* ── Hebrew edition: tracked capitals look wrong on Hebrew letters */
-:lang(he) .va, :lang(he) .va * { letter-spacing: 0; }
+:lang(he) .va-root, :lang(he) .va-root * { letter-spacing: 0; }

@@ -1,4 +1,4 @@
-/** Keyboard bindings for the exam. Returns an unbind function. */
+/** Keyboard bindings for the exam. */
 export interface KeyActions {
   active(): boolean;
   aim(eye: 'OD' | 'OS'): void;
@@ -6,13 +6,15 @@ export interface KeyActions {
   toggleRoom(): void;
   toggleNear(): void;
   gaugeBy(dir: 1 | -1): void;
+  /** Record the size at the gauge: presses the pinned step action, so a blocked one explains itself. */
   record(): void;
   otherEye(): void;
 }
 
-export function bindKeys(root: HTMLElement, a: KeyActions): () => void {
-  const down = (e: KeyboardEvent) => {
-    if (!a.active() || e.ctrlKey || e.metaKey || e.altKey) return;
+/** The key handler of the exam: give it to the shell's `onKeyDown` (the shell holds it back while its Record gate is open). */
+export function keyHandler(a: KeyActions): (e: KeyboardEvent) => void {
+  return (e) => {
+    if (e.defaultPrevented || !a.active() || e.ctrlKey || e.metaKey || e.altKey) return;
     const onCtl = !!(e.target as HTMLElement).closest('button, [role=slider]');
     const k = e.key;
     const take = () => e.preventDefault();
@@ -26,6 +28,11 @@ export function bindKeys(root: HTMLElement, a: KeyActions): () => void {
     else if ((k === 'Enter' && !onCtl) || k === 'm' || k === 'M') { take(); a.record(); }
     else if (k === 'o' || k === 'O') a.otherEye();
   };
+}
+
+/** Bind the exam's keys on an element. Returns an unbind function. */
+export function bindKeys(root: HTMLElement, a: KeyActions): () => void {
+  const down = keyHandler(a);
   root.addEventListener('keydown', down);
   return () => root.removeEventListener('keydown', down);
 }

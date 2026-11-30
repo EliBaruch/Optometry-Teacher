@@ -1,45 +1,82 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { JSX } from 'preact';
-import { EYES, hashString, type Eye, type MiniGameContext, type MiniGameDone } from '@core';
-import { Button, Icon, IconButton, ProgressBar, useTutorialPause } from '@ui-kit';
+import { EYES, hashString, type Eye, type MiniGameContext, type MiniGameDone, type MiniGameResult } from '@core';
+import {
+  GuideShell, GuideWhy, buildGuide, guideDir, guideTarget, revealInScroll, useHowTo, useRecordOnce, type GuideStepInput,
+} from '@ui-kit';
 import { eyeStateFromFindings } from '@render';
 import { Dial } from './Dial';
 import { presentOf } from './gate';
 import { clampPan, mmToScreen, screenToMm, viewScale, type Pan } from './geo';
 import { Joystick, type StickValue } from './Joystick';
 import {
-  buildSites, coveredCount, COVER_SECONDS, defaultSetting, emptyCoverage, judgeTag, lidView, MAGS, presetSetting, regionActive,
+  buildSites, clarity, COVER_SECONDS, defaultSetting, emptyCoverage, judgeTag, lidView, MAGS, presetSetting, regionActive, RESOLVABLE,
   scoreSession, technique, techniqueHint, techniqueLabel, temporalSide, TECHNIQUES, windowMm, zoneInView, type Coverage, type FilterId,
-  type LampSetting, type Mag, type Tag, type Technique, type Zone,
+  type LampSetting, type Mag, type SessionScore, type Tag, type Technique, type Zone,
 } from './model';
 import { createPainter, type LampPainter, type Pin } from './painter';
 import { Challenge, Debrief, Tutorial, type DebriefItem, type TutStep } from './Overlays';
 import { makeSlitChallenge } from './practice';
 import { RadialMenu } from './RadialMenu';
 import { reportFor } from './report';
-import { iso, slT } from './strings';
+import { iso, slT, type SlStrings } from './strings';
 import { pearl } from './teach';
 import { describeSign, MENU, REGION_IDS, regionLabel, signLabel, type RegionId } from './vocab';
 
 const TUT_KEY = 'lumen.slit-lamp.tutorial.v1';
-const tutorialSeen = () => { try { return localStorage.getItem(TUT_KEY) === '1'; } catch { return false; } };
-const markSeen = () => { try { localStorage.setItem(TUT_KEY, '1'); } catch { /* private mode */ } };
-
 const TUT_KEYS = [['1', '2', '3', '4', '5'], ['←', '↑', '↓', '→'], ['T', 'E']];
 
 const SPEED = 0.55; // window-widths per second at full stick
+/** Seconds of a qualifying view that count the palpebral (lower lid down) and tarsal (upper lid everted) conjunctiva as examined. */
+export const LID_SECONDS = 1.0;
+/** Steps examined on the globe itself: they cannot be done while the upper lid is everted (the patient looks down). */
+const GLOBE = ['cornea', 'vh', 'chamber', 'iris', 'lens'] as const;
+type StepKey = 'lids' | 'conj' | 'tarsal' | (typeof GLOBE)[number];
+
 /** `everted`: pinned on the everted upper tarsal plate (shown only while the lid is everted, and vice versa). */
 interface PinRec { x: number; y: number; eye: Eye; color: string; mark: Pin['mark']; born: number; ttl?: number; everted: boolean }
 interface Toast { text: string; tone: 'good' | 'warn' | 'bad' | 'info'; key: number }
 interface MenuState { x: number; y: number; mm: { x: number; y: number }; zone: Zone }
+/** Per eye: seconds spent on the palpebral and on the tarsal conjunctiva with a setting that shows it. */
+export interface LidLook { palp: number; tarsal: number }
 
 const fmtWidth = (w: number, diffuser: string) => (w >= 8 ? diffuser : w < 1 ? `${w.toFixed(2)} mm` : `${w.toFixed(1)} mm`);
 const snapWidth = (v: number) => (v >= 8 ? 12 : v < 0.3 ? Math.round(v * 20) / 20 || 0.05 : v < 1.5 ? Math.round(v * 10) / 10 : Math.round(v * 2) / 2);
+
+/** A Van Herick grade is on the chart for this eye (named at the right place, graded right or not). */
+export const vhCharted = (tags: readonly Tag[], eye: Eye): Tag | undefined =>
+  tags.find((t) => t.eye === eye && t.siteId === `${eye}:chamber/van-herick` && (t.result === 'correct' || t.result === 'partial'));
+
+/**
+ * The slit-lamp steps of one eye, in the recommended order, from the examination's own state.
+ * Every scored part is here: the six regions (coverage), the lids drawn down and everted (the only
+ * places palpebral and tarsal signs can be seen) and Van Herick, which every eye is scored on.
+ */
+export function slitSteps(
+  t: SlStrings, e: Eye, cov: Coverage, look: LidLook, tags: readonly Tag[], setting: LampSetting, active: boolean,
+): GuideStepInput[] {
+  const got = (r: RegionId) => cov[r] >= COVER_SECONDS[r];
+  const everted = active && !!setting.lidEverted;
+  const vh = vhCharted(tags, e);
+  const globe = (detail: string) => (everted ? t.dtLidBack : detail);
+  const step = (k: StepKey, label: string, done: boolean, detail: string, value?: string): GuideStepInput => ({ id: `${e}:${k}`, eye: e, label, done, detail, value });
+  return [
+    step('lids', t.stLids, got('lids'), t.dtLids),
+    step('conj', t.stConj, got('conj') && look.palp >= LID_SECONDS, got('conj') ? t.dtConjLower : t.dtConj),
+    step('tarsal', t.stTarsal, look.tarsal >= LID_SECONDS, everted ? t.dtTarsalOn : t.dtTarsal),
+    step('cornea', t.stCornea, got('cornea'), globe(t.dtCornea)),
+    step('vh', t.stVh, !!vh, globe(t.dtVh), vh?.grade ? t.vhValue(vh.grade) : undefined),
+    step('chamber', t.stChamber, got('chamber'), globe(t.dtChamber)),
+    step('iris', t.stIris, got('iris'), globe(t.dtIris)),
+    step('lens', t.stLens, got('lens'), globe(t.dtLens)),
+  ];
+}
 
 export function SlitLamp({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDone }) {
   const f = ctx.findings;
   const locale = ctx.locale;
   const t = slT(locale);
+  const dir = guideDir(locale);
   const tut: TutStep[] = t.slTut.map((st, i) => ({ ...st, keys: TUT_KEYS[i] }));
   const practice = ctx.mode === 'practice';
   const reduced = ctx.reducedMotion || (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -52,12 +89,21 @@ export function SlitLamp({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDo
       const on = eyeStateFromFindings(f, eye, { ...common, lighting: 'room' });
       const off = eyeStateFromFindings(f, eye, { ...common, lighting: 'dim' });
       const sites = buildSites(f, eye, seed);
-      return { seed, on, off, sites, present: presentOf(sites), lids: lidView(on) };
+      const lids = lidView(on);
+      const xs = lids.tarsus.map((p) => p[0]);
+      const ys = lids.tarsus.map((p) => p[1]);
+      const tarsusBox = { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
+      return { seed, on, off, sites, present: presentOf(sites), lids, tarsusBox };
     };
     return { OD: mk('OD'), OS: mk('OS') };
   }, []);
   const allSites = useMemo(() => [...world.OD.sites, ...world.OS.sites], [world]);
   const questions = useMemo(() => (practice ? makeSlitChallenge(f, ctx.rng.fork('slit-challenge'), locale) : []), []);
+
+  // The how-to: opens the first time, reopens from the shell's "How to", holds the case clock while open.
+  const howTo = useHowTo(ctx, TUT_KEY);
+  // The result goes to the host at the first Record; the review's Done only closes the test.
+  const chart = useRecordOnce(ctx, done);
 
   // ── mutable instrument state (the RAF loop reads these every frame)
   const S = useRef({
@@ -68,6 +114,7 @@ export function SlitLamp({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDo
     setting: defaultSetting('OD'),
     eye: 'OD' as Eye,
     cov: { OD: emptyCoverage(), OS: emptyCoverage() } as Record<Eye, Coverage>,
+    look: { OD: { palp: 0, tarsal: 0 }, OS: { palp: 0, tarsal: 0 } } as Record<Eye, LidLook>,
     pins: [] as PinRec[],
     tags: [] as Tag[],
     pending: null as { x: number; y: number } | null,
@@ -75,7 +122,6 @@ export function SlitLamp({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDo
     d: 480,
     hints: 0,
     t0: performance.now(),
-    finished: false,
     sfxAt: 0,
   });
   const [eye, setEyeState] = useState<Eye>('OD');
@@ -85,20 +131,22 @@ export function SlitLamp({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDo
   const [covV, setCovV] = useState(0);
   const [menu, setMenu] = useState<MenuState | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
-  const [tutorial, setTutorial] = useState(() => !tutorialSeen());
-  // The exam room holds the case clock while this overlay is open (see ui-kit useTutorialPause).
-  useTutorialPause(ctx, tutorial);
   const [phase, setPhase] = useState<'exam' | 'challenge' | 'debrief'>('exam');
   const [right, setRight] = useState<boolean[]>([]);
-  const [dim, setDim] = useState({ d: 480, w: 700, h: 520 });
+  const [final, setFinal] = useState<{ score: SessionScore; timeMs: number } | null>(null);
+  const [dim, setDim] = useState({ d: 480 });
+  const [view, setView] = useState({ w: 700, h: 520 });
   const [pos, setPos] = useState({ x: 0, y: 0 }); // low-rate copy for the HUD
+  const viewRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const toastTimer = useRef(0);
-  const busy = tutorial || phase !== 'exam';
+  const busy = howTo.open || phase !== 'exam';
   const busyRef = useRef(busy);
   busyRef.current = busy || menu !== null;
+  /** Test time: from opening to Record, less the time the how-to was on screen. */
+  const elapsed = () => Math.max(0, performance.now() - S.current.t0 - howTo.heldMs());
 
   const sfx = (id: Parameters<typeof ctx.audio.play>[0], pitch = 1, volume = 0.5) => {
     const now = performance.now();
@@ -106,6 +154,7 @@ export function SlitLamp({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDo
     S.current.sfxAt = now;
     ctx.audio.play(id, { pitch, volume });
   };
+  /** Feedback on what just happened, shown on the eyepiece (never what to do next: that is the step line). */
   const say = (text: string, tone: Toast['tone'] = 'info') => {
     clearTimeout(toastTimer.current);
     setToast({ text, tone, key: performance.now() });
@@ -115,15 +164,15 @@ export function SlitLamp({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDo
     S.current.setting = { ...S.current.setting, ...patch };
     setSettingState(S.current.setting);
   };
-  const pickTechnique = (t: Technique) => {
+  const pickTechnique = (tq: Technique) => {
     if (busyRef.current) return;
-    S.current.setting = presetSetting(t, S.current.setting);
+    S.current.setting = presetSetting(tq, S.current.setting);
     setSettingState(S.current.setting);
-    sfx('lens-click', 0.9 + TECHNIQUES.indexOf(t) * 0.06);
+    sfx('lens-click', 0.9 + TECHNIQUES.indexOf(tq) * 0.06);
   };
-  const pickMag = (m: Mag) => { if (m !== S.current.setting.mag) { setLamp({ mag: m }); sfx('lens-click', 1 + MAGS.indexOf(m) * 0.12); } };
+  const pickMag = (m: Mag) => { if (!busyRef.current && m !== S.current.setting.mag) { setLamp({ mag: m }); sfx('lens-click', 1 + MAGS.indexOf(m) * 0.12); } };
   const pickFilter = (fl: FilterId) => {
-    if (fl === S.current.setting.filter) return;
+    if (busyRef.current || fl === S.current.setting.filter) return;
     setLamp({ filter: fl });
     sfx('lens-click', 0.8);
     if (fl === 'cobalt') say(t.cobaltNote, 'info');
@@ -144,7 +193,11 @@ export function SlitLamp({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDo
     sfx('click', everted ? 0.8 : 1.15, 0.4);
     if (everted) say(t.lidEvertedNote, 'info');
   };
-  const toggleLights = () => { setLamp({ lightsOff: !S.current.setting.lightsOff }); sfx('flashlight', S.current.setting.lightsOff ? 0.7 : 1.2, 0.4); };
+  const toggleLights = () => {
+    if (busyRef.current) return;
+    setLamp({ lightsOff: !S.current.setting.lightsOff });
+    sfx('flashlight', S.current.setting.lightsOff ? 0.7 : 1.2, 0.4);
+  };
   const switchEye = (e: Eye) => {
     if (e === S.current.eye || busyRef.current) return;
     S.current.eye = e;
@@ -155,18 +208,22 @@ export function SlitLamp({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDo
     sfx('lens-click', 0.7);
   };
 
-  // ── layout: size the ocular from the stage
+  // ── layout: size the ocular from the stage, and the tag menu from the whole view
   useEffect(() => {
-    const el = stageRef.current!;
+    const st = stageRef.current!;
+    const vw = viewRef.current!;
     const measure = () => {
-      const r = el.getBoundingClientRect();
-      const d = Math.max(220, Math.floor(Math.min(r.width - 12, r.height - 12)));
+      const r = st.getBoundingClientRect();
+      const d = Math.max(150, Math.floor(Math.min(r.width - 8, r.height - 8)));
       S.current.d = d;
-      setDim({ d, w: r.width, h: r.height });
+      setDim({ d });
+      const v = vw.getBoundingClientRect();
+      setView({ w: v.width, h: v.height });
     };
     measure();
     const ro = new ResizeObserver(measure);
-    ro.observe(el);
+    ro.observe(st);
+    ro.observe(vw);
     return () => ro.disconnect();
   }, []);
 
@@ -215,6 +272,22 @@ export function SlitLamp({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDo
             }
           }
         }
+        // the lids drawn down / everted: the palpebral and tarsal conjunctiva, seen with a setting that shows them
+        const look = s.look[s.eye];
+        const half = windowMm(s.setting.mag) / 2;
+        const tick = (key: keyof LidLook, name: string) => {
+          const before = look[key];
+          look[key] = before + dt;
+          if (before < LID_SECONDS && look[key] >= LID_SECONDS) {
+            sfx('sparkle', 1.1, 0.35);
+            say(t.regionDone(name), 'good');
+            setCovV((v) => v + 1);
+          }
+        };
+        if (s.setting.lidDown && clarity('conj/papillae', s.setting) >= RESOLVABLE && s.pan.y + half >= 5) tick('palp', t.palpName);
+        const tb = world[s.eye].tarsusBox;
+        if (s.setting.lidEverted && clarity('conj/giant-papillae', s.setting) >= RESOLVABLE
+          && s.pan.x - half < tb.x1 && s.pan.x + half > tb.x0 && s.pan.y - half < tb.y1 && s.pan.y + half > tb.y0) tick('tarsal', t.tarsalName);
         if (now - lastCovPush > 450) { lastCovPush = now; setCovV((v) => v + 1); }
       }
       if (now - lastPos > 120) { lastPos = now; setPos({ x: s.pan.x, y: s.pan.y }); }
@@ -232,37 +305,36 @@ export function SlitLamp({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDo
     return () => { cancelAnimationFrame(raf); painter.dispose(); };
   }, []);
 
-  // ── keyboard
+  // ── keyboard (keydown comes through the shell, which keeps "?" for the how-to and Escape for its overlays)
+  const onKey = (e: KeyboardEvent) => {
+    if (e.ctrlKey || e.metaKey || e.altKey || busyRef.current) return;
+    const tgt = e.target as HTMLElement | null;
+    if (tgt?.closest?.('input, textarea, select')) return;
+    const onButton = !!tgt?.closest?.('button');
+    const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(k) || ['a', 'd', 'w', 's'].includes(k)) {
+      if (tgt?.getAttribute?.('role') === 'slider') return;
+      S.current.keys.add(k);
+      e.preventDefault();
+    } else if (k >= '1' && k <= '5') pickTechnique(TECHNIQUES[Number(k) - 1]!);
+    else if (k === 'm') pickMag(MAGS[(MAGS.indexOf(S.current.setting.mag) + 1) % 3]!);
+    else if (k === 'f') pickFilter((['white', 'cobalt', 'redfree'] as FilterId[])[(['white', 'cobalt', 'redfree'].indexOf(S.current.setting.filter) + 1) % 3]!);
+    else if (k === 'l') toggleLights();
+    else if (k === 'v') toggleLid();
+    else if (k === 'u') toggleEvert();
+    else if (k === 'e') switchEye(S.current.eye === 'OD' ? 'OS' : 'OD');
+    else if (k === 't' || (k === 'Enter' && !onButton)) { e.preventDefault(); openMenuAt(S.current.d / 2, S.current.d / 2); }
+  };
   useEffect(() => {
-    const down = (e: KeyboardEvent) => {
-      if (!rootRef.current?.contains(document.activeElement) && document.activeElement !== document.body) return;
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
-      const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-      if (busyRef.current) return;
-      if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(k) || ['a', 'd', 'w', 's'].includes(k)) {
-        const tgt = e.target as HTMLElement;
-        if (tgt?.getAttribute?.('role') === 'slider') return;
-        S.current.keys.add(k);
-        e.preventDefault();
-      } else if (k >= '1' && k <= '5') pickTechnique(TECHNIQUES[Number(k) - 1]!);
-      else if (k === 'm') pickMag(MAGS[(MAGS.indexOf(S.current.setting.mag) + 1) % 3]!);
-      else if (k === 'f') pickFilter((['white', 'cobalt', 'redfree'] as FilterId[])[(['white', 'cobalt', 'redfree'].indexOf(S.current.setting.filter) + 1) % 3]!);
-      else if (k === 'l') toggleLights();
-      else if (k === 'v') toggleLid();
-      else if (k === 'u') toggleEvert();
-      else if (k === 'e') switchEye(S.current.eye === 'OD' ? 'OS' : 'OD');
-      else if (k === 't' || k === 'Enter') openMenuAt(S.current.d / 2, S.current.d / 2);
-    };
     const up = (e: KeyboardEvent) => { S.current.keys.delete(e.key.length === 1 ? e.key.toLowerCase() : e.key); };
     const blur = () => S.current.keys.clear();
-    window.addEventListener('keydown', down);
     window.addEventListener('keyup', up);
     window.addEventListener('blur', blur);
-    return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); window.removeEventListener('blur', blur); };
+    return () => { window.removeEventListener('keyup', up); window.removeEventListener('blur', blur); };
   }, []);
 
   useEffect(() => () => { clearTimeout(toastTimer.current); }, []);
-  useEffect(() => { if (!tutorial) rootRef.current?.focus({ preventScroll: true }); }, [tutorial]);
+  useEffect(() => { if (!howTo.open) rootRef.current?.focus({ preventScroll: true }); }, [howTo.open]);
 
   // ── tagging
   const openMenuAt = (sx: number, sy: number) => {
@@ -273,17 +345,17 @@ export function SlitLamp({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDo
     const zone = zoneInView(w.lids, s.setting, mm.x, mm.y);
     if (!zone) { sfx('click', 0.7, 0.3); say(t.evertedOnly, 'info'); return; }
     const ocular = canvasRef.current!.getBoundingClientRect();
-    const stage = stageRef.current!.getBoundingClientRect();
+    const box = viewRef.current!.getBoundingClientRect();
     s.pending = mm;
     s.menuOpen = true;
-    setMenu({ x: ocular.left - stage.left + sx, y: ocular.top - stage.top + sy, mm, zone });
+    setMenu({ x: ocular.left - box.left + sx, y: ocular.top - box.top + sy, mm, zone });
   };
   const closeMenu = () => { S.current.pending = null; S.current.menuOpen = false; setMenu(null); rootRef.current?.focus({ preventScroll: true }); };
 
   const onPick = (leaf: string) => {
     const s = S.current;
     const m = menu!;
-    const taken = new Set(s.tags.filter((t) => t.siteId && t.result !== 'unseen' && t.result !== 'wrong').map((t) => t.siteId!));
+    const taken = new Set(s.tags.filter((x) => x.siteId && x.result !== 'unseen' && x.result !== 'wrong').map((x) => x.siteId!));
     const res = judgeTag(allSites, taken, { eye: s.eye, x: m.mm.x, y: m.mm.y, zone: m.zone, leaf }, s.setting, s.pan.x, s.pan.y);
     // pointing at a sign that is already on the chart is not a mistake
     const dup = allSites.some((st) => st.eye === s.eye && st.sign === res.sign && taken.has(st.id) && Math.hypot((st.zone ? 0 : st.x) - m.mm.x, (st.zone ? 0 : st.y) - m.mm.y) <= (st.zone ? 99 : st.radius) && res.result === 'wrong');
@@ -315,16 +387,6 @@ export function SlitLamp({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDo
       ctx.fx.shake(0.35, 180);
       say(res.result === 'unseen' ? t.unseen : t.notConfirmed, 'bad');
     }
-  };
-
-  const hint = () => {
-    if (busyRef.current) return;
-    const s = S.current;
-    const found = new Set(s.tags.filter((t) => t.siteId && (t.result === 'correct' || t.result === 'partial')).map((t) => t.siteId));
-    const next = world[s.eye].sites.find((st) => !found.has(st.id)) ?? allSites.find((st) => !found.has(st.id));
-    s.hints += 1;
-    sfx('sparkle', 0.9, 0.4);
-    say(next ? t.moreToFind(techniqueHint(next.sign, locale)) : t.allCharted, 'info');
   };
 
   // ── pointer on the ocular: drag pans, tap tags
@@ -362,45 +424,70 @@ export function SlitLamp({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDo
     if (i >= 0 && i < MAGS.length) pickMag(MAGS[i]!);
   };
 
-  // ── progress & recording
-  const cov = S.current.cov;
+  // ── the step model: the one source of the next-step line, the checklist, the reasons and the Record gate
   void covV;
-  const covN = { OD: coveredCount(cov.OD), OS: coveredCount(cov.OS) };
-  const canRecord = covN.OD >= 2 && covN.OS >= 2;
-  const totalCov = (covN.OD + covN.OS) / 12;
-  const misses = tags.filter((t) => t.result === 'wrong' || t.result === 'unseen').length;
-  const charted = tags.filter((t) => t.result === 'correct' || t.result === 'partial').length;
-  const next = REGION_IDS.find((r) => cov[eye][r] < COVER_SECONDS[r]);
-  const guidance = next
-    ? t.regionGuide[next]
-    : covN.OD >= 6 && covN.OS >= 6 ? t.bothDone
-      : t.eyeDone(eye);
+  const cov = S.current.cov;
+  const looks = S.current.look;
+  const steps = EYES.flatMap((e) => slitSteps(t, e, cov[e], looks[e], tags, setting, e === eye));
+  const stepDone = (k: StepKey) => !!steps.find((s) => s.id === `${eye}:${k}`)?.done;
+  // The steps can be done in any order: follow the lid the player is working with.
+  const working = setting.lidEverted && !stepDone('tarsal') ? `${eye}:tarsal`
+    : setting.lidDown && cov[eye].conj >= COVER_SECONDS.conj && !stepDone('conj') ? `${eye}:conj` : undefined;
+  const guide = buildGuide({ steps, eye, current: working });
+  const curKey = (guide.current?.eye === eye ? guide.current.id.split(':')[1] : null) as StepKey | null;
+  const everted = !!setting.lidEverted;
+  const onGlobe = !!curKey && (GLOBE as readonly string[]).includes(curKey);
+  /** The globe cannot be examined with the lid everted: the lid control (and its reason) is what the step needs. */
+  const lidFirst = everted && onGlobe;
+  /** Cobalt blue resolves none of the white-light steps: the filter is what the step needs. */
+  const filterFirst = !lidFirst && setting.filter === 'cobalt' && !!curKey;
+  /** Ids of the steps (of the eye on the lamp) for which a control is what is needed now. */
+  const need = (...keys: StepKey[]): string[] => (lidFirst || filterFirst ? [] : keys.filter((k) => !(everted && (GLOBE as readonly string[]).includes(k))).map((k) => `${eye}:${k}`));
+  const upperIds = filterFirst ? [] : [`${eye}:tarsal`, ...(lidFirst && curKey ? [`${eye}:${curKey}`] : [])];
+  const filterIds = filterFirst && curKey ? [`${eye}:${curKey}`] : [];
 
-  const score = useMemo(() => scoreSession(allSites, tags, S.current.cov, S.current.hints, performance.now() - S.current.t0), [tags, covV, phase]);
-  const record = () => {
-    if (!canRecord) { say(t.examineBothFirst, 'warn'); sfx('error'); return; }
-    sfx('stamp', 1, 0.6);
-    setPhase(practice ? 'challenge' : 'debrief');
-  };
-  const finish = () => {
-    if (S.current.finished) return;
-    S.current.finished = true;
-    const sc = scoreSession(allSites, S.current.tags, S.current.cov, S.current.hints, performance.now() - S.current.t0);
-    const q = practice && right.length ? right.filter(Boolean).length / questions.length : 0;
-    const accuracy = practice && questions.length ? sc.accuracy * 0.65 + q * 0.35 : sc.accuracy;
-    done({
+  // The shell brings a step's controls into view when the step changes; when the control a step needs
+  // changes within the step (the lid everted, the cobalt filter on), bring the new one into view here.
+  const targetKey = `${guide.current?.id ?? ''}|${lidFirst}|${filterFirst}`;
+  useEffect(() => {
+    const els = Array.from(rootRef.current?.querySelectorAll<HTMLElement>('[data-guide-current]') ?? []);
+    if (els.length) revealInScroll(els, { smooth: !reduced });
+  }, [targetKey]);
+
+  // ── recording
+  const charted = tags.filter((x) => x.result === 'correct' || x.result === 'partial').length;
+  const misses = tags.filter((x) => x.result === 'wrong' || x.result === 'unseen').length;
+  const resultOf = (sc: SessionScore, timeMs: number, quiz: boolean[] | null): MiniGameResult => {
+    const withQuiz = practice && questions.length > 0 && quiz !== null;
+    const q = withQuiz ? quiz!.filter(Boolean).length / questions.length : 0;
+    const accuracy = withQuiz ? sc.accuracy * 0.65 + q * 0.35 : sc.accuracy;
+    return {
       testId: 'slit-lamp',
       accuracy: Math.max(0, Math.min(1, accuracy)),
-      timeMs: Math.round(performance.now() - S.current.t0),
+      timeMs: Math.round(timeMs),
       findings: reportFor(f, locale),
-      perfect: sc.perfect && (!practice || right.every(Boolean)),
-    });
+      perfect: sc.perfect && (!withQuiz || quiz!.every(Boolean)),
+    };
   };
+  /** Record: called by the shell, at once when nothing is missing or after "Record anyway". */
+  const record = () => {
+    if (busy) return;
+    if (menu) closeMenu();
+    const timeMs = elapsed();
+    const score = scoreSession(allSites, S.current.tags, S.current.cov, S.current.hints, timeMs);
+    setFinal({ score, timeMs });
+    sfx('stamp', 1, 0.6);
+    // The result is final here and goes to the chart now; the quiz and review after it only teach.
+    chart.record(resultOf(score, timeMs, null));
+    setPhase(practice && questions.length ? 'challenge' : 'debrief');
+  };
+  /** The review's Done. In practice the recognition quiz may still amend the score. */
+  const finish = () => { if (final) chart.finish(resultOf(final.score, final.timeMs, right)); };
 
   const debrief = useMemo(() => {
     if (phase !== 'debrief') return null;
     const credit = new Map<string, number>();
-    for (const t of tags) if (t.siteId && (t.result === 'correct' || t.result === 'partial')) credit.set(t.siteId, Math.max(credit.get(t.siteId) ?? 0, t.credit));
+    for (const x of tags) if (x.siteId && (x.result === 'correct' || x.result === 'partial')) credit.set(x.siteId, Math.max(credit.get(x.siteId) ?? 0, x.credit));
     return EYES.map((e) => ({
       heading: e === 'OD' ? t.rightEye : t.leftEye,
       items: world[e].sites.map<DebriefItem>((st) => {
@@ -414,12 +501,12 @@ export function SlitLamp({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDo
     }));
   }, [phase]);
 
-  const narrowMenu = dim.w < 560;
+  const narrowMenu = view.w < 560;
   const menuEl = menu && (
     <RadialMenu
       roots={MENU}
       anchor={{ x: menu.x, y: menu.y }}
-      stage={{ w: dim.w, h: dim.h }}
+      stage={{ w: view.w, h: view.h }}
       onPick={onPick}
       locale={locale}
       onClose={closeMenu}
@@ -430,159 +517,152 @@ export function SlitLamp({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDo
   const tech = technique(setting);
   const techL = (x: Technique) => techniqueLabel(x, locale);
   const side = temporalSide(eye);
-  const tintFor = (r: RegionId) => cov[eye][r] >= COVER_SECONDS[r] ? 1 : Math.min(0.99, cov[eye][r] / COVER_SECONDS[r]);
+  const stickSize = view.h < 300 ? 74 : 96;
+  const whyLid = `sl-why-lid-${eye}`;
+  const whyFilter = `sl-why-filter-${eye}`;
+
+  const instrument = (
+    <div class="sl-view" ref={viewRef}>
+      <div class="sl-stage" ref={stageRef}>
+        <div class="sl-ocular" style={{ width: `${dim.d}px`, height: `${dim.d}px` }}>
+          <canvas
+            ref={canvasRef}
+            class="sl-canvas"
+            style={{ width: `${dim.d}px`, height: `${dim.d}px` }}
+            tabIndex={0}
+            role="application"
+            aria-label={t.canvasAria}
+            onPointerDown={onDown}
+            onPointerMove={onMove}
+            onPointerUp={onUp}
+            onPointerCancel={() => { drag.current = null; }}
+            onWheel={onWheel}
+          />
+          <i class="sl-reticle" aria-hidden="true" />
+          <div class="sl-hud" dir="ltr" aria-live="off">
+            <span>{setting.mag}×</span><i /><span>{techL(tech)}{tech === 'section' || tech === 'broad' ? ` ${fmtWidth(setting.widthMm, t.diffuser)}` : tech === 'conical' ? ' 1×1 mm' : ''}</span><i /><span>{Math.abs(setting.angle)}°</span>
+            {setting.lightsOff && <><i /><span>{t.darkRoom}</span></>}
+          </div>
+          <span class="sl-ocular__eye" aria-hidden="true">{eye}</span>
+          <div class="sl-pos" aria-hidden="true" dir="ltr">{(pos.x >= 0 ? '+' : '−') + Math.abs(pos.x).toFixed(1)} , {(pos.y >= 0 ? '+' : '−') + Math.abs(pos.y).toFixed(1)} mm</div>
+          {toast && <div class={`sl-toast sl-toast--${toast.tone}`} key={toast.key} role="status" dir={dir}>{toast.text}</div>}
+        </div>
+      </div>
+      {/* The joystick and the magnification live on the instrument itself: always in view, whatever the panel shows. */}
+      <div class="sl-side">
+        <div class="sl-side__stick" {...guideTarget(...need('lids', 'conj', 'cornea', 'vh', 'chamber', 'iris', 'lens'))}>
+          <Joystick label={t.joystickAria} value={stick} onChange={(v) => { S.current.stick = v; setStick(v); if (v.x || v.y) sfx('tick', 1, 0.1); }} size={stickSize} />
+        </div>
+        <div class="sl-side__mag" {...guideTarget(...need('lids', 'conj', 'cornea', 'chamber', 'iris', 'lens'))}>
+          <span class="sl-sec__t" dir={dir}>{t.magnification}</span>
+          <div class="sl-seg sl-seg--sm sl-seg--vert" role="radiogroup" aria-label={t.magnification} dir="ltr">
+            {[...MAGS].reverse().map((m) => <button key={m} type="button" role="radio" aria-checked={setting.mag === m} class={`sl-seg__b${setting.mag === m ? ' is-on' : ''}`} disabled={busy} onClick={() => pickMag(m)}>{m}×</button>)}
+          </div>
+        </div>
+      </div>
+      {menu && !narrowMenu && menuEl}
+    </div>
+  );
+
+  const status = (
+    <p class="sl-status" dir={dir}>
+      <span><b>{charted}</b> {t.charted}</span>
+      <span class={misses ? 'is-bad' : ''}><b>{misses}</b> {t.misses}</span>
+    </p>
+  );
 
   return (
-    <div class="sl-root" ref={rootRef} tabIndex={-1} data-eye={eye}>
-      <header class="sl-head">
-        <div class="sl-head__title"><Icon name="slit-lamp" size={20} /><span>{t.slTitle}</span></div>
-        <p class="sl-head__hint" key={guidance}><b>{t.tapToName}</b> {guidance}</p>
-        <div class="sl-seg" role="radiogroup" aria-label={t.eyeAria} dir="ltr">
-          {EYES.map((e) => (
-            <button key={e} type="button" role="radio" aria-checked={eye === e} class={`sl-seg__b${eye === e ? ' is-on' : ''}`} onClick={() => switchEye(e)} disabled={busy}>
-              {e}{covN[e] >= 4 && <Icon name="check" size={13} class="sl-seg__ok" />}
+    <GuideShell
+      ctx={ctx} class="sl-root" rootRef={rootRef} onKeyDown={onKey}
+      title={t.slTitle} icon="slit-lamp"
+      guide={guide}
+      howTo={howTo}
+      tutorial={<Tutorial locale={locale} eyebrow={t.slEyebrow} steps={tut} cta={t.slCta} onClose={() => { howTo.close(); rootRef.current?.focus({ preventScroll: true }); }} />}
+      eye={{ value: eye, onChange: switchEye }}
+      action={null}
+      onRecord={record}
+      status={status}
+      view={instrument}
+      controlsLabel={t.controlsAria}
+      busy={phase !== 'exam'}
+      overlay={
+        phase === 'challenge' ? <Challenge locale={locale} questions={questions} audio={ctx.audio as never} onFinish={(r) => { setRight(r); setPhase('debrief'); }} />
+          : phase === 'debrief' && debrief && final ? (
+            <Debrief
+              locale={locale}
+              title={t.slDebriefTitle}
+              accuracy={resultOf(final.score, final.timeMs, practice && questions.length ? right : null).accuracy}
+              perfect={final.score.perfect}
+              groups={debrief}
+              stats={[{ label: t.signsFound, value: `${final.score.found}/${final.score.total}` }, { label: t.regions, value: `${Math.round(final.score.coverage * 12)}/12` }, { label: t.missesStat, value: String(final.score.wrong) }]}
+              challenge={practice && questions.length ? { right: right.filter(Boolean).length, total: questions.length } : undefined}
+              onDone={finish}
+            />
+          )
+            : menu && narrowMenu ? <div class="sl-menu-overlay">{menuEl}</div>
+              : null
+      }
+    >
+      <section class="sl-sec">
+        <h4 class="sl-sec__t">{t.beam}</h4>
+        <div class="sl-presets" role="radiogroup" aria-label={t.techniqueAria} {...guideTarget(...need('lids', 'cornea', 'vh', 'chamber', 'iris', 'lens'), ...(lidFirst || filterFirst ? [] : [`${eye}:tarsal`]))}>
+          {TECHNIQUES.map((tq, i) => (
+            <button key={tq} type="button" role="radio" aria-checked={tech === tq} class={`sl-preset${tech === tq ? ' is-on' : ''}`} disabled={busy} onClick={() => pickTechnique(tq)} title={`${techL(tq)} (${i + 1})`}>
+              <i class={`sl-glyph sl-glyph--${tq}`} />
+              <span>{techL(tq)}</span>
             </button>
           ))}
         </div>
-        <IconButton icon="info" label={t.hintLabel} size="sm" onClick={hint} disabled={busy} />
-        <IconButton icon="book" label={t.tutorialLabel} size="sm" onClick={() => setTutorial(true)} />
-      </header>
-
-      <div class="sl-main">
-        <div class="sl-stage" ref={stageRef}>
-          <div class="sl-ocular" style={{ width: `${dim.d}px`, height: `${dim.d}px` }}>
-            <canvas
-              ref={canvasRef}
-              class="sl-canvas"
-              style={{ width: `${dim.d}px`, height: `${dim.d}px` }}
-              tabIndex={0}
-              role="application"
-              aria-label={t.canvasAria}
-              onPointerDown={onDown}
-              onPointerMove={onMove}
-              onPointerUp={onUp}
-              onPointerCancel={() => { drag.current = null; }}
-              onWheel={onWheel}
-            />
-            <i class="sl-reticle" aria-hidden="true" />
-            <div class="sl-hud" dir="ltr" aria-live="off">
-              <span>{setting.mag}×</span><i /><span>{techL(tech)}{tech === 'section' || tech === 'broad' ? ` ${fmtWidth(setting.widthMm, t.diffuser)}` : tech === 'conical' ? ' 1×1 mm' : ''}</span><i /><span>{Math.abs(setting.angle)}°</span>
-              {setting.lightsOff && <><i /><span>{t.darkRoom}</span></>}
-            </div>
-            <div class="sl-pos" aria-hidden="true" dir="ltr">{(pos.x >= 0 ? '+' : '−') + Math.abs(pos.x).toFixed(1)} , {(pos.y >= 0 ? '+' : '−') + Math.abs(pos.y).toFixed(1)} mm</div>
-            {toast && <div class={`sl-toast sl-toast--${toast.tone}`} key={toast.key} role="status">{toast.text}</div>}
+        <div class="sl-dials" dir="ltr">
+          <Dial size={50} label={t.width} value={setting.widthMm} min={0.05} max={12} log snap={snapWidth} step={0.12}
+            format={(v) => (tech === 'conical' ? '1 × 1 mm' : fmtWidth(v, t.diffuser))}
+            disabled={busy || tech === 'conical'} onChange={(v) => setLamp({ widthMm: v, short: false })} onDetent={() => sfx('dial', 1, 0.3)} />
+          <div class="sl-dialwrap" {...guideTarget(...need('vh'))}>
+            <Dial size={50} label={t.armAngle} value={setting.angle} min={-75} max={75} step={5} snap={(v) => Math.round(v / 5) * 5}
+              format={(v) => iso(locale, `${Math.abs(v)}° ${Math.sign(v) === side || v === 0 ? t.temporal : t.nasal}`)}
+              disabled={busy} onChange={(v) => setLamp({ angle: v || 5 })} onDetent={() => sfx('dial', 1.1, 0.3)} />
           </div>
-          {menu && !narrowMenu && menuEl}
         </div>
+      </section>
 
-        <aside class="sl-panel" aria-label={t.controlsAria}>
-          <section class="sl-sec">
-            <h4 class="sl-sec__t">{t.beam}</h4>
-            <div class="sl-presets" role="radiogroup" aria-label={t.techniqueAria}>
-              {TECHNIQUES.map((tq, i) => (
-                <button key={tq} type="button" role="radio" aria-checked={tech === tq} class={`sl-preset${tech === tq ? ' is-on' : ''}`} onClick={() => pickTechnique(tq)} title={`${techL(tq)} (${i + 1})`}>
-                  <i class={`sl-glyph sl-glyph--${tq}`} />
-                  <span>{techL(tq)}</span>
-                </button>
-              ))}
-            </div>
-            <div class="sl-dials">
-              <Dial size={54} label={t.width} value={setting.widthMm} min={0.05} max={12} log snap={snapWidth} step={0.12}
-                format={(v) => (tech === 'conical' ? '1 × 1 mm' : fmtWidth(v, t.diffuser))}
-                disabled={busy || tech === 'conical'} onChange={(v) => setLamp({ widthMm: v, short: false })} onDetent={() => sfx('dial', 1, 0.3)} />
-              <Dial size={54} label={t.armAngle} value={setting.angle} min={-75} max={75} step={5} snap={(v) => Math.round(v / 5) * 5}
-                format={(v) => iso(locale, `${Math.abs(v)}° ${Math.sign(v) === side || v === 0 ? t.temporal : t.nasal}`)}
-                disabled={busy} onChange={(v) => setLamp({ angle: v || 5 })} onDetent={() => sfx('dial', 1.1, 0.3)} />
-            </div>
-          </section>
-
-          <section class="sl-sec sl-sec--row">
-            <div>
-              <h4 class="sl-sec__t">{t.magnification}</h4>
-              <div class="sl-seg sl-seg--sm" role="radiogroup" aria-label={t.magnification} dir="ltr">
-                {MAGS.map((m) => <button key={m} type="button" role="radio" aria-checked={setting.mag === m} class={`sl-seg__b${setting.mag === m ? ' is-on' : ''}`} disabled={busy} onClick={() => pickMag(m)}>{m}×</button>)}
-              </div>
-            </div>
-            <div>
-              <h4 class="sl-sec__t">{t.roomLights}</h4>
-              <div class="sl-seg sl-seg--sm" role="radiogroup" aria-label={t.roomLights}>
-                <button type="button" role="radio" aria-checked={!setting.lightsOff} class={`sl-seg__b${!setting.lightsOff ? ' is-on' : ''}`} disabled={busy} onClick={() => setting.lightsOff && toggleLights()}>{t.lightsOn}</button>
-                <button type="button" role="radio" aria-checked={setting.lightsOff} class={`sl-seg__b${setting.lightsOff ? ' is-on' : ''}`} disabled={busy} onClick={() => !setting.lightsOff && toggleLights()}>{t.lightsOff}</button>
-              </div>
-            </div>
-          </section>
-
-          <section class="sl-sec">
-            <h4 class="sl-sec__t">{t.filter}</h4>
-            <div class="sl-seg sl-seg--sm sl-seg--wide" role="radiogroup" aria-label={t.filterAria}>
-              {(['white', 'cobalt', 'redfree'] as FilterId[]).map((id) => (
-                <button key={id} type="button" role="radio" aria-checked={setting.filter === id} class={`sl-seg__b${setting.filter === id ? ' is-on' : ''}`} disabled={busy} onClick={() => pickFilter(id)}>
-                  <i class={`sl-swatch sl-swatch--${id}`} />{t.filters[id]}
-                </button>
-              ))}
-            </div>
-          </section>
-
-          <section class="sl-sec sl-sec--lids">
-            <div>
-              <h4 class="sl-sec__t">{t.upperLid}</h4>
-              <div class="sl-seg sl-seg--sm sl-seg--wide" role="radiogroup" aria-label={t.upperLid}>
-                <button type="button" role="radio" aria-checked={!setting.lidEverted} class={`sl-seg__b${!setting.lidEverted ? ' is-on' : ''}`} disabled={busy} onClick={() => setting.lidEverted && toggleEvert()}>{t.lidInPlace}</button>
-                <button type="button" role="radio" aria-checked={!!setting.lidEverted} class={`sl-seg__b${setting.lidEverted ? ' is-on' : ''}`} disabled={busy} onClick={() => !setting.lidEverted && toggleEvert()} title={`${t.lidEverted} (U)`}>{t.lidEverted}</button>
-              </div>
-            </div>
-            <div>
-              <h4 class="sl-sec__t">{t.lowerLid}</h4>
-              <div class="sl-seg sl-seg--sm sl-seg--wide" role="radiogroup" aria-label={t.lowerLid}>
-                <button type="button" role="radio" aria-checked={!setting.lidDown} class={`sl-seg__b${!setting.lidDown ? ' is-on' : ''}`} disabled={busy} onClick={() => setting.lidDown && toggleLid()}>{t.lidInPlace}</button>
-                <button type="button" role="radio" aria-checked={!!setting.lidDown} class={`sl-seg__b${setting.lidDown ? ' is-on' : ''}`} disabled={busy} onClick={() => !setting.lidDown && toggleLid()} title={`${t.lidDrawnDown} (V)`}>{t.lidDrawnDown}</button>
-              </div>
-            </div>
-          </section>
-
-          <section class="sl-sec sl-sec--row sl-sec--stick">
-            <Joystick label={t.joystickAria} value={stick} onChange={(v) => { S.current.stick = v; setStick(v); if (v.x || v.y) sfx('tick', 1, 0.1); }} size={100} />
-            <div class="sl-regions" aria-label={t.regionsAria}>
-              <h4 class="sl-sec__t">{t.examinedEye(eye)}</h4>
-              <ul>
-                {REGION_IDS.map((r) => {
-                  const p = tintFor(r);
-                  return (
-                    <li key={r} class={p >= 1 ? 'is-done' : p > 0 ? 'is-part' : ''}>
-                      <i style={{ '--p': p } as JSX.CSSProperties} aria-hidden="true">{p >= 1 ? '✓' : ''}</i>{regionLabel(r, locale)}
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          </section>
-        </aside>
-      </div>
-
-      <footer class="sl-foot">
-        <div class="sl-foot__prog">
-          <ProgressBar value={totalCov} max={1} size="sm" accent="var(--lm-gold)" ariaLabel={t.completeness} label={t.examined} valueText={`${covN.OD + covN.OS}/12`} />
+      <section class="sl-sec sl-sec--row">
+        <div class="sl-sub" {...guideTarget(...need('chamber'))}>
+          <h4 class="sl-sec__t">{t.roomLights}</h4>
+          <div class="sl-seg sl-seg--sm" role="radiogroup" aria-label={t.roomLights}>
+            <button type="button" role="radio" aria-checked={!setting.lightsOff} class={`sl-seg__b${!setting.lightsOff ? ' is-on' : ''}`} disabled={busy} onClick={() => setting.lightsOff && toggleLights()}>{t.lightsOn}</button>
+            <button type="button" role="radio" aria-checked={setting.lightsOff} class={`sl-seg__b${setting.lightsOff ? ' is-on' : ''}`} disabled={busy} onClick={() => !setting.lightsOff && toggleLights()}>{t.lightsOff}</button>
+          </div>
         </div>
-        <p class="sl-foot__stats"><span><b>{charted}</b> {t.charted}</span><span class={misses ? 'is-bad' : ''}><b>{misses}</b> {t.misses}</span></p>
-        <Button variant="primary" icon="check" onClick={record} disabled={busy} class={canRecord ? 'sl-rec is-ready' : 'sl-rec'}>{t.recordFindings}</Button>
-      </footer>
+        <div class="sl-sub sl-sub--grow" {...guideTarget(...filterIds)}>
+          <h4 class="sl-sec__t">{t.filter}</h4>
+          <div class="sl-seg sl-seg--sm sl-seg--wide" role="radiogroup" aria-label={t.filterAria} aria-describedby={filterFirst ? whyFilter : undefined}>
+            {(['white', 'cobalt', 'redfree'] as FilterId[]).map((id) => (
+              <button key={id} type="button" role="radio" aria-checked={setting.filter === id} class={`sl-seg__b${setting.filter === id ? ' is-on' : ''}`} disabled={busy} onClick={() => pickFilter(id)}>
+                <i class={`sl-swatch sl-swatch--${id}`} />{t.filters[id]}
+              </button>
+            ))}
+          </div>
+          {filterFirst && <GuideWhy id={whyFilter} class="sl-why">{t.whyCobalt}</GuideWhy>}
+        </div>
+      </section>
 
-      {menu && narrowMenu && menuEl}
-      {tutorial && <Tutorial locale={locale} eyebrow={t.slEyebrow} steps={tut} cta={t.slCta} onClose={() => { markSeen(); setTutorial(false); }} />}
-      {phase === 'challenge' && <Challenge locale={locale} questions={questions} audio={ctx.audio as never} onFinish={(r) => { setRight(r); setPhase('debrief'); }} />}
-      {phase === 'debrief' && debrief && (
-        <Debrief
-          locale={locale}
-          title={t.slDebriefTitle}
-          accuracy={practice && questions.length ? score.accuracy * 0.65 + (right.filter(Boolean).length / questions.length) * 0.35 : score.accuracy}
-          perfect={score.perfect}
-          groups={debrief}
-          stats={[{ label: t.signsFound, value: `${score.found}/${score.total}` }, { label: t.regions, value: `${Math.round(score.coverage * 12)}/12` }, { label: t.missesStat, value: String(score.wrong) }]}
-          challenge={practice && questions.length ? { right: right.filter(Boolean).length, total: questions.length } : undefined}
-          finishLabel={practice ? t.finish : t.addToChart}
-          onFinish={finish}
-        />
-      )}
-    </div>
+      <section class="sl-sec sl-sec--row sl-sec--lids">
+        <div class="sl-sub sl-sub--half" {...guideTarget(...upperIds)}>
+          <h4 class="sl-sec__t">{t.upperLid}</h4>
+          <div class="sl-seg sl-seg--sm sl-seg--wide" role="radiogroup" aria-label={t.upperLid} aria-describedby={lidFirst ? whyLid : undefined}>
+            <button type="button" role="radio" aria-checked={!setting.lidEverted} class={`sl-seg__b${!setting.lidEverted ? ' is-on' : ''}`} disabled={busy} onClick={() => setting.lidEverted && toggleEvert()}>{t.lidInPlace}</button>
+            <button type="button" role="radio" aria-checked={!!setting.lidEverted} class={`sl-seg__b${setting.lidEverted ? ' is-on' : ''}`} disabled={busy} onClick={() => !setting.lidEverted && toggleEvert()} title={`${t.lidEverted} (U)`}>{t.lidEverted}</button>
+          </div>
+        </div>
+        <div class="sl-sub sl-sub--half" {...guideTarget(...need('conj'))}>
+          <h4 class="sl-sec__t">{t.lowerLid}</h4>
+          <div class="sl-seg sl-seg--sm sl-seg--wide" role="radiogroup" aria-label={t.lowerLid}>
+            <button type="button" role="radio" aria-checked={!setting.lidDown} class={`sl-seg__b${!setting.lidDown ? ' is-on' : ''}`} disabled={busy} onClick={() => setting.lidDown && toggleLid()}>{t.lidInPlace}</button>
+            <button type="button" role="radio" aria-checked={!!setting.lidDown} class={`sl-seg__b${setting.lidDown ? ' is-on' : ''}`} disabled={busy} onClick={() => !setting.lidDown && toggleLid()} title={`${t.lidDrawnDown} (V)`}>{t.lidDrawnDown}</button>
+          </div>
+        </div>
+        {lidFirst && <GuideWhy id={whyLid} class="sl-why sl-why--full">{t.whyEverted}</GuideWhy>}
+      </section>
+    </GuideShell>
   );
 }

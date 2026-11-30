@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks';
-import { Button, Icon } from '@ui-kit';
+import { Icon, ReviewDone } from '@ui-kit';
 import { fix } from './strings';
 import { useLocale, useT } from './locale';
 import { baseWord, describe, kindLabel, type Target, type Truth } from './model';
@@ -28,7 +28,6 @@ export function Debrief({ truths, calls, scores, challenge, accuracy, onFinish }
   const [pick, setPick] = useState<number | null>(null);
   const answered = pick !== null;
   const correct = challenge ? pick === challenge.correct : null;
-  const canFinish = !challenge || answered;
   return (
     <div class="cvt-overlay cvt-overlay--debrief" role="dialog" aria-modal="true" aria-labelledby="cvt-deb-title">
       <div class="cvt-card cvt-card--wide">
@@ -68,11 +67,8 @@ export function Debrief({ truths, calls, scores, challenge, accuracy, onFinish }
             {answered && <p class="cvt-quiz__explain" role="status"><strong>{correct ? t.correct : t.notQuite}</strong>{challenge.explain}</p>}
           </div>
         )}
-        <div class="cvt-card__actions">
-          <Button variant="primary" size="md" trailingIcon="check" disabled={!canFinish} onClick={() => onFinish(correct)} autoFocus={!challenge}>
-            {challenge ? t.finish : t.sendToChart}
-          </Button>
-        </div>
+        {/* The result is already recorded: one plain Done ends the review (an unanswered quiz changes nothing). */}
+        <ReviewDone locale={locale} onDone={() => onFinish(correct)} />
       </div>
     </div>
   );

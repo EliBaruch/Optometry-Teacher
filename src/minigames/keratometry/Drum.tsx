@@ -1,8 +1,8 @@
 /**
  * A measuring drum: a knurled brass cylinder seen side-on, its engraved scale
  * sliding under a fixed gold index. Drag it like a tape (the scale follows your
- * finger), scroll, or use the arrow keys (PageUp/Down = big steps, Shift = fine
- * where the drum has a fine pitch). Exposed to assistive tech as a slider.
+ * finger), scroll, use the arrow keys (PageUp/Down = big steps, Shift = fine
+ * where the drum has a fine pitch), or click its − / + buttons. Exposed to assistive tech as a slider.
  */
 import type { JSX } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
@@ -29,6 +29,8 @@ export interface DrumProps {
   disabled?: boolean;
   /** shows the fused "lock" glint on the index */
   fused?: boolean;
+  /** − / + buttons beside the barrel (one step per click), with their accessible names */
+  steps?: { less: string; more: string };
 }
 
 export function Drum(p: DrumProps) {
@@ -121,6 +123,8 @@ export function Drum(p: DrumProps) {
         <output class="kr-drum__value kr-num" for={p.id}>{p.display}</output>
         {p.sub && <span class="kr-drum__sub kr-num">{p.sub}</span>}
       </div>
+      <div class="kr-drum__row" dir="ltr">
+      {p.steps && <button type="button" class="kr-step" disabled={p.disabled} aria-label={p.steps.less} onClick={() => p.onStep(-1, false)}>−</button>}
       <div
         ref={ref}
         id={p.id}
@@ -141,6 +145,8 @@ export function Drum(p: DrumProps) {
         {p.kind === 'scale' && <div class="kr-drum__nums" aria-hidden="true">{labels}</div>}
         <div class="kr-drum__shade" aria-hidden="true" />
         <div class="kr-drum__index" aria-hidden="true" />
+      </div>
+      {p.steps && <button type="button" class="kr-step" disabled={p.disabled} aria-label={p.steps.more} onClick={() => p.onStep(1, false)}>+</button>}
       </div>
     </div>
   );

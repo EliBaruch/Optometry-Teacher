@@ -46,7 +46,7 @@ export const visualAcuity: MiniGameModule = {
   teaches: [
     'Monocular testing: OD first with OS occluded, then OS — never peeking',
     'Threshold = smallest line with more than half the optotypes correct (Snellen −/+ letter notation)',
-    'Snellen 20/x ↔ metric 6/x ↔ logMAR (each line 0.1, each ETDRS letter 0.02)',
+    'Snellen 6/x (metres) ↔ 20/x (feet) ↔ logMAR (each line 0.1, each ETDRS letter 0.02)',
     'Off the chart: counts fingers → hand motion → light perception → NLP',
     'Age-appropriate optotypes: LEA symbols and tumbling E for young children',
     'From age 7 and in adults, worse than 20/25 is abnormal (age 3: 20/50, age 4: 20/40, ages 5–6: 20/32 still pass); 20/200 or worse is critical',
@@ -58,7 +58,7 @@ export const visualAcuity: MiniGameModule = {
       teaches: [
         'בדיקה מונוקולרית: קודם OD כשה־OS מכוסה, ואז OS — בלי הצצות',
         'הסף הוא השורה הקטנה ביותר שיותר ממחצית האותיות בה נקראו נכון (סימון Snellen עם −/+ אותיות)',
-        'Snellen 20/x ↔ מטרי 6/x ↔ logMAR (כל שורה 0.1, כל אות ב־ETDRS 0.02)',
+        'Snellen 6/x (מטרים) ↔ 20/x (רגל) ↔ logMAR (כל שורה 0.1, כל אות ב־ETDRS 0.02)',
         'מחוץ ללוח: ספירת אצבעות ← תנועת יד ← תפיסת אור ← NLP',
         'סימנים לפי גיל: סמלי LEA וה־E המסתובבת לילדים קטנים',
         'מגיל 7 ובמבוגרים, חדות גרועה מ־20/25 אינה תקינה (עדיין עוברים: גיל 3 עד 20/50, גיל 4 עד 20/40, גיל 5–6 עד 20/32); 20/200 ומטה — קריטי',

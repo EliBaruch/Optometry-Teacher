@@ -4,7 +4,7 @@
  */
 import { useState } from 'preact/hooks';
 import { EYES, type Keratometry, type PerEye } from '@core';
-import { Button, Icon, RingMeter } from '@ui-kit';
+import { Button, Icon, ReviewDone, RingMeter } from '@ui-kit';
 import { fmtCornealCyl, fmtReading, normalizeK } from './optics';
 import type { Challenge } from './practice';
 import { useLocale, useT } from './locale';
@@ -61,7 +61,8 @@ function fmtErr(v: number): string {
   return v < 0.005 ? '0.00 D' : `${v.toFixed(2)} D`;
 }
 
-export function Debrief(props: { assessment: Assessment; truth: PerEye<Keratometry>; practice: boolean; challengeCorrect: boolean | null; onDone: () => void }) {
+/** The review after Record: the result is already charted, so it ends with one plain Done. */
+export function Debrief(props: { assessment: Assessment; truth: PerEye<Keratometry>; challengeCorrect: boolean | null; onDone: () => void }) {
   const { assessment: a } = props;
   const t = useT();
   const locale = useLocale();
@@ -107,9 +108,7 @@ export function Debrief(props: { assessment: Assessment; truth: PerEye<Keratomet
             );
           })}
         </div>
-        <div class="kr-card__actions">
-          <Button variant="primary" icon="check" onClick={props.onDone} autoFocus>{props.practice ? t.finish : t.backToExam}</Button>
-        </div>
+        <ReviewDone locale={locale} onDone={props.onDone} />
       </div>
     </div>
   );

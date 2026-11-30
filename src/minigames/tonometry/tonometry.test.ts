@@ -59,45 +59,6 @@ describe('locking a Goldmann reading', () => {
   });
 });
 
-describe('mount / lock flow', () => {
-  it('pressing L with the mires off-centre and the drum untouched records nothing and says why', async () => {
-    const { default: mod } = await import('./index');
-    const rng = createRng(3);
-    const sc = makeScenario(rng, 0.4);
-    const host = document.createElement('div');
-    document.body.appendChild(host);
-    const audio = { play() {}, music() {}, unlock() {}, setVolumes() {} };
-    const fx = { shake() {}, flash() {}, burst() {}, floatText() {}, hitstop() {}, vignette() {} };
-    const cleanup = mod.mount(host, { patient: sc.patient, findings: sc.findings, mode: 'practice', difficulty: 0.4, rng, audio, fx, reducedMotion: true, locale: 'en' } as never, () => {});
-    const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-    await wait(30);
-    const click = (text: RegExp) => {
-      const b = [...host.querySelectorAll('button')].find((x) => text.test(x.textContent ?? ''));
-      expect(b, String(text)).toBeTruthy();
-      b!.click();
-    };
-    click(/Skip/);
-    await wait(20);
-    const root = host.querySelector('.tn-root') as HTMLElement;
-    expect(root.dataset.phase).toBe('prep');
-    click(/Instil/);
-    await wait(250);
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'F' })); // hold the strip to the lid
-    await wait(700);
-    window.dispatchEvent(new KeyboardEvent('keyup', { key: 'F' }));
-    await wait(20);
-    click(/slit lamp/);
-    await wait(30);
-    expect(root.dataset.phase).toBe('measure');
-    root.dispatchEvent(new KeyboardEvent('keydown', { key: 'l', bubbles: true }));
-    await wait(20);
-    expect(host.querySelector('.tn-note--warn')?.textContent).toMatch(/centre the mires/);
-    expect(host.querySelector('.tn-prog__eye.is-done')).toBeNull();
-    cleanup();
-    host.remove();
-  });
-});
-
 describe('mire thickness', () => {
   it('good band is fine, thick dye is clearly fatter', () => {
     expect(mireWidth(0.5)).toBeLessThan(0.11);

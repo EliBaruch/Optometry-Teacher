@@ -221,7 +221,7 @@ describe('Hebrew edition wording', () => {
     // Magnifications read "15×" in Hebrew sentences, never "×15".
     expect(S.he.teaches.some((t) => t.includes('⁦15×⁩') && t.includes('⁦3×⁩'))).toBe(true);
     expect(fix('he', S.he.modeDirectMsg)).toContain('⁦15×⁩');
-    expect(fix('he', S.he.tipIndirect)).toContain('⁦3×⁩');
-    expect(fix('he', S.he.tipDirect('0'))).toContain('⁦15×⁩');
+    // OD / OS stay Latin and in order inside the Hebrew guidance.
+    expect(fix('he', S.he.detailLesions('OD'))).toContain('⁦OD⁩');
   });
 });
