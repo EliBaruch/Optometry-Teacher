@@ -1,5 +1,6 @@
 import { useRef } from 'preact/hooks';
-import { useT } from './locale';
+import { useLocale, useT } from './locale';
+import { fix } from './strings';
 
 export interface LensDialProps {
   /** lens wheel setting in dioptres */
@@ -19,6 +20,7 @@ const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 /** Rekoss-style lens wheel: drag, mouse wheel, or arrow keys; one click per dioptre. */
 export function LensDial({ value, min = -10, max = 10, disabled, cue, sharpness, onChange }: LensDialProps) {
   const t = useT();
+  const loc = useLocale();
   const drag = useRef<{ y: number; x: number; v: number } | null>(null);
   const set = (v: number) => {
     const nv = clamp(Math.round(v), min, max);
@@ -88,7 +90,7 @@ export function LensDial({ value, min = -10, max = 10, disabled, cue, sharpness,
       </div>
       <div class="oph-dial__cap">
         <span class="oph-dial__lamp" aria-hidden="true" />
-        <span dir="auto">{disabled ? t.dialScope : cue ? t.dialCue : t.dialLabel}</span>
+        <span dir="auto">{fix(loc, disabled ? t.dialScope : cue ? t.dialCue : t.dialLabel)}</span>
       </div>
     </div>
   );
