@@ -16,7 +16,7 @@
     radial-gradient(40% 40% at 8% 95%, rgba(255, 190, 160, 0.2), transparent 70%),
     var(--lm-canvas);
 }
-:where(.va-root .lm-guide__panel button, .va-view button) { font: inherit; color: inherit; }
+:where(.va-view button, .va-remote button, .va-pctl button, .va-ou, .va-flip, .va-verdict button) { font: inherit; color: inherit; }
 .va-root :focus-visible { outline: 2px solid var(--lm-brand-500); outline-offset: 2px; }
 
 /* ── the view: projector on top, the patient (with the occluder) under it; it never scrolls ── */

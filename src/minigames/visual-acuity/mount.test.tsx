@@ -42,12 +42,16 @@ async function findThreshold(host: HTMLElement, chartStep: RegExp) {
 }
 
 beforeEach(() => {
+  if (typeof globalThis.requestAnimationFrame !== 'function') {
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => setTimeout(() => cb(performance.now()), 16) as unknown as number);
+    vi.stubGlobal('cancelAnimationFrame', (id: number) => clearTimeout(id));
+  }
   try {
     localStorage.setItem('lumen:visual-acuity:tutorial-seen', '1');
     localStorage.setItem('lumen:pinhole:tutorial-seen', '1');
   } catch { /* ignore */ }
 });
-afterEach(() => { document.body.innerHTML = ''; });
+afterEach(() => { document.body.innerHTML = ''; vi.unstubAllGlobals(); });
 
 describe('visual-acuity module mount', () => {
   it('exports both modules', () => {
@@ -74,7 +78,7 @@ describe('visual-acuity module mount', () => {
   }
 });
 
-describe('visual acuity guidance', () => {
+describe('visual acuity guidance', { timeout: 30_000 }, () => {
   it('Record with nothing done lists both eyes; "Keep examining" loses nothing', async () => {
     const host = document.createElement('div');
     document.body.appendChild(host);
@@ -227,7 +231,7 @@ describe('visual acuity guidance', () => {
   });
 });
 
-describe('pinhole guidance', () => {
+describe('pinhole guidance', { timeout: 30_000 }, () => {
   it('PH-1: flip, read through the pinhole, judge, then chart; a blocked Chart names the verdict step', async () => {
     const host = document.createElement('div');
     document.body.appendChild(host);

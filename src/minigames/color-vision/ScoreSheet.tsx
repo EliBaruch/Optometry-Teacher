@@ -1,6 +1,7 @@
 import type { Eye, Locale } from '@core';
 import { T } from './strings';
 import type { Plate, PlateResponse } from './plates';
+import { isScreeningPlate } from './clinical';
 
 const SYMBOL_GLYPH: Record<string, string> = { circle: '○', triangle: '△', cross: '✕', path: '∿' };
 
@@ -37,6 +38,7 @@ export function ScoreSheet({ plates, responses, current, eye, onPick, locale = '
     );
   };
   return (
+    <>
     <table class="cv-sheet" aria-label={t.sheetAria} dir="ltr">
       <thead>
         <tr>
@@ -49,7 +51,7 @@ export function ScoreSheet({ plates, responses, current, eye, onPick, locale = '
       <tbody>
         {plates.map((p, i) => (
           <tr key={i} class={i === current ? 'is-current' : ''} onClick={() => onPick(i)}>
-            <th scope="row">{i === 0 ? 'D' : i + 1}</th>
+            <th scope="row">{i === 0 ? 'D' : i + 1}{isScreeningPlate(p.kind) && <span class="cv-sheet__star" title={t.screenMark} aria-label={t.screenMark}>★</span>}</th>
             <td class="cv-sheet__key">{keyLabel(p)}</td>
             {cell('OD', i)}
             {cell('OS', i)}
@@ -57,5 +59,7 @@ export function ScoreSheet({ plates, responses, current, eye, onPick, locale = '
         ))}
       </tbody>
     </table>
+    <p class="cv-sheet__legend">{t.sheetLegend}</p>
+    </>
   );
 }
