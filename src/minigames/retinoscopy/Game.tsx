@@ -362,7 +362,7 @@ export function Game({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDone }
       { id: `${e}:m1`, eye: e, label: t.stepM(1), detail: atNeutral && s.step === 'm1' ? t.detailNeutral : t.detailM1, done: !!s.m1, value: lockValue(s.m1) },
       { id: `${e}:m2`, eye: e, label: t.stepM(2), detail: atNeutral && s.step === 'm2' ? t.detailNeutral : t.detailM2, done: !!s.m2, value: lockValue(s.m2) },
       {
-        id: `${e}:wd`, eye: e, label: t.stepWd, done: s.wd !== null, value: s.wd === null ? undefined : s.wd === 0 ? t.none : `+${s.wd.toFixed(2)} D`,
+        id: `${e}:wd`, eye: e, label: t.stepWd, done: s.wd !== null, value: s.wd === null ? undefined : s.wd === 0 ? t.none : `+${s.wd.toFixed(2)}\u00A0D`,
         detail: offNeutral ? t.detailWdOff : d <= 0.5 ? t.detailWdEasy(wdTrue.toFixed(2), wdCm) : t.detailWd(wdCm),
       },
       { id: `${e}:confirm`, eye: e, label: t.stepConfirm, detail: t.detailConfirm, done: s.step === 'done', value: s.step === 'done' && s.net ? fmtRx(s.net) : undefined },

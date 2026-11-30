@@ -202,6 +202,7 @@ export function fmtRx(rx: Rx): string {
   return `${s === 0 ? 'Plano' : fmtSigned(s)} ${fmtSigned(c)} × ${fmtAxis(rx.axis)}`;
 }
 
-export const fmtGross = (x: number): string => `${fmtSigned(x)} D`;
+/** A gross lens with its unit: the no-break space keeps "D" on the line of its number. */
+export const fmtGross = (x: number): string => `${fmtSigned(x)}\u00A0D`;
 export const describeMotion = (m: ReflexGeo['motion']): string =>
   m === 'with' ? 'WITH' : m === 'against' ? 'AGAINST' : m === 'skew' ? 'SKEW' : 'NEUTRAL';
