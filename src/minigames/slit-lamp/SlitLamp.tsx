@@ -60,11 +60,14 @@ export function slitSteps(
   const got = (r: RegionId) => cov[r] >= COVER_SECONDS[r];
   const everted = active && !!setting.lidEverted;
   const vh = vhCharted(tags, e);
+  // With the upper lid everted the tarsal plate is the only thing to examine: once it is seen, every other step
+  // (the lids and conjunctiva as well as the globe) says to put the lid back first, instead of the line falling
+  // back to an ordinary instruction while the lid is still everted.
   const globe = (detail: string) => (everted ? t.dtLidBack : detail);
   const step = (k: StepKey, label: string, done: boolean, detail: string, value?: string): GuideStepInput => ({ id: `${e}:${k}`, eye: e, label, done, detail, value });
   return [
-    step('lids', t.stLids, got('lids'), t.dtLids),
-    step('conj', t.stConj, got('conj') && look.palp >= LID_SECONDS, got('conj') ? t.dtConjLower : t.dtConj),
+    step('lids', t.stLids, got('lids'), globe(t.dtLids)),
+    step('conj', t.stConj, got('conj') && look.palp >= LID_SECONDS, globe(got('conj') ? t.dtConjLower : t.dtConj)),
     step('tarsal', t.stTarsal, look.tarsal >= LID_SECONDS, everted ? t.dtTarsalOn : t.dtTarsal),
     step('cornea', t.stCornea, got('cornea'), globe(t.dtCornea)),
     step('vh', t.stVh, !!vh, globe(t.dtVh), vh?.grade ? t.vhValue(vh.grade) : undefined),
@@ -441,9 +444,10 @@ export function SlitLamp({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDo
   const guide = buildGuide({ steps, eye, current: working });
   const curKey = (guide.current?.eye === eye ? guide.current.id.split(':')[1] : null) as StepKey | null;
   const everted = !!setting.lidEverted;
-  const onGlobe = !!curKey && (GLOBE as readonly string[]).includes(curKey);
-  /** The globe cannot be examined with the lid everted: the lid control (and its reason) is what the step needs. */
-  const lidFirst = everted && onGlobe;
+  /** Anything but the tarsal plate: not examinable while the upper lid is everted. */
+  const awayFromTarsal = !!curKey && curKey !== 'tarsal';
+  /** The rest of the eye cannot be examined with the lid everted: the lid control (and its reason) is what the step needs. */
+  const lidFirst = everted && awayFromTarsal;
   /** Cobalt blue resolves none of the white-light steps: the filter is what the step needs. */
   const filterFirst = !lidFirst && setting.filter === 'cobalt' && !!curKey;
   /** Ids of the steps (of the eye on the lamp) for which a control is what is needed now. */

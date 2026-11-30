@@ -112,6 +112,21 @@ describe('slit-lamp steps', () => {
     g = buildGuide({ steps, eye: 'OD' });
     expect(g.current?.id).toBe('OD:cornea');
     expect(g.current?.detail).toBe(t.dtLidBack);
+    // SL-2: the lid is everted EARLY (lids and conjunctiva not done yet): the line stays on the tarsal plate until it is
+    // seen, and then says to put the lid back; it never falls back to the ordinary conjunctiva instruction
+    const other = slitSteps(t, 'OS', emptyCoverage(), { palp: 0, tarsal: 0 }, [], everted, false);
+    for (const [look, expected] of [[0, t.dtTarsalOn], [0.99, t.dtTarsalOn]] as const) {
+      steps = [...slitSteps(t, 'OD', emptyCoverage(), { palp: 0, tarsal: look }, [], everted, true), ...other];
+      g = buildGuide({ steps, eye: 'OD', current: look >= 1 ? undefined : 'OD:tarsal' });
+      expect([g.current?.id, g.current?.detail]).toEqual(['OD:tarsal', expected]);
+    }
+    steps = [...slitSteps(t, 'OD', emptyCoverage(), { palp: 0, tarsal: LID_SECONDS }, [], everted, true), ...other];
+    g = buildGuide({ steps, eye: 'OD' });
+    expect(g.current?.id).toBe('OD:lids');
+    expect(g.current?.detail).toBe(t.dtLidBack);
+    steps = [...slitSteps(t, 'OD', { ...emptyCoverage(), lids: 2 }, { palp: 0, tarsal: LID_SECONDS }, [], everted, true), ...other];
+    g = buildGuide({ steps, eye: 'OD' });
+    expect([g.current?.id, g.current?.detail]).toEqual(['OD:conj', t.dtLidBack]);
     // lid back in place: the ordinary cornea instruction
     steps = slitSteps(t, 'OD', cov, { palp: 1, tarsal: 1 }, [], lamp, true);
     expect(steps.find((x) => x.id === 'OD:cornea')!.detail).toBe(t.dtCornea);
@@ -242,6 +257,27 @@ describe('slit lamp in the guidance frame', () => {
     expect(next(host)).toContain('Evert the upper lid and inspect the tarsal conjunctiva');
     expect(next(host)).toContain('giant papillae');
     expect(host.querySelector('[data-guide-current] [aria-label="Upper lid"]')).toBeTruthy();
+    cleanup();
+  });
+
+  it('SL-2: everting the upper lid early keeps the line on the tarsal plate, then says to put the lid back (no flip to the ordinary steps)', async () => {
+    const { host, cleanup } = mount(slitLamp, ctxFor('slit-lamp', 'practice'));
+    await flush(60);
+    click(host, /^Everted$/);
+    const seen: string[] = [];
+    for (let i = 0; i < 30; i++) {
+      await flush(100);
+      seen.push(next(host));
+    }
+    // the ordinary lids and conjunctiva instructions never show while the lid is everted
+    expect(seen.some((x) => x.includes('Diffuse light at low power') || x.includes('move across the white of the eye'))).toBe(false);
+    expect(seen[0]).toContain('Evert the upper lid and inspect the tarsal conjunctiva');
+    // once the tarsal plate has been seen the line asks for the lid back
+    const last = seen[seen.length - 1]!;
+    if (!last.includes('Evert the upper lid')) expect(last).toContain('First put the upper lid back');
+    // the line never goes tarsal -> lid back -> tarsal
+    const firstBack = seen.findIndex((x) => x.includes('First put the upper lid back'));
+    if (firstBack >= 0) expect(seen.slice(firstBack).every((x) => x.includes('First put the upper lid back'))).toBe(true);
     cleanup();
   });
 

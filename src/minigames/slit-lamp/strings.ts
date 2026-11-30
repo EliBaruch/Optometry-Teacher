@@ -5,6 +5,24 @@
  */
 import { defineStrings, isolateLtrRuns, pickStrings, type Eye, type Locale } from '@core';
 
+/**
+ * Hebrew line-break hygiene, applied to the whole Hebrew table: a number stays with its unit ("0.50 D", "30 ס״מ"; a
+ * no-break space) and a closing quote mark stays with the word it closes (a word joiner), so a line never ends with
+ * a lone unit and never starts with a lone quote mark.
+ */
+const NBSP = '\u00A0';
+const WJ = '\u2060';
+const UNIT = /(\d⁩?) (?=(?:D|dpt|mm|cm|mmHg|ms|Hz|s)(?![A-Za-z\u0590-\u05FF\d])|(?:דיופטר|ס״מ|מ״מ|מטר|שניות|שנ׳|מעלות)(?![\u0590-\u05FF]))/g;
+const CLOSING_QUOTE = /([^\s\u2060])(?=״(?:[\s.,:;!?)\u2069]|$))/g;
+const tidyText = (s: string): string => s.replace(UNIT, `$1${NBSP}`).replace(CLOSING_QUOTE, `$1${WJ}`);
+function tidy<T>(v: T): T {
+  if (typeof v === 'string') return tidyText(v) as T;
+  if (typeof v === 'function') return ((...a: unknown[]) => tidy((v as (...x: unknown[]) => unknown)(...a))) as T;
+  if (Array.isArray(v)) return v.map((x) => tidy(x)) as T;
+  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, tidy(x)])) as T;
+  return v;
+}
+
 export const SL = defineStrings({
   en: {
     // ── overlays shared by both games
@@ -199,7 +217,7 @@ export const SL = defineStrings({
 
     // ── practice: challenge questions
     q: {
-      eyeWord: (e: Eye) => (e === 'OD' ? 'right' : 'left'),
+      eyeWord: (e: Eye): string => (e === 'OD' ? 'right' : 'left'),
       describe: 'Which best describes this anterior segment?',
       vhPrompt: (e: Eye) => `What is the Van Herick grade in the ${e === 'OD' ? 'right' : 'left'} eye (${e})?`,
       vhOptions: ['Grade 1 (< ¼ CT, closure likely)', 'Grade 2 (¼ CT, narrow)', 'Grade 3 (¼–½ CT)', 'Grade 4 (≥ CT, wide open)'],
@@ -222,7 +240,7 @@ export const SL = defineStrings({
     },
   },
 
-  he: {
+  he: tidy({
     skip: 'דלגו',
     next: 'הבא',
     challengeAria: 'אתגר זיהוי',
@@ -428,14 +446,14 @@ export const SL = defineStrings({
       both: 'שתי העיניים',
       fluoAnswer: (label: string, where: string, dx: string, tbut: number) => `${label} (${where}) — ${dx}. TBUT ≈ ${tbut} שנ׳.`,
     },
-  },
+  }),
 });
 
 export type SlStrings = typeof SL.en;
 export const slT = (locale: Locale): SlStrings => pickStrings(SL, locale);
 
 /** Latin runs (numbers, units, abbreviations) keep their order inside Hebrew; English is untouched. */
-export const iso = (locale: Locale, s: string): string => (locale === 'he' ? isolateLtrRuns(s) : s);
+export const iso = (locale: Locale, s: string): string => (locale === 'he' ? tidyText(isolateLtrRuns(s)) : s);
 
 /** The edition of the page, for practice scenarios that are generated before mount. */
 export function docLocale(): Locale {
