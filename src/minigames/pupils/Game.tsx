@@ -36,6 +36,7 @@ const FEEDBACK_MS = 4200;
 interface Layout { eyeW: number; eyeH: number; stack: boolean }
 interface Ui { settled: boolean; lit: Eye | null; dwell: number; nearS: number; penOnGaugeEye: boolean }
 type Tone = 'ok' | 'warn' | 'info';
+type Asked = 'swing' | 'near' | 'grade';
 
 export function Game({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDone }) {
   const { audio, fx } = ctx;
@@ -62,6 +63,8 @@ export function Game({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDone }
   const [layout, setLayout] = useState<Layout>({ eyeW: 300, eyeH: 162, stack: false });
   const [ui, setUi] = useState<Ui>({ settled: false, lit: null, dwell: 0, nearS: 0, penOnGaugeEye: false });
   const [feedback, setFeedback] = useState<{ text: string; tone: Tone; k: number } | null>(null);
+  // The control whose blocked press the player asked about: its reason shows (a control of a later step stays quiet until then).
+  const [asked, setAsked] = useState<Asked | null>(null);
   const [rec, setRec] = useState<{ a: Assessment; tech: Tech } | null>(null);
   const [, setTick] = useState(0);
 
@@ -186,7 +189,7 @@ export function Game({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDone }
   // ───────────── actions
   const setNearMode = (on: boolean) => {
     // blocked in the room light: the button says why beside it (whyNeedDim)
-    if (on && live.current.room === 'bright') return;
+    if (on && live.current.room === 'bright') { setAsked('near'); return; }
     play(on ? 'whoosh' : 'tick', { pitch: 1.2 });
     live.current.near = on;
     setNear(on);
@@ -212,7 +215,9 @@ export function Game({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDone }
   };
   const swingOver = () => {
     const L = live.current;
-    if (!L.tutorial && !L.near && L.room === 'dim') eng.swingOver();
+    if (L.tutorial) return;
+    if (L.near || L.room !== 'dim') { setAsked('swing'); return; }
+    eng.swingOver();
   };
   const aim = (e: Eye) => { const L = live.current; if (L.room === 'dim' && !L.near) eng.aimEye(e); };
 
@@ -319,6 +324,17 @@ export function Game({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDone }
   const whyText = swingWhy ?? (nearWhy ? t.whyNeedDim : null);
   const calledSide = call.side;
   const gradeOff = calledSide !== 'OD' && calledSide !== 'OS';
+  // A blocked control of a later step looks quietly unavailable and keeps its reason for screen readers (aria-describedby);
+  // the amber reason shows only beside the control of the current step, or when the player presses the blocked control.
+  const showSwingWhy = !!swingWhy && (cur === 'swing' || asked === 'swing');
+  const showNearWhy = nearWhy && (cur === 'near' || asked === 'near');
+  const whyShown = showSwingWhy || showNearWhy;
+  const gradeWhy = calledSide === 'none' ? t.whyGradeNone : t.whyGradeSide;
+  const gradeWhyShown = gradeOff && (cur === 'call' || asked === 'grade');
+  // the question is over once the control is free again
+  useEffect(() => {
+    setAsked((a) => (a === 'swing' && !swingWhy) || (a === 'near' && !nearWhy) || (a === 'grade' && !gradeOff) ? null : a);
+  }, [!!swingWhy, nearWhy, gradeOff]);
 
   const view = (
     <section class="pu-view" aria-label={t.title}>
@@ -362,15 +378,17 @@ export function Game({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDone }
         </div>
         <div class="pu-actions-row">
           <Button variant="glass" size="sm" icon="arrow-right" sfx={false} aria-disabled={swingWhy ? 'true' : undefined} aria-describedby={swingWhy ? 'pu-why' : undefined}
-            onClick={() => { if (!swingWhy) swingOver(); }} {...guideTarget('swing')}>{t.swingLight} <Kbd>Space</Kbd></Button>
+            onClick={swingOver} {...guideTarget('swing')}>{t.swingLight} <Kbd>Space</Kbd></Button>
           <Button variant={near ? 'primary' : 'glass'} size="sm" icon="eye" sfx={false} aria-pressed={near} aria-disabled={nearWhy ? 'true' : undefined} aria-describedby={nearWhy ? 'pu-why' : undefined}
             onClick={() => setNearMode(!near)} {...guideTarget('near')}>{near ? t.removeNearBtn : t.nearBtn} <Kbd>N</Kbd></Button>
         </div>
       </div>
       <div class="pu-say" aria-live="polite">
-        {whyText ? <div><GuideWhy id="pu-why">{whyText}</GuideWhy></div>
+        {whyShown && whyText ? <div><GuideWhy id="pu-why">{whyText}</GuideWhy></div>
           : feedback ? <p key={feedback.k} class={`pu-say__t is-${feedback.tone}`}>{feedback.text}</p> : null}
       </div>
+      {/* out of the live region and out of sight until it matters; the blocked buttons still point at it */}
+      {!whyShown && whyText && <div class="pu-quiet"><GuideWhy id="pu-why">{whyText}</GuideWhy></div>}
       <div class="pu-tracebox">
         <canvas ref={(el) => { dom.current.trace = el; }} class="pu-trace" width={360} height={96} role="img" aria-label={t.traceLabel} />
         <span class="pu-legend" dir="ltr" aria-hidden="true"><i style={{ background: EYE_COLOR.OD }} />OD <i style={{ background: EYE_COLOR.OS }} />OS</span>
@@ -438,11 +456,11 @@ export function Game({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDone }
               {([1, 2, 3, 4] as const).map((g) => (
                 <button key={g} type="button" role="radio" aria-checked={call.grade === g} aria-disabled={gradeOff ? 'true' : undefined} aria-describedby={gradeOff ? 'pu-why-grade' : undefined}
                   class={`pu-seg__b${call.grade === g ? ' is-on' : ''}`}
-                  onClick={() => { if (gradeOff) return; play('tick', { pitch: 0.8 + g * 0.1 }); setCall({ ...call, grade: g }); }}><bdi dir="ltr">{g}+</bdi></button>
+                  onClick={() => { if (gradeOff) { setAsked('grade'); return; } play('tick', { pitch: 0.8 + g * 0.1 }); setCall({ ...call, grade: g }); }}><bdi dir="ltr">{g}+</bdi></button>
               ))}
             </div>
             {/* wrapped: on a phone the shell lays its own reason out as a flex item of the action bar, which must not reach this one */}
-            {gradeOff && <div class="pu-why"><GuideWhy id="pu-why-grade">{calledSide === 'none' ? t.whyGradeNone : t.whyGradeSide}</GuideWhy></div>}
+            {gradeOff && <div class={gradeWhyShown ? 'pu-why' : 'pu-quiet'}><GuideWhy id="pu-why-grade">{gradeWhy}</GuideWhy></div>}
           </div>
           <p class="pu-note pu-note--dim">{fixL(t.gradeNote)}</p>
         </section>

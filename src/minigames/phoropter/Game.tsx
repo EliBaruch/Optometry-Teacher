@@ -319,12 +319,27 @@ export function Game({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDone }
     ...(single ? {} : { current: 'OU:balance' }),
   });
 
-  // ── the pinned step action of this state: the question to the patient (or the shell's "Go to the left eye")
-  const askStep = single ? (s.duo ? `${single}:duo` : s.jcc === 'axis' ? `${single}:axis` : s.jcc === 'power' ? `${single}:power` : `${single}:sphere`) : 'OU:balance';
-  const askStepId = guide.steps.some((x) => x.id === askStep) ? askStep : undefined;
+  // ── the pinned step action: it always belongs to the CURRENT step of the guide (the one the Next line names).
+  // A question to the patient is pinned only when the step's own tool is set up for it; while the step is done with a
+  // control in the panel (the Sphere dial to fog, the JCC tabs, the Duochrome or Prism switch) there is no competing
+  // primary action and no reason but the step's own.
+  const cur = guide.current;
+  const curKind = cur ? cur.id.slice(cur.id.indexOf(':') + 1) : null;
+  const noCylNow = single !== null && s.lenses[single].cyl === 0;
   const lensAsk = !(single && (s.duo || s.jcc)) && !(!single && s.prism);
-  const action: GuideAction | null = single && guide.handover ? null : {
-    label: askLabel, icon: 'eye', step: askStepId, onPress: ask,
+  const toolReady = (kind: string | null): boolean => {
+    if (!single) return kind === 'balance' && s.prism;
+    if (kind === 'sphere') return !s.jcc && !s.duo;
+    if (kind === 'axis') return s.jcc === (noCylNow ? 'power' : 'axis');
+    if (kind === 'power') return s.jcc === 'power';
+    if (kind === 'duo') return s.duo;
+    return false; // fog: Sphere + is the step; nothing to ask yet
+  };
+  const askStep = !cur ? undefined : cur.id;
+  /** With no step left the question of whatever is set up stays available (quiet: nothing is current). */
+  const askable = !cur || toolReady(curKind);
+  const action: GuideAction | null = (single && guide.handover) || !askable ? null : {
+    label: askLabel, icon: 'eye', step: askStep, onPress: ask,
     blocked: lensAsk && !changedSinceAsk(s) ? t.flashChange : null,
   };
   const secondary: GuideAction = { label: t.readChart, icon: 'eye', onPress: read };
@@ -332,8 +347,8 @@ export function Game({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDone }
   /** A / Enter: press the pinned action, so a blocked question explains itself the same way as a click. */
   const pressAction = () => {
     const b = rootRef.current?.querySelector<HTMLButtonElement>('[data-testid="guide-action"]');
+    // no pinned action = the current step is done with a control in the panel: the shortcut does nothing
     if (b && action) b.click();
-    else ask();
   };
 
   // ── keyboard shortcuts (scoped to the game root)

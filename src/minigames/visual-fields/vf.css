@@ -378,9 +378,12 @@
   .vf__plots .vf-print__foot, .vf-review__plots .vf-print__foot, .vf__plots-key { display: none; }
   .vf__plots { gap: 4px; padding: 2px; }
   .vf__plots-note { font-size: 10px; line-height: 1.25; }
-  /* the pattern list: names only, one line each (the descriptions stay in each tile's title and in the debrief) */
+  /* the pattern list: names only (the descriptions stay in each tile's title and in the debrief), three tiles across so the
+     twelve fit the controls region together */
   .vf-chip__text small { display: none; }
-  .vf-chip { min-height: 34px; }
+  .vf-picker__grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .vf-chip { min-height: 40px; }
+  .vf-chip__text strong { font-size: 10.5px; line-height: 1.12; }
   .vf-printwrap { flex-direction: row; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px; }
   .vf-viewtoggle button { padding: 4px 10px; }
   .vf-console { padding: 10px 12px; gap: 8px; }
@@ -388,9 +391,16 @@
   .vf-section { padding: 10px 12px; }
   .vf-section h3 { margin-bottom: 6px; }
   .vf-picker { gap: 6px; }
-  .vf-picker__grid { gap: 4px; }
-  .vf-chip { padding: 3px 6px 3px 4px; gap: 6px; }
-  .vf-picker__sides { padding-top: 6px; }
+  .vf-picker__grid { gap: 3px; }
+  .vf-chip { padding: 2px 4px 2px 3px; gap: 4px; }
+  .vf-glyph { width: 20px; height: 20px; }
+  .vf-picker__sides { padding-top: 6px; gap: 3px; flex-wrap: nowrap; }
+  .vf-side { position: relative; flex: 1 1 0; min-width: 0; min-height: 40px; padding: 2px 6px 2px 3px; gap: 4px; border-radius: 12px; }
+  .vf-side { font-size: 10.5px; }
+  .vf-side span { min-width: 0; }
+  /* four sides share one row: the anatomical name stays for screen readers, the label and the glyph show */
+  .vf-picker__sides--four .vf-side { padding-inline-end: 3px; }
+  .vf-picker__sides--four .vf-side small { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .vf-path__svg { max-height: 68px; }
   .vf-path { gap: 6px; }
   .vf-path__opts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
@@ -408,16 +418,13 @@
 /* ── a short phone stage (a small phone, or the sandbox frame): the pattern list and the pathway still fit their step ── */
 @container lm-guide (max-width: 720px) and (max-height: 740px) {
   .vf--interpret { --lm-guide-view-share: 27%; }
-  .vf-glyph { width: 22px; height: 22px; }
-  .vf-chip { min-height: 26px; padding: 1px 4px 1px 3px; gap: 4px; }
-  .vf-chip__text strong { font-size: 11px; line-height: 1.12; }
-  .vf-picker__grid { gap: 3px; }
+  .vf-section { padding: 6px 8px; }
+  /* the heading repeats the eye and the step shown by the next-step line above; the group keeps its aria-label */
+  .vf-section h3 { display: none; }
   .vf-picker { gap: 4px; }
-  .vf-section { padding: 7px 10px; }
-  .vf-section h3 { margin-bottom: 4px; }
-  .vf-side { padding: 1px 8px 1px 3px; }
   .vf-picker__sides { padding-top: 4px; }
-  .vf-chip { min-height: 26px; }
   /* the pathway drawing is a second way to pick the same options: it gives its room to the option buttons */
   .vf-path__svg { display: none; }
+  .vf-loc { min-height: 40px; }
+  .vf-loc small { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }

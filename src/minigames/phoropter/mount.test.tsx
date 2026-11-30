@@ -142,9 +142,9 @@ describe('phoropter in the guidance shell', () => {
     const { host, cleanup, next, action, stepBtn, askNow } = await boot(ctx('practice', { findings: astig() }));
     expect(next()).toContain('Fog the eye');
     expect(next()).toContain('Sphere +');
-    // the question is blocked until a lens changes, and says why at the button
-    expect(action()!.getAttribute('aria-disabled')).toBe('true');
-    expect(host.querySelector('[data-testid="guide-why"]')!.textContent).toContain('Change the lens first');
+    // the current step is done with the Sphere dial: no competing question is pinned, and no reason is shown
+    expect(action()).toBeNull();
+    expect(host.querySelector('[data-testid="guide-why"]')).toBeNull();
     // fog: the step is done when the eye IS fogged, not when Sphere + is first pressed
     let presses = 0;
     while (next().includes('Fog the eye') && presses < 16) {
@@ -154,6 +154,8 @@ describe('phoropter in the guidance shell', () => {
       if (presses === 1 && next().includes('Fog the eye')) expect(next()).toContain('Not fogged yet');
     }
     expect(next()).toContain('Unfog to the clearest sphere');
+    // unfog: the question IS the step's action
+    expect(action()!.textContent).toContain('One or two?');
     // unfog: two comparisons
     // (the first "one" is the lens of the last question: change until the question is open)
     for (let i = 0; i < 2; i++) {
@@ -162,25 +164,40 @@ describe('phoropter in the guidance shell', () => {
         await flush(10);
       } while (action()!.getAttribute('aria-disabled') === 'true');
       await askNow();
+      if (i === 0) {
+        // asked, nothing changed since: blocked, and the reason at the button is this step's own
+        expect(next()).toContain('Unfog to the clearest sphere');
+        expect(action()!.getAttribute('aria-disabled')).toBe('true');
+        expect(host.querySelector('[data-testid="guide-why"]')!.textContent).toContain('Change the lens first');
+      }
     }
     expect(next()).toContain('Refine the cylinder axis');
     expect(next()).toContain('Set JCC to Axis');
+    // the step is done with the JCC tabs: no pinned question, no stale reason from the sphere step
+    expect(action()).toBeNull();
+    expect(host.querySelector('[data-testid="guide-why"]')).toBeNull();
     click(byText(host, '.php-tools button', /^Axis$/));
     await flush(10);
     expect(next()).toContain('turn Axis toward the red dot');
+    expect(action()!.textContent).toContain('Flip');
+    expect(action()!.getAttribute('aria-disabled')).toBeNull();
     expect(host.querySelector('.php-jccdots')!.textContent).toMatch(/flip 1 at \d{3}°/);
     await askNow();
     // PHO-1: the axis is done while JCC is still on Axis: the line moves on and names the switch
     expect(next()).toContain('Refine the cylinder power');
     expect(next()).toContain('Set JCC to Power');
+    expect(action()).toBeNull();
     click(byText(host, '.php-tools button', /^Power$/));
     await flush(10);
+    expect(action()!.textContent).toContain('Flip');
     await askNow();
     expect(next()).toContain('Check the endpoint on the duochrome');
     expect(next()).toContain('Turn the Duochrome on');
+    expect(action()).toBeNull();
     click(byText(host, '.php-tools button', 'Duochrome'));
     await flush(10);
     expect(next()).toContain('Red or green?');
+    expect(action()!.textContent).toContain('Red or green?');
     await askNow();
     // hand-over in words; nothing switches by itself
     expect(next()).toContain('Now the left eye');

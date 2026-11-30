@@ -2,7 +2,7 @@ import type { Eye } from '@core';
 import { guideTarget } from '@ui-kit';
 import { Pathway } from './Pathway';
 import { Picker } from './Picker';
-import type { Localisation, Pattern } from './interpret';
+import { FAMILY_SIDES, type Localisation, type Pattern } from './interpret';
 import { useVf } from './useVf';
 
 export interface InterpretPaneProps {
@@ -23,11 +23,15 @@ export interface InterpretPaneProps {
  */
 export function InterpretPane({ eye, picks, loc, practice, showPathway, onPick, onLoc }: InterpretPaneProps) {
   const t = useVf();
+  const fam = picks[eye]?.family;
+  // A family with sides is not named until its side is: that row is then the control the step needs (the shell rings
+  // it and scrolls it into view); before that, and for families without sides, the whole picker is.
+  const sidesShown = !!fam && FAMILY_SIDES[fam].length > 0;
   return (
     <>
-      <div class="vf-section" {...guideTarget(`${eye}:pattern`)}>
+      <div class="vf-section" {...(sidesShown ? {} : guideTarget(`${eye}:pattern`))}>
         <h3>{t.patternOf(eye, t.eyeName[eye])}</h3>
-        <Picker eye={eye} value={picks[eye]} onChange={onPick} />
+        <Picker eye={eye} value={picks[eye]} onChange={onPick} sideTarget={sidesShown ? `${eye}:pattern` : undefined} />
       </div>
       {showPathway && (
         <div class="vf-section vf-section--path" {...guideTarget('loc')}>

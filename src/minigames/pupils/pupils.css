@@ -57,6 +57,9 @@
 .pu-nearpin b { font: 700 0.72rem/1 var(--lm-font-ui); letter-spacing: 0.1em; text-transform: uppercase; color: #fff; }
 .pu-nearpin i { font-style: normal; font-size: 0.66rem; color: #dbe6ff; margin-top: 3px; }
 .pu-viewbar { display: flex; align-items: center; justify-content: space-between; gap: 8px 10px; flex-wrap: wrap; }
+.pu-quiet { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+/* a control that belongs to a later step: the shell's blocked look, no amber */
+.pu-actions-row .lm-btn[aria-disabled='true'] { color: var(--lm-ink-3); background: rgba(255, 255, 255, 0.55); box-shadow: inset 0 0 0 1.5px var(--lm-border-strong); cursor: help; }
 .pu-actions-row { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 .pu-actions-row kbd { margin-inline-start: 4px; }
 /* what just happened (a reading was recorded, a swing counted) or why a button waits: one reserved line, so nothing jumps */

@@ -184,9 +184,10 @@ describe('pupils mount / cleanup', () => {
     document.body.append(host);
     const cleanup = pupils.mount(host, ctxFor('case'), vi.fn());
     await settle();
-    // lights on: Swing light and Near target wait, with the reason beside them
+    // lights on: Swing light and Near target wait for a later step; the reason is kept for screen readers, not shown in amber
     const swing = [...host.querySelectorAll<HTMLButtonElement>('.pu-actions-row button')].find((b) => /Swing light/.test(b.textContent ?? ''))!;
     expect(swing.getAttribute('aria-disabled')).toBe('true');
+    expect(swing.getAttribute('aria-describedby')).toBe('pu-why');
     expect(host.querySelector('#pu-why')!.textContent).toContain('Dim room first');
     click(host, /^dim room$/i);
     await flush();
@@ -195,6 +196,67 @@ describe('pupils mount / cleanup', () => {
     const action = host.querySelector<HTMLButtonElement>('[data-testid="guide-action"]')!;
     expect(action.getAttribute('aria-disabled')).toBe('true');
     expect(host.querySelector('[data-testid="guide-why"]')!.textContent).toContain('Take the near target away');
+    cleanup();
+  });
+
+  it('a control of a later step stays quiet on the first screen; its reason shows when pressed, or when its step is the current one', async () => {
+    const host = document.createElement('div');
+    document.body.append(host);
+    const cleanup = pupils.mount(host, ctxFor('case'), vi.fn());
+    await settle();
+    const reasonShown = () => host.querySelector('.pu-say #pu-why') !== null;
+    const grade1 = () => [...host.querySelectorAll<HTMLButtonElement>('.pu-grades button')][0]!;
+    // step 1 (lights on): no amber reason beside Swing light, Near target or the grades; the reasons stay in the page for aria-describedby
+    expect(host.querySelector('[data-testid="guide-next"]')!.textContent).toContain('Measure both pupils with the room lights on');
+    expect(host.querySelector('.lm-guide__bar [data-testid="guide-why"]')).toBeNull();
+    expect(reasonShown()).toBe(false);
+    expect(host.querySelector('#pu-why')).not.toBeNull();
+    expect(host.querySelector('#pu-why')!.closest('.pu-quiet')).not.toBeNull();
+    expect(host.querySelector('#pu-why-grade')!.closest('.pu-quiet')).not.toBeNull();
+    expect(host.querySelector('#pu-why-grade')!.textContent!.trim()).toBe('Choose the eye with the defect first.');
+    expect(grade1().getAttribute('aria-disabled')).toBe('true');
+    expect(grade1().getAttribute('aria-describedby')).toBe('pu-why-grade');
+    // pressing a blocked control says why, at the control
+    click(host, /Swing light/);
+    await flush();
+    expect(reasonShown()).toBe(true);
+    expect(host.querySelector('.pu-say #pu-why')!.textContent!.trim()).toBe('Swing light and Near target need the dim room: press Dim room first.');
+    expect(host.querySelector('.pu-quiet #pu-why')).toBeNull();
+    // the question ends when the control is free
+    click(host, /^dim room$/i);
+    await flush();
+    expect(reasonShown()).toBe(false);
+    click(host, /^lights on$/i);
+    await flush();
+    expect(reasonShown()).toBe(false);
+    click(host, /^near target/i);
+    await flush();
+    expect(reasonShown()).toBe(true);
+    click(host, /^dim room$/i);
+    await flush();
+    grade1().click();
+    await flush();
+    expect(host.querySelector('.pu-why #pu-why-grade')!.textContent!.trim()).toBe('Choose the eye with the defect first.');
+    expect(host.querySelector('.pu-quiet #pu-why-grade')).toBeNull();
+    cleanup();
+  });
+
+  it('the reason beside the control of the current step is shown whenever that control is blocked (swing in a lit room)', async () => {
+    const host = document.createElement('div');
+    document.body.append(host);
+    const cleanup = pupils.mount(host, ctxFor('case'), vi.fn());
+    await settle();
+    const lock = () => click(host, /^lock o[ds] size$/i);
+    lock(); await flush(); lock(); await flush(); // lights on: both sizes
+    click(host, /^dim room$/i);
+    await flush();
+    lock(); await flush(); lock(); await flush(); // dim room: both sizes
+    expect(host.querySelector('[data-testid="guide-next"]')!.textContent).not.toContain('lights on');
+    click(host, /^lights on$/i);
+    await flush();
+    // the swing step is current and its control is blocked in the lit room: the reason is there, in words
+    expect(host.querySelector('[data-testid="guide-next"]')!.textContent).toMatch(/swing/i);
+    expect(host.querySelector('.pu-say #pu-why')!.textContent).toContain('press Dim room first');
     cleanup();
   });
 

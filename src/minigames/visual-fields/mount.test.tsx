@@ -160,6 +160,10 @@ describe('visual fields mount', () => {
     await flush(30);
     // a family with sides is not named until the side is: no silent default
     expect(next(host)).toContain('Name the pattern in the right eye');
+    // the side row is now the control the step needs (the whole picker is taller than a small phone's controls region)
+    expect(await ringed(host, '.vf-picker__sides[data-guide-current]')).toBeTruthy();
+    expect(host.querySelector('.vf-section[data-guide-current]')).toBeNull();
+    expect(host.querySelector('.vf-picker__sides')!.classList.contains('vf-picker__sides--four')).toBe(false);
     host.querySelector<HTMLButtonElement>('[data-testid="vf-side-left"]')!.click();
     await flush(30);
     expect(next(host)).toContain('Name the pattern in the left eye');
@@ -176,6 +180,30 @@ describe('visual fields mount', () => {
     host.querySelector<HTMLButtonElement>('[data-testid="vf-loc-retro-right"]')!.click();
     await flush(30);
     expect(next(host)).toContain('All steps done');
+    cleanup();
+  });
+
+  it('a family with four sides keeps them in one row, the side row carries the step target, and the long name can break', async () => {
+    const host = document.createElement('div');
+    document.body.append(host);
+    const cleanup = visualFields.mount(host, ctxFor('case'), () => {});
+    await flush(60);
+    await probe(host, 6);
+    click(host, /^Go to the left eye \(OS\)$/);
+    await flush(30);
+    await probe(host, 6);
+    host.querySelector<HTMLButtonElement>('[data-testid="guide-action"]')!.click();
+    await flush(40);
+    const tile = host.querySelector<HTMLButtonElement>('[data-testid="vf-family-quadrantanopia"]')!;
+    expect(tile.textContent).toContain('Quadrant\u00ADanopia');
+    expect(tile.textContent!.replace(/\u00AD/g, '')).toContain('Quadrantanopia');
+    tile.click();
+    await flush(30);
+    const sides = host.querySelector('.vf-picker__sides')!;
+    expect(sides.classList.contains('vf-picker__sides--four')).toBe(true);
+    expect(sides.querySelectorAll('button')).toHaveLength(4);
+    expect(sides.querySelectorAll('button small')).toHaveLength(4); // the anatomical names stay in the page for screen readers
+    expect(await ringed(host, '.vf-picker__sides[data-guide-current]')).toBeTruthy();
     cleanup();
   });
 
