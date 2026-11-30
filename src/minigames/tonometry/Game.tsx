@@ -385,7 +385,7 @@ export function Game({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDone }
   const view = phase === 'prep' ? (
     <PrepView findings={ctx.findings} eye={eye} dye={dyeUi} reduced={reduced} drop={drop} holding={strip.holding} />
   ) : (
-    <section ref={scopeRef} class="tn-scope" dir="ltr" aria-label={t.scopeLabel(eye)}>
+    <section ref={scopeRef} class="tn-scope" dir="ltr" aria-label={t.scopeLabel(eye)} data-centre-err={ui.err.toFixed(2)} data-endpoint={ui.ep} data-cx={ui.cx.toFixed(2)} data-cy={ui.cy.toFixed(2)}>
       {phase === 'measure' && <canvas ref={canvasRef} class="tn-canvas" role="img" aria-label={method === 'goldmann' ? t.canvasGoldmann : t.canvasIcare} />}
       <span class="tn-scope__eye">{eye}</span>
       <span class="tn-vignette" aria-hidden="true" />

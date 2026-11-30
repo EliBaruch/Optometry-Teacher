@@ -60,7 +60,7 @@
 .pu-actions-row { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 .pu-actions-row kbd { margin-inline-start: 4px; }
 /* what just happened (a reading was recorded, a swing counted) or why a button waits: one reserved line, so nothing jumps */
-.pu-say { min-height: 30px; display: grid; align-items: center; min-width: 0; }
+.pu-say { height: 34px; display: grid; align-items: center; min-width: 0; }
 .pu-say__t { margin: 0; display: inline-block; font-size: 0.8rem; line-height: 1.3; color: var(--lm-ink-2); animation: pu-fade 300ms var(--lm-ease-out, ease-out) both; }
 .pu-say__t.is-ok { color: var(--lm-normal); font-weight: 600; }
 .pu-say__t.is-warn { color: #b45309; font-weight: 600; }
@@ -149,7 +149,8 @@
   .pu-actions-row .lm-btn { flex: 1 1 0; min-width: 0; min-height: 36px; --btn-px: 8px; font-size: 0.74rem; }
   /* icons and key hints on those buttons are decoration: a phone has no keyboard and the words stay */
   .pu-actions-row kbd, .pu-actions-row .lm-btn__icon { display: none; }
-  .pu-say { min-height: 26px; }
+  /* two lines of reason fit: the eyes must not jump when a reason appears or goes */
+  .pu-say { height: 46px; }
   .pu-say__t { font-size: 0.74rem; }
   /* the pupil trace is an extra readout, not a step: a phone's view gives its room to the eyes */
   .pu-tracebox { display: none; }

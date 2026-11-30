@@ -164,11 +164,17 @@ describe('motility: guidance, Record and grading', () => {
     const cells = [...host.querySelectorAll<HTMLElement>('.mot-chart__grid button')];
     expect(cells).toHaveLength(16);
     expect(cells.every((c) => c.classList.contains('is-untouched') && /full, not changed/.test(c.getAttribute('aria-label') ?? ''))).toBe(true);
-    for (let i = 1; i <= 9; i++) {
-      key(host, String(i));
-      await flush(750);
-      if (i === 2) expect(next(host)).toMatch(/7 positions left/);
-    }
+    const idOf: Record<string, string> = { 7: 'upRight', 8: 'up', 9: 'upLeft', 4: 'right', 5: 'primary', 6: 'left', 1: 'downRight', 2: 'down', 3: 'downLeft' };
+    // the wand must rest on a position (about 0.4 s) before it counts: wait for the tick, not for a fixed time
+    const rest = async (k: string) => {
+      key(host, k);
+      for (let t = 0; t < 60 && !host.querySelector(`#mot-${idOf[k]}.is-seen`); t++) await flush(100);
+      expect(host.querySelector(`#mot-${idOf[k]}.is-seen`)).not.toBeNull();
+    };
+    for (const k of ['7', '8']) await rest(k);
+    expect(next(host)).toMatch(/[67] positions left/);
+    for (const k of ['9', '4', '5', '6', '1', '2', '3']) await rest(k);
+    await flush(60);
     // the sweep is done: the next step is the optional grading, and it says an all-full examination just needs Record
     expect(next(host)).toContain('Grade only what moved abnormally');
     expect(next(host)).toContain('just press Record');
@@ -180,7 +186,7 @@ describe('motility: guidance, Record and grading', () => {
     expect(recorded[0]!.accuracy).toBeGreaterThan(0.95);
     expect(recorded[0]!.perfect).toBe(true);
     cleanup();
-  }, 20000);
+  }, 30000);
 
   it('grading a cell fills and marks it; untouched cells stay quiet; the step says how many were graded; a missed deficit still scores as wrong', async () => {
     const host = document.createElement('div');

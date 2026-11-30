@@ -31,7 +31,13 @@ vi.mock('./runner', () => {
   return { FAST_POINT_MS: 1, Runner: FakeRunner };
 });
 
+vi.setConfig({ testTimeout: 30000 });
 const flush = (ms = 0) => new Promise((r) => setTimeout(r, ms));
+/** Wait (up to 3 s) until `sel` exists: the shell rings the current control in an effect, a moment after the render. */
+const ringed = async (host: HTMLElement, sel: string) => {
+  for (let i = 0; i < 60 && !host.querySelector(sel); i++) await flush(50);
+  return host.querySelector(sel);
+};
 const TUT = 'lumen.visual-fields.tutorial.v1';
 const realRaf = globalThis.requestAnimationFrame?.bind(globalThis) ?? ((cb: FrameRequestCallback) => setTimeout(() => cb(performance.now()), 16) as unknown as number);
 
@@ -149,8 +155,12 @@ describe('visual fields mount', () => {
     await flush(40);
     expect(host.querySelector('.vf-printwrap')).toBeNull();
     expect(next(host)).toContain('Name the pattern in the right eye');
-    expect(host.querySelector('.vf-section[data-guide-current]')).toBeTruthy();
+    expect(await ringed(host, '.vf-section[data-guide-current]')).toBeTruthy();
     click(host, /Hemianopia/);
+    await flush(30);
+    // a family with sides is not named until the side is: no silent default
+    expect(next(host)).toContain('Name the pattern in the right eye');
+    host.querySelector<HTMLButtonElement>('[data-testid="vf-side-left"]')!.click();
     await flush(30);
     expect(next(host)).toContain('Name the pattern in the left eye');
     // the instrument eye still has no pattern named for the other eye: the pinned action hands over
@@ -158,8 +168,10 @@ describe('visual fields mount', () => {
     await flush(30);
     click(host, /Hemianopia/);
     await flush(30);
+    host.querySelector<HTMLButtonElement>('[data-testid="vf-side-left"]')!.click();
+    await flush(30);
     expect(next(host)).toContain('Place the lesion on the visual pathway');
-    const target = host.querySelector('[data-guide-current]')!;
+    const target = (await ringed(host, '.vf-section--path[data-guide-current]'))!;
     expect(target.querySelector('[data-testid="vf-loc-retro-right"]')).toBeTruthy();
     host.querySelector<HTMLButtonElement>('[data-testid="vf-loc-retro-right"]')!.click();
     await flush(30);

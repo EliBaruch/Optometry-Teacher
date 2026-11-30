@@ -140,6 +140,8 @@
   .tn-keys { display: none; }
   .tn-step { padding: 8px 10px; gap: 10px; }
   .tn-step p { font-size: 0.76rem; margin-bottom: 4px; }
+  /* each card's explanation repeats the next-step line above it word for word; on a phone the card keeps its controls */
+  .tn-step__more { display: none; }
   .tn-step .lm-btn { min-height: 40px; }
   .tn-gauge { margin: 4px 0 2px; }
   .tn-gauge__word { margin-bottom: 4px; }

@@ -83,14 +83,14 @@ export function PrepSteps(p: PrepStepsProps) {
         <span class="tn-step__n">{p.numbed ? <Icon name="check" /> : '1'}</span>
         <div>
           <h4>{t.numbTitle}</h4>
-          <p>{p.numbed ? t.instilled : t.numbBody}</p>
+          <p class={p.numbed ? undefined : 'tn-step__more'}>{p.numbed ? t.instilled : t.numbBody}</p>
         </div>
       </div>
       <div class={`tn-step ${!p.numbed ? 'is-locked' : p.dye > 0.15 ? 'is-done' : 'is-now'}`} {...guideTarget('dye')}>
         <span class="tn-step__n">2</span>
         <div>
           <h4>{t.stripTitle}</h4>
-          <p>{t.stripBody}</p>
+          <p class="tn-step__more">{t.stripBody}</p>
           <div class="tn-gauge" dir="ltr" role="meter" aria-label={t.dyeMeter} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(p.dye * 100)}>
             <span class="tn-gauge__band" style={{ left: `${DYE_BAND.lo * 100}%`, width: `${(DYE_BAND.hi - DYE_BAND.lo) * 100}%` }} />
             <span class="tn-gauge__fill" style={{ width: `${p.dye * 100}%` }} />

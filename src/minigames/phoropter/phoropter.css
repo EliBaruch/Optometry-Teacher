@@ -198,7 +198,7 @@
 .php-dial.is-disabled .php-dial__value { color: var(--lm-muted);  }
 .php-dial__value { font-size: 1.3rem !important; }
 .php-dial--lg .php-dial__value { font-size: 1.5rem !important; }
-.php-dial__steps { display: flex; gap: 5px; flex: none; }
+.php-dial__steps { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; flex: none; max-width: 100%; }
 .php-step {
   min-width: 40px; height: 34px; padding: 0 8px; border: 0; border-radius: 10px; cursor: pointer; touch-action: manipulation;
   font: 700 1.1rem/1 var(--lm-font-num) !important; color: var(--lm-ivory, var(--lm-ink)) !important;
@@ -206,7 +206,7 @@
   transition: transform var(--lm-dur-fast) var(--lm-ease-out), background var(--lm-dur-ui) var(--lm-ease-out);
 }
 .php-step:hover:not(:disabled) { background: rgba(34, 87, 240, 0.12); }
-.php-step--fine { min-width: 34px; font-size: 0.78rem !important; color: var(--lm-muted) !important; box-shadow: inset 0 0 0 1px rgba(10, 22, 51, 0.14); }
+.php-step--fine { min-width: 30px; padding: 0 4px; font-size: 0.74rem !important; color: var(--lm-muted) !important; box-shadow: inset 0 0 0 1px rgba(10, 22, 51, 0.14); }
 .php-step:active:not(:disabled) { transform: scale(0.94); background: rgba(34, 87, 240, 0.22); }
 .php-step:disabled { opacity: 0.4; cursor: default; }
 .php-step:focus-visible { outline: 2px solid var(--lm-gold); outline-offset: 2px; }
@@ -242,6 +242,7 @@
   flex-basis: 100%; display: flex; align-items: center; justify-content: center; gap: 6px; margin: 0;
   font: 600 0.76rem/1.3 var(--lm-font-ui); color: var(--lm-ink-2);
 }
+.php-jccdots.is-off { visibility: hidden; } /* an empty readout holding its row, not an instruction */
 .php-jccdots i { width: 9px; height: 9px; border-radius: 50%; background: #e11d48; box-shadow: 0 0 5px rgba(225, 29, 72, 0.7); flex: none; }
 
 /* both eyes together (optional binocular balance) */
@@ -370,7 +371,14 @@
   /* the refractor head only repeats the dials (and the red dot, written out in the cross-cylinder line) */
   .php-head { display: none; }
   .php-slip { font-size: 0.68rem; padding: 4px 12px; gap: 2px 8px; }
-  .php-dials { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  /* one column, in the order the steps use them: sphere, then the switches, then axis and cylinder,
+     so every step's controls sit together (duochrome = sphere + switch; axis = switch + axis) */
+  .php-dials { display: contents; }
+  .php-dialwrap:nth-child(1) { order: 1; }
+  .php-tools { order: 2; }
+  .php-dialwrap:nth-child(3) { order: 3; }
+  .php-dialwrap:nth-child(2) { order: 4; }
+  .php-ou, .php-balance { order: 5; }
   .php-dialwrap { justify-items: stretch; padding: 2px; }
   .php-dial { flex-direction: row; gap: 10px; width: 100%; }
   .php-dial__meta { flex: 1; align-items: flex-start; text-align: start; }
@@ -388,6 +396,15 @@
   .php-challenge__opts, .php-result__eyes { grid-template-columns: 1fr; }
   .php-opt { min-height: 40px; padding: 6px 10px; }
   .php-tut__card, .php-debrief__card { padding: 18px 16px 14px; }
+}
+/* a laptop at 1280×720: a smaller refractor head and knobs keep the dials and switches in view together */
+@container lm-guide (min-width: 721px) and (max-height: 760px) {
+  .php-head { height: 88px; }
+  .php-dial { gap: 4px; }
+  .php-dial--lg .php-dial__knob { width: 70px; height: 70px; }
+  .php-dial__knob { width: 60px; height: 60px; }
+  .php-dial--lg .php-dial__value, .php-dial__value { font-size: 1.2rem !important; }
+  .php-step { height: 32px; }
 }
 @container lm-guide (max-width: 720px) and (max-height: 640px) {
   .php-patient__avatar { display: none; }

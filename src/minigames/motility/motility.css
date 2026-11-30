@@ -7,6 +7,8 @@
 /* phone split (view above, controls under): the sweep needs the stage, grading needs the charts */
 .mot-root.is-grade { --lm-guide-view-share: 34%; }
 .mot-root--conv { --lm-guide-view-share: 52%; }
+/* a small phone (375 x 667): grading gets a little more of the height */
+@media (max-height: 700px) { .mot-root.is-grade { --lm-guide-view-share: 26%; } }
 .mot-root :focus-visible { outline: 2px solid var(--lm-brand-600); outline-offset: 2px; }
 .mot-num { font-family: var(--lm-font-num, sans-serif); font-variant-numeric: tabular-nums; }
 .mot-eyebrow { margin: 0; font: 700 var(--lm-fs-2xs, 11px)/1.2 var(--lm-font-ui); letter-spacing: 0.14em; text-transform: uppercase; color: var(--lm-ink-3); }
@@ -242,9 +244,11 @@
   .mot-planwrap { height: 170px; }
   .mot-card--tut { padding: 14px 16px; } .mot-card--tut .mot-card__title { font-size: 1rem; } .mot-card--tut .mot-card__body { font-size: 0.82rem; line-height: 1.4; }
 }
-/* short stages (a laptop at 1280x720, a small phone): a little tighter, same content */
-@container lm-guide (max-height: 660px) {
-  .mot-cellc { min-height: 34px; height: auto; }
-  .mot-g { min-height: 36px; }
+/* a small phone (375 x 667, or the sandbox on one): tighter charts and grade buttons, same content */
+@container lm-guide (max-width: 720px) and (max-height: 700px) {
+  .mot-cellc { min-height: 28px; height: 28px; font-size: 0.9rem; border-radius: 9px; }
+  .mot-chart__grid { gap: 2px; padding: 3px; }
+  .mot-chart__t { margin-bottom: 0; }
+  .mot-g { min-height: 32px; }
   .mot-ruler__track { height: 56px; }
 }

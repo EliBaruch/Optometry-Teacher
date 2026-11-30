@@ -17,6 +17,8 @@ import { iso, slT, type SlStrings } from './strings';
 const TUT_KEY = 'lumen.fluorescein.tutorial.v1';
 const TUT_KEYS = [['D', 'B'], ['C', 'Y'], ['T']];
 const MAX_READS = 3;
+/** Longest frame gap (s) counted as time spent looking. */
+const LOOK_DT_MAX = 0.25;
 
 interface Toast { text: string; tone: 'good' | 'warn' | 'bad' | 'info'; key: number }
 interface Timer { running: boolean; t0: number }
@@ -239,7 +241,9 @@ export function Fluorescein({ ctx, done }: { ctx: MiniGameContext; done: MiniGam
     let lastClock = 0;
     const loop = (now: number) => {
       raf = requestAnimationFrame(loop);
-      const dt = Math.min(0.06, (now - last) / 1000);
+      // Time spent looking counts in real time, so a slow device examines as fast as a quick one;
+      // the cap only keeps a pause (a hidden tab) from counting.
+      const seen = Math.max(0, Math.min(LOOK_DT_MAX, (now - last) / 1000));
       last = now;
       const s = S.current;
       const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -250,7 +254,7 @@ export function Fluorescein({ ctx, done }: { ctx: MiniGameContext; done: MiniGam
       // view time under cobalt + barrier with dye spread
       if (!s.busy && s.cobalt && s.barrier && s.spreadAt[e] >= 0 && now - s.spreadAt[e] > 1600) {
         const fe = s.eyes[e];
-        if (fe.viewed < VIEW_SECONDS + 1) { fe.viewed += dt; if (fe.viewed >= VIEW_SECONDS && fe.viewed - dt < VIEW_SECONDS) { setEyes({ OD: { ...s.eyes.OD }, OS: { ...s.eyes.OS } }); sfx('sparkle', 1.2, 0.35); say(t.glows, 'good'); } }
+        if (fe.viewed < VIEW_SECONDS + 1) { fe.viewed += seen; if (fe.viewed >= VIEW_SECONDS && fe.viewed - seen < VIEW_SECONDS) { setEyes({ OD: { ...s.eyes.OD }, OS: { ...s.eyes.OS } }); sfx('sparkle', 1.2, 0.35); say(t.glows, 'good'); } }
       }
       let elapsedS = 0;
       if (tm.t0 > 0) elapsedS = Math.max(0, (now - tm.t0) / 1000);
@@ -428,7 +432,7 @@ export function Fluorescein({ ctx, done }: { ctx: MiniGameContext; done: MiniGam
             onWheel={(e) => { if (busy) return; e.preventDefault(); const i = MAGS.indexOf(S.current.mag) + (e.deltaY < 0 ? 1 : -1); if (i >= 0 && i < 3) setMag(MAGS[i]!); }}
           />
           <div class="sl-hud" dir="ltr">
-            <span>{mag}×</span><i /><span>{cobalt ? t.cobaltHud : t.whiteHud}</span>{barrier && <><i /><span>{t.barrierHud}</span></>}
+            <bdi class="sl-num">{`${mag}×`}</bdi><i /><span>{cobalt ? t.cobaltHud : t.whiteHud}</span>{barrier && <><i /><span>{t.barrierHud}</span></>}
           </div>
           <span class="sl-ocular__eye" aria-hidden="true">{eye}</span>
           {(running || lastRead !== undefined) && (
@@ -443,7 +447,7 @@ export function Fluorescein({ ctx, done }: { ctx: MiniGameContext; done: MiniGam
         <div class="sl-side__mag">
           <span class="sl-sec__t" dir={dir}>{t.magnification}</span>
           <div class="sl-seg sl-seg--sm sl-seg--vert" role="radiogroup" aria-label={t.magnification} dir="ltr">
-            {[...MAGS].reverse().map((m) => <button key={m} type="button" role="radio" aria-checked={mag === m} class={`sl-seg__b${mag === m ? ' is-on' : ''}`} disabled={busy} onClick={() => setMag(m)}>{m}×</button>)}
+            {[...MAGS].reverse().map((m) => <button key={m} type="button" role="radio" aria-checked={mag === m} class={`sl-seg__b${mag === m ? ' is-on' : ''}`} disabled={busy} onClick={() => setMag(m)}><bdi class="sl-num">{`${m}×`}</bdi></button>)}
           </div>
         </div>
       </div>

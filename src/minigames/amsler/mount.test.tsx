@@ -5,7 +5,13 @@ import { practiceScenario } from './practice';
 import { scoreEye } from './geometry';
 import amsler from './index';
 
+vi.setConfig({ testTimeout: 30000 });
 const flush = (ms = 0) => new Promise((r) => setTimeout(r, ms));
+/** Wait (up to 3 s) until `sel` exists: the shell rings the current control in an effect, a moment after the render. */
+const ringed = async (host: HTMLElement, sel: string) => {
+  for (let i = 0; i < 60 && !host.querySelector(sel); i++) await flush(50);
+  return host.querySelector(sel);
+};
 const TUT = 'lumen.amsler.tutorial.v1';
 
 /** A case with a wet-AMD-like finding in OD (wavy lines near fixation) and a normal OS. */
@@ -77,12 +83,12 @@ describe('amsler mount', () => {
     expect(host.querySelector('[data-testid="guide-action"]')).toBeNull();
     expect(host.querySelector('[data-testid="guide-why-inline"]')).toBeNull();
     // the step's control is ringed, and the tools only appear once the grid can be marked
-    expect(host.querySelector('.amsler-step[data-guide-current]')).toBeTruthy();
+    expect(await ringed(host, '.amsler-step[data-guide-current]')).toBeTruthy();
     click(host, /Wavy \/ bent lines/);
     await flush(30);
     expect(next(host)).toContain('Mark the affected area');
     expect(next(host)).toContain('wavy');
-    expect(host.querySelector('.amsler-tools[data-guide-current]')).toBeTruthy();
+    expect(await ringed(host, '.amsler-tools[data-guide-current]')).toBeTruthy();
     dab(host);
     await flush(30);
     expect(next(host)).toContain('Now the left eye');

@@ -26,7 +26,9 @@ import { describeSign, MENU, REGION_IDS, regionLabel, signLabel, type RegionId }
 const TUT_KEY = 'lumen.slit-lamp.tutorial.v1';
 const TUT_KEYS = [['1', '2', '3', '4', '5'], ['←', '↑', '↓', '→'], ['T', 'E']];
 
-const SPEED = 0.55; // window-widths per second at full stick
+const SPEED = 0.55;
+/** Longest frame gap (s) counted as time spent looking. */
+const LOOK_DT_MAX = 0.25; // window-widths per second at full stick
 /** Seconds of a qualifying view that count the palpebral (lower lid down) and tarsal (upper lid everted) conjunctiva as examined. */
 export const LID_SECONDS = 1.0;
 /** Steps examined on the globe itself: they cannot be done while the upper lid is everted (the patient looks down). */
@@ -238,6 +240,9 @@ export function SlitLamp({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDo
     const loop = (now: number) => {
       raf = requestAnimationFrame(loop);
       const dt = Math.min(0.06, (now - last) / 1000);
+      // Time spent looking counts in real time, so a slow device examines as fast as a quick one;
+      // the cap only keeps a pause (a hidden tab) from counting. Motion keeps the short step above.
+      const seen = Math.max(0, Math.min(LOOK_DT_MAX, (now - last) / 1000));
       last = now;
       const s = S.current;
       const d = s.d;
@@ -264,7 +269,7 @@ export function SlitLamp({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDo
         for (const r of REGION_IDS) {
           if (regionActive(r, s.setting, s.pan.x, s.pan.y)) {
             const before = cov[r];
-            cov[r] = before + dt;
+            cov[r] = before + seen;
             if (before < COVER_SECONDS[r] && cov[r] >= COVER_SECONDS[r]) {
               sfx('sparkle', 1.1, 0.35);
               say(t.regionDone(regionLabel(r, locale)), 'good');
@@ -277,7 +282,7 @@ export function SlitLamp({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDo
         const half = windowMm(s.setting.mag) / 2;
         const tick = (key: keyof LidLook, name: string) => {
           const before = look[key];
-          look[key] = before + dt;
+          look[key] = before + seen;
           if (before < LID_SECONDS && look[key] >= LID_SECONDS) {
             sfx('sparkle', 1.1, 0.35);
             say(t.regionDone(name), 'good');
@@ -540,7 +545,7 @@ export function SlitLamp({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDo
           />
           <i class="sl-reticle" aria-hidden="true" />
           <div class="sl-hud" dir="ltr" aria-live="off">
-            <span>{setting.mag}×</span><i /><span>{techL(tech)}{tech === 'section' || tech === 'broad' ? ` ${fmtWidth(setting.widthMm, t.diffuser)}` : tech === 'conical' ? ' 1×1 mm' : ''}</span><i /><span>{Math.abs(setting.angle)}°</span>
+            <bdi class="sl-num">{`${setting.mag}×`}</bdi><i /><span>{techL(tech)}{tech === 'section' || tech === 'broad' ? ` ${fmtWidth(setting.widthMm, t.diffuser)}` : tech === 'conical' ? ' 1×1 mm' : ''}</span><i /><span>{Math.abs(setting.angle)}°</span>
             {setting.lightsOff && <><i /><span>{t.darkRoom}</span></>}
           </div>
           <span class="sl-ocular__eye" aria-hidden="true">{eye}</span>
@@ -556,7 +561,7 @@ export function SlitLamp({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDo
         <div class="sl-side__mag" {...guideTarget(...need('lids', 'conj', 'cornea', 'chamber', 'iris', 'lens'))}>
           <span class="sl-sec__t" dir={dir}>{t.magnification}</span>
           <div class="sl-seg sl-seg--sm sl-seg--vert" role="radiogroup" aria-label={t.magnification} dir="ltr">
-            {[...MAGS].reverse().map((m) => <button key={m} type="button" role="radio" aria-checked={setting.mag === m} class={`sl-seg__b${setting.mag === m ? ' is-on' : ''}`} disabled={busy} onClick={() => pickMag(m)}>{m}×</button>)}
+            {[...MAGS].reverse().map((m) => <button key={m} type="button" role="radio" aria-checked={setting.mag === m} class={`sl-seg__b${setting.mag === m ? ' is-on' : ''}`} disabled={busy} onClick={() => pickMag(m)}><bdi class="sl-num">{`${m}×`}</bdi></button>)}
           </div>
         </div>
       </div>
@@ -603,6 +608,25 @@ export function SlitLamp({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDo
               : null
       }
     >
+      {/* in examination order: the lids first, then the beam, then the room and the filter */}
+      <section class="sl-sec sl-sec--row sl-sec--lids">
+        <div class="sl-sub sl-sub--half" {...guideTarget(...upperIds)}>
+          <h4 class="sl-sec__t">{t.upperLid}</h4>
+          <div class="sl-seg sl-seg--sm sl-seg--wide" role="radiogroup" aria-label={t.upperLid} aria-describedby={lidFirst ? whyLid : undefined}>
+            <button type="button" role="radio" aria-checked={!setting.lidEverted} class={`sl-seg__b${!setting.lidEverted ? ' is-on' : ''}`} disabled={busy} onClick={() => setting.lidEverted && toggleEvert()}>{t.lidInPlace}</button>
+            <button type="button" role="radio" aria-checked={!!setting.lidEverted} class={`sl-seg__b${setting.lidEverted ? ' is-on' : ''}`} disabled={busy} onClick={() => !setting.lidEverted && toggleEvert()} title={`${t.lidEverted} (U)`}>{t.lidEverted}</button>
+          </div>
+        </div>
+        <div class="sl-sub sl-sub--half" {...guideTarget(...need('conj'))}>
+          <h4 class="sl-sec__t">{t.lowerLid}</h4>
+          <div class="sl-seg sl-seg--sm sl-seg--wide" role="radiogroup" aria-label={t.lowerLid}>
+            <button type="button" role="radio" aria-checked={!setting.lidDown} class={`sl-seg__b${!setting.lidDown ? ' is-on' : ''}`} disabled={busy} onClick={() => setting.lidDown && toggleLid()}>{t.lidInPlace}</button>
+            <button type="button" role="radio" aria-checked={!!setting.lidDown} class={`sl-seg__b${setting.lidDown ? ' is-on' : ''}`} disabled={busy} onClick={() => !setting.lidDown && toggleLid()} title={`${t.lidDrawnDown} (V)`}>{t.lidDrawnDown}</button>
+          </div>
+        </div>
+        {lidFirst && <GuideWhy id={whyLid} class="sl-why sl-why--full">{t.whyEverted}</GuideWhy>}
+      </section>
+
       <section class="sl-sec">
         <h4 class="sl-sec__t">{t.beam}</h4>
         <div class="sl-presets" role="radiogroup" aria-label={t.techniqueAria} {...guideTarget(...need('lids', 'cornea', 'vh', 'chamber', 'iris', 'lens'), ...(lidFirst || filterFirst ? [] : [`${eye}:tarsal`]))}>
@@ -644,24 +668,6 @@ export function SlitLamp({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDo
           </div>
           {filterFirst && <GuideWhy id={whyFilter} class="sl-why">{t.whyCobalt}</GuideWhy>}
         </div>
-      </section>
-
-      <section class="sl-sec sl-sec--row sl-sec--lids">
-        <div class="sl-sub sl-sub--half" {...guideTarget(...upperIds)}>
-          <h4 class="sl-sec__t">{t.upperLid}</h4>
-          <div class="sl-seg sl-seg--sm sl-seg--wide" role="radiogroup" aria-label={t.upperLid} aria-describedby={lidFirst ? whyLid : undefined}>
-            <button type="button" role="radio" aria-checked={!setting.lidEverted} class={`sl-seg__b${!setting.lidEverted ? ' is-on' : ''}`} disabled={busy} onClick={() => setting.lidEverted && toggleEvert()}>{t.lidInPlace}</button>
-            <button type="button" role="radio" aria-checked={!!setting.lidEverted} class={`sl-seg__b${setting.lidEverted ? ' is-on' : ''}`} disabled={busy} onClick={() => !setting.lidEverted && toggleEvert()} title={`${t.lidEverted} (U)`}>{t.lidEverted}</button>
-          </div>
-        </div>
-        <div class="sl-sub sl-sub--half" {...guideTarget(...need('conj'))}>
-          <h4 class="sl-sec__t">{t.lowerLid}</h4>
-          <div class="sl-seg sl-seg--sm sl-seg--wide" role="radiogroup" aria-label={t.lowerLid}>
-            <button type="button" role="radio" aria-checked={!setting.lidDown} class={`sl-seg__b${!setting.lidDown ? ' is-on' : ''}`} disabled={busy} onClick={() => setting.lidDown && toggleLid()}>{t.lidInPlace}</button>
-            <button type="button" role="radio" aria-checked={!!setting.lidDown} class={`sl-seg__b${setting.lidDown ? ' is-on' : ''}`} disabled={busy} onClick={() => !setting.lidDown && toggleLid()} title={`${t.lidDrawnDown} (V)`}>{t.lidDrawnDown}</button>
-          </div>
-        </div>
-        {lidFirst && <GuideWhy id={whyLid} class="sl-why sl-why--full">{t.whyEverted}</GuideWhy>}
       </section>
     </GuideShell>
   );

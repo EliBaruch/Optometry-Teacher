@@ -36,7 +36,7 @@
 .sl-reticle::after { top: 8px; left: 0; height: 1px; width: 18px; }
 .sl-hud { position: absolute; left: 50%; top: 5.5%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 4px 12px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.18); backdrop-filter: blur(6px); font: 600 0.72rem/1 var(--lm-font-num); letter-spacing: 0.06em; color: var(--sl-gold); white-space: nowrap; pointer-events: none; }
 .sl-hud i { width: 3px; height: 3px; border-radius: 50%; }
-.sl-pos { position: absolute; right: 9%; bottom: 8%; font: 500 0.66rem/1 var(--lm-font-num); color: rgba(255, 255, 255, 0.5); pointer-events: none; }
+.sl-pos { position: absolute; right: 16%; bottom: 13%; font: 500 0.66rem/1 var(--lm-font-num); color: rgba(255, 255, 255, 0.5); pointer-events: none; }
 .sl-toast { position: absolute; left: 50%; top: 13%; transform: translateX(-50%); width: max-content; max-width: 78%; padding: 9px 14px; border-radius: 14px; font-size: 0.82rem; line-height: 1.4; text-align: center; color: var(--lm-ink); z-index: 5; pointer-events: none; backdrop-filter: blur(10px); box-shadow: 0 14px 40px -12px rgba(10, 22, 51, 0.3); animation: sl-toast-in 320ms var(--lm-ease-out) both; }
 .sl-toast--warn { border-color: rgba(251, 191, 36, 0.6); }
 .sl-toast--bad { border-color: rgba(244, 63, 94, 0.65); }
@@ -300,7 +300,7 @@
 .sl-side .sl-sec__t { margin: 0; text-align: center; }
 .sl-seg--vert { flex-direction: column; border-radius: 18px; }
 .sl-seg--vert .sl-seg__b { width: 100%; min-width: 52px; }
-.sl-ocular__eye { position: absolute; top: 9%; left: 9%; font: 700 1.05rem/1 var(--lm-font-num); letter-spacing: 0.06em; color: rgba(255, 255, 255, 0.72); pointer-events: none; }
+.sl-ocular__eye { position: absolute; top: 14%; left: 19%; font: 700 1.05rem/1 var(--lm-font-num); letter-spacing: 0.06em; color: rgba(255, 255, 255, 0.72); pointer-events: none; }
 .sl-dialwrap { display: flex; }
 /* ── controls (inside the shell's scrolling panel) ── */
 .sl-sub { display: flex; flex-direction: column; min-width: 0; }
@@ -337,6 +337,13 @@
   .sl-debrief__cols { grid-template-columns: 1fr; }
   .sl-card { padding: 18px 18px 14px; }
   .sl-pat { padding: 2px; }
+  /* a small eyepiece: the readouts on it shrink so they stay inside the circle (they repeat the controls) */
+  .sl-hud { gap: 5px; padding: 3px 8px; font-size: 0.6rem; letter-spacing: 0.02em; top: 7%; }
+  .sl-pos { font-size: 0.56rem; right: 14%; bottom: 12%; }
+  .sl-ocular__eye { font-size: 0.85rem; }
+  .sl-toast { max-width: 88%; padding: 6px 10px; font-size: 0.74rem; }
 }
 /* Hebrew: tracked capitals look wrong on Hebrew letters */
 :lang(he) .sl-root .sl-sec__t, :lang(he) .sl-root .sl-eyebrow { letter-spacing: 0; }
+/* magnifications and other Latin readouts read left to right in both editions ("16×", never "×16") */
+.sl-num, .sl-hud, .sl-pos, .sl-seg--vert .sl-seg__b { direction: ltr; unicode-bidi: isolate; }

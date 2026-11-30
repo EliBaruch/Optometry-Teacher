@@ -80,6 +80,7 @@
 .cvt-chip:active { transform: scale(0.97); }
 .cvt-chip.is-on { color: #fff !important; background: var(--lm-accent-gradient); box-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.45), 0 4px 12px -4px rgba(34, 87, 240, 0.55); }
 .cvt-chip__arrow { font-size: 1rem; line-height: 1; }
+.cvt-chip__short { display: none; }
 
 /* prism bar widget */
 .cvt-prism { display: grid; gap: 7px; padding: 8px 10px 10px; border-radius: 18px; background: rgba(255, 255, 255, 0.55); box-shadow: inset 0 0 0 1px var(--lm-border); }
@@ -153,9 +154,15 @@
   .cvt-tools { gap: 4px; flex-wrap: nowrap; } .cvt-tools .lm-btn { flex: 1 1 auto; --btn-px: 6px; min-height: 40px; font-size: 0.74rem; min-width: 0; }
   /* the arrows and icons on the cover buttons are decoration: the words stay (a small stage gives the room to the names) */
   .cvt-tools svg { display: none; }
-  .cvt-chip { min-height: 34px; }
-  .cvt-prism { padding: 6px 10px 8px; gap: 5px; }
-  .cvt-prism__row--bases { grid-template-columns: 1fr 1fr; }
+  .cvt-chip { min-height: 32px; padding: 0 8px; font-size: 0.72rem; }
+  /* the question above the chips and the prism bar's title repeat the step's own line: a phone's controls give their room to the controls */
+  .cvt-sec > .cvt-eyebrow, .cvt-prism__top .cvt-eyebrow { display: none; }
+  /* base chips: BO / BI / BU / BD (each keeps its full name for a screen reader and on hover); the readout and the eye switch share a row */
+  .cvt-chip__long { display: none; } .cvt-chip__short { display: inline; }
+  .cvt-prism { grid-template-columns: auto 1fr; grid-template-areas: 'top eye' 'track track' 'bases bases'; row-gap: 4px; column-gap: 10px; align-items: center; padding: 6px 10px 8px; }
+  .cvt-prism__top { grid-area: top; } .cvt-prism__track { grid-area: track; } .cvt-prism__row--eye { grid-area: eye; justify-content: flex-end; }
+  .cvt-prism__row--bases { grid-area: bases; grid-template-columns: repeat(4, 1fr); }
+  .cvt-prism__row--bases .cvt-chip { justify-content: center; gap: 3px; padding: 0 4px; }
   .cvt-prism__read { font-size: 1.25rem; }
   .cvt-deb { grid-template-columns: 1fr; }
   .cvt-overlay { padding: 10px; } .cvt-card { padding: 16px; gap: 8px; }

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { EYES, otherEye, type Eye, type MiniGameContext, type MiniGameDone, type MiniGameResult, type SfxId } from '@core';
-import { GuideShell, Kbd, buildGuide, guideDir, guideStrings, useHowTo, useRecordOnce, type GuideAction, type GuideStepInput } from '@ui-kit';
+import { GuideShell, Kbd, buildGuide, guideDir, guideStrings, revealInScroll, useHowTo, useRecordOnce, type GuideAction, type GuideStepInput } from '@ui-kit';
 import { Bowl, type BowlLiveRef } from './Bowl';
 import { Console } from './Console';
 import { InterpretPane } from './Panes';
@@ -9,7 +9,7 @@ import { Review } from './Review';
 import { Tutorial } from './Tutorial';
 import type { EyeWork, VfScores } from './types';
 import { livePlotSize, readPlotSize, useBox } from './usePrintSize';
-import { localise, patternOf, type Localisation, type Pattern } from './interpret';
+import { FAMILY_SIDES, localise, patternOf, type Localisation, type Pattern } from './interpret';
 import { grid242, pointKey, type FieldPoint } from './model';
 import { makeResponder, MAX_DB, type Responder, type TestMode } from './patient';
 import { reportFor, fieldOf } from './report';
@@ -21,6 +21,9 @@ import { classifyScore, localisationScore, MIN_POINTS, scoreExam, techniqueScore
 type Phase = 'test' | 'interpret' | 'debrief';
 
 const TUT_KEY = 'lumen.visual-fields.tutorial.v1';
+
+/** A pattern is named when its family is chosen and, for a family with sides, the side too. */
+const patternDone = (p: Pattern | null): boolean => !!p && (FAMILY_SIDES[p.family].length === 0 || !!p.side);
 
 export interface GameProps {
   ctx: MiniGameContext;
@@ -75,7 +78,7 @@ export function Game({ ctx, done }: GameProps) {
   const [examTime, setExamTime] = useState(0);
   const timers = useRef<number[]>([]);
   const stage = useBox(rootRef);
-  const plotsBox = useBox(plotsRef);
+  const plotsBox = useBox(plotsRef, phase);
   const printSize = phase === 'test' ? livePlotSize(stage) : readPlotSize(plotsBox);
 
   const play = (id: SfxId, opts?: { volume?: number; pitch?: number }) => {
@@ -310,19 +313,34 @@ export function Game({ ctx, done }: GameProps) {
     })),
     ...EYES.map((e): GuideStepInput => ({
       id: `${e}:pattern`, eye: e, label: t.stepPattern(t.eyeName[e]), detail: waiting ? t.detailPatternWait : t.detailPattern,
-      done: !!picks[e], value: picks[e] ? t.famLabel[picks[e]!.family] : undefined,
+      done: patternDone(picks[e]), value: patternDone(picks[e]) ? t.famLabel[picks[e]!.family] : undefined,
     })),
     { id: 'loc', label: t.stepLoc, detail: waiting ? t.detailLocWait : t.detailLoc, done: !!loc, value: loc ? t.locLabel[loc] : undefined },
   ];
   // Guidance follows the eye on the instrument while it still has work in this phase; else it points at the other eye.
-  const openHere = (e: Eye) => (phase === 'test' ? counts[e] < MIN_POINTS : !picks[e]);
+  const openHere = (e: Eye) => (phase === 'test' ? counts[e] < MIN_POINTS : !patternDone(picks[e]));
   // (Both eyes plotted but still on the bowl: the next step is the first eye's pattern, whichever eye the bowl shows.)
   const guideEye: Eye = phase === 'test' && canInterpret
-    ? (EYES.find((e) => !picks[e]) ?? eye)
+    ? (EYES.find((e) => !patternDone(picks[e])) ?? eye)
     : openHere(eye) ? eye : openHere(otherEye(eye)) ? otherEye(eye) : eye;
   const guide = buildGuide({ steps, eye: guideEye });
   const cur = guide.current;
   const curEye = cur?.eye === 'OD' || cur?.eye === 'OS' ? cur.eye : null;
+
+  // Choosing a pattern can add a row (the sides) that pushes the pathway down just as the lesion becomes the next
+  // step: once the layout has settled, bring the pathway into view again so the last choice never waits below the fold.
+  const curId = guide.current?.id ?? null;
+  useEffect(() => {
+    if (curId !== 'loc' || phase !== 'interpret') return;
+    let r2 = 0;
+    const r1 = requestAnimationFrame(() => {
+      r2 = requestAnimationFrame(() => {
+        const els = Array.from(rootRef.current?.querySelectorAll<HTMLElement>('[data-guide-step~="loc"]') ?? []);
+        if (els.length) revealInScroll(els, { smooth: !ctx.reducedMotion });
+      });
+    });
+    return () => { cancelAnimationFrame(r1); cancelAnimationFrame(r2); };
+  }, [curId, phase, picks.OD?.family, picks.OS?.family, picks.OD?.side, picks.OS?.side]);
 
   // ── the pinned action of this state
   const goTo = (e: Eye): GuideAction => ({ label: `${g.goToEye[e]} (${e})`, icon: 'arrow-right', onPress: () => switchEye(e) });
@@ -359,7 +377,7 @@ export function Game({ ctx, done }: GameProps) {
   const status = (
     <div class="vf-status" dir="ltr">
       {EYES.map((e) => {
-        const ready = phase === 'test' ? enoughFor(e) : !!picks[e];
+        const ready = phase === 'test' ? enoughFor(e) : patternDone(picks[e]);
         return (
           <span key={e} class={`vf-status__e${ready ? ' is-done' : ''}${e === eye ? ' is-cur' : ''}`}>
             <b>{e}</b>
@@ -380,7 +398,7 @@ export function Game({ ctx, done }: GameProps) {
   ) : (
     <section class="vf__plots" ref={plotsRef}>
       <div class="vf__plots-row" dir="ltr">{printout('OS', true)}{printout('OD', true)}</div>
-      <p class="vf__plots-note">{t.plotsNote} · <bdi class="vf__plots-key"><Kbd>G</Kbd> {t.plotsKey}</bdi></p>
+      <p class="vf__plots-note">{t.plotsNote}<span class="vf__plots-key"> · <bdi><Kbd>G</Kbd> {t.plotsKey}</bdi></span></p>
     </section>
   );
 

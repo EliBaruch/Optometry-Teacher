@@ -466,8 +466,10 @@ export function Game({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDone }
         {draft.kind === 'ortho'
           ? <p class="cvt-note">{t.noPrismNeeded}</p>
           : (
-            <div class="cvt-sec" {...guideTarget(`${target}:prism`)}>
-              <PrismBar prism={prism} onChange={onPrism} sound={(pitch) => play('dial', { pitch, volume: 0.5 })} />
+            <div class="cvt-sec">
+              <div {...guideTarget(`${target}:prism`)}>
+                <PrismBar prism={prism} onChange={onPrism} sound={(pitch) => play('dial', { pitch, volume: 0.5 })} />
+              </div>
               <p class="cvt-note">{fix(ctx.locale, t.prismNote)}</p>
             </div>
           )}

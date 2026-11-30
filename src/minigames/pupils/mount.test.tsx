@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildFindings, createRng, nullAudio, nullFx, type MiniGameContext, type MiniGameResult } from '@core';
+import type { RecordingContext } from '@ui-kit';
 import { makeScenario } from './practice';
 import pupils from './index';
 
@@ -30,7 +31,9 @@ const click = (host: HTMLElement, text: RegExp) => {
   b.click();
 };
 
+const KEY = 'lumen.pupils.tutorial.v1';
 beforeEach(() => {
+  try { localStorage.setItem(KEY, '1'); } catch { /* ignore */ }
   live.clear();
   rafs = new Set();
   observers = [];
@@ -67,8 +70,6 @@ describe('pupils mount / cleanup', () => {
     expect(host.querySelector('.pu-root')).not.toBeNull();
     expect(rafs.size).toBeGreaterThan(0); // the exam loop is running
     expect(observers.length).toBeGreaterThan(0);
-    click(host, /skip/i);
-    await settle();
     cleanup();
     expect(host.innerHTML).toBe('');
     expect(host.classList.contains('pu-host')).toBe(false);
@@ -94,47 +95,122 @@ describe('pupils mount / cleanup', () => {
     expect(rafs.size).toBe(0);
   });
 
-  it('calls done exactly once with a chart (case mode, no quiz)', async () => {
+  it('opens in the room the first step needs (lights on), on the first step', async () => {
+    const host = document.createElement('div');
+    document.body.append(host);
+    const cleanup = pupils.mount(host, ctxFor('case'), vi.fn());
+    await settle();
+    expect(host.querySelector('.pu-field')!.classList.contains('is-bright')).toBe(true);
+    const next = host.querySelector('[data-testid="guide-next"]')!.textContent ?? '';
+    expect(next).toContain('Size both pupils with the room lights on');
+    expect(host.querySelector('[data-testid="guide-action"]')!.textContent).toContain('Record OD size');
+    cleanup();
+  });
+
+  it('Record with nothing done opens the gate, shows no answers, and "Keep examining" calls nothing', async () => {
     const host = document.createElement('div');
     document.body.append(host);
     const results: MiniGameResult[] = [];
-    const ctx = ctxFor('case');
+    const cleanup = pupils.mount(host, ctxFor('case'), (r) => results.push(r));
+    await settle();
+    const rec = host.querySelector<HTMLButtonElement>('[data-testid="guide-record"]')!;
+    expect(rec.disabled).toBe(false);
+    rec.click();
+    await flush();
+    const gate = host.querySelector('[data-testid="guide-gate"]')!;
+    expect(gate.textContent).toContain('Size both pupils with the room lights on');
+    expect(gate.textContent).toContain('Call the RAPD: side and grade');
+    expect(host.querySelector('.pu-overlay')).toBeNull(); // the true sizes and the RAPD answer are not revealed yet
+    click(host, /^keep examining$/i);
+    await flush();
+    expect(host.querySelector('[data-testid="guide-gate"]')).toBeNull();
+    expect(host.querySelector('.pu-overlay')).toBeNull();
+    expect(results).toHaveLength(0);
+    cleanup();
+  });
+
+  it('"Record anyway" with nothing done: the result reaches the host at Record, Done closes once, nothing crashes', async () => {
+    const host = document.createElement('div');
+    document.body.append(host);
+    const recorded: MiniGameResult[] = [];
+    const results: MiniGameResult[] = [];
+    const ctx: RecordingContext = { ...ctxFor('case'), onRecord: (r) => recorded.push(r) };
+    const errors = vi.spyOn(console, 'error');
     const cleanup = pupils.mount(host, ctx, (r) => results.push(r));
     await settle();
-    click(host, /skip/i);
-    await flush();
     click(host, /record findings/i);
     await flush();
-    const finish = () => click(host, /^finish$/i);
-    finish();
-    finish();
+    click(host, /^record anyway$/i);
+    await flush(60);
+    expect(recorded).toHaveLength(1);
+    expect(results).toHaveLength(0);
+    expect(host.textContent).toContain('Findings recorded');
+    expect([...host.querySelectorAll('button')].some((b) => /^finish$/i.test(b.textContent ?? ''))).toBe(false);
+    click(host, /^done$/i);
+    click(host, /^done$/i);
     await flush();
     expect(results).toHaveLength(1);
     expect(results[0]!.testId).toBe('pupils');
     expect(results[0]!.accuracy).toBeGreaterThanOrEqual(0);
     expect(results[0]!.accuracy).toBeLessThanOrEqual(1);
+    expect(results[0]).toEqual(recorded[0]);
+    expect(results[0]!.perfect).toBe(false);
     expect(results[0]!.findings).toEqual(pupils.report(ctx.findings, ctx.patient));
-    expect(results[0]!.findings.some((l) => l.flag === 'critical')).toBe(true);
+    expect(errors).not.toHaveBeenCalled();
     cleanup();
   });
 
-  it('practice mode asks a recognition question and blends it into accuracy', async () => {
+  it('practice mode asks a recognition question inside the review, which ends with Done', async () => {
     const host = document.createElement('div');
     document.body.append(host);
     const results: MiniGameResult[] = [];
     const cleanup = pupils.mount(host, ctxFor('practice'), (r) => results.push(r));
     await settle();
-    click(host, /skip/i);
-    await flush();
     click(host, /record findings/i);
     await flush();
-    const fin = [...host.querySelectorAll('button')].find((x) => /^finish$/i.test(x.textContent ?? ''))!;
-    expect(fin.disabled).toBe(true);
+    click(host, /^record anyway$/i);
+    await flush();
+    expect(host.querySelectorAll('[role=radio].pu-quiz__opt').length).toBeGreaterThan(1);
     (host.querySelectorAll('[role=radio].pu-quiz__opt')[0] as HTMLElement).click();
     await flush();
-    click(host, /^finish$/i);
+    click(host, /^done$/i);
     expect(results).toHaveLength(1);
     expect(results[0]!.perfect).toBe(false); // nothing was measured
+    cleanup();
+  });
+
+  it('PUP-3: with the near target in, Record size says why at the control; the room needs dimming for Near and Swing', async () => {
+    const host = document.createElement('div');
+    document.body.append(host);
+    const cleanup = pupils.mount(host, ctxFor('case'), vi.fn());
+    await settle();
+    // lights on: Swing light and Near target wait, with the reason beside them
+    const swing = [...host.querySelectorAll<HTMLButtonElement>('.pu-actions-row button')].find((b) => /Swing light/.test(b.textContent ?? ''))!;
+    expect(swing.getAttribute('aria-disabled')).toBe('true');
+    expect(host.querySelector('#pu-why')!.textContent).toContain('Dim room first');
+    click(host, /^dim room$/i);
+    await flush();
+    click(host, /^near target/i);
+    await flush();
+    const action = host.querySelector<HTMLButtonElement>('[data-testid="guide-action"]')!;
+    expect(action.getAttribute('aria-disabled')).toBe('true');
+    expect(host.querySelector('[data-testid="guide-why"]')!.textContent).toContain('Take the near target away');
+    cleanup();
+  });
+
+  it('the how-to opens the first time, and the "How to" button reopens it', async () => {
+    try { localStorage.removeItem(KEY); } catch { /* ignore */ }
+    const host = document.createElement('div');
+    document.body.append(host);
+    const cleanup = pupils.mount(host, ctxFor('case'), vi.fn());
+    await settle();
+    expect(host.querySelector('.pu-card')).toBeTruthy();
+    click(host, /skip/i);
+    await flush();
+    expect(host.querySelector('.pu-card')).toBeNull();
+    host.querySelector<HTMLButtonElement>('[data-testid="guide-howto"]')!.click();
+    await flush();
+    expect(host.querySelector('.pu-card')).toBeTruthy();
     cleanup();
   });
 

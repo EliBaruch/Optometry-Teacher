@@ -22,7 +22,8 @@ export function Picker({ eye, value, onChange, disabled }: PickerProps) {
   const pickFamily = (f: Family) => {
     const s = FAMILY_SIDES[f];
     const keep = value?.side && s.includes(value.side) ? value.side : undefined;
-    onChange(s.length ? { family: f, side: keep ?? s[0] } : { family: f });
+    // A family with sides stays unfinished until the player names the side: no silent default that could be wrong.
+    onChange(s.length && keep ? { family: f, side: keep } : { family: f });
   };
   return (
     <div class="vf-picker">

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildFindings, createRng } from '@core';
-import { BLUR_REPORT_D, NODES, PUSHUP_FAR_CM, classifyMotility, emptyGrid, convTruth, ConvSim, convergenceDeg, defocusD, expectedPushupD, eyeGazeAt, misalignment, multiplierGrid, recoveryFor, trueGrid } from './model';
+import { BLUR_REPORT_D, NODES, nodeNearPx, PUSHUP_FAR_CM, classifyMotility, emptyGrid, convTruth, ConvSim, convergenceDeg, defocusD, expectedPushupD, eyeGazeAt, misalignment, multiplierGrid, recoveryFor, trueGrid } from './model';
 import { motilityScenario, convergenceScenario, classifyConvergence, motilityChallenge, convergenceChallenge } from './practice';
 import { reportConvergence, reportMotility } from './report';
 import { GAZE_IDS } from './model';
@@ -224,5 +224,16 @@ describe('"Record anyway" and untouched cells', () => {
     expect([at('left').u, at('left').key]).toEqual([1, '6']);
     expect([at('upRight').u, at('upRight').v, at('upRight').key]).toEqual([-1, -1, '7']);
     expect([at('downLeft').u, at('downLeft').v, at('downLeft').key]).toEqual([1, 1, '3']);
+  });
+});
+
+describe('resting on a position', () => {
+  it('a fixed pixel radius finds the position on a short phone stage as well as on a desktop one', () => {
+    // 339 x 147 px stage: a 12 px slip down from position 6 is still position 6, and the middle of the stage is the centre one
+    expect(nodeNearPx(1, 12 / (0.38 * 147), 339, 147)?.key).toBe('6');
+    expect(nodeNearPx(0, 0, 339, 147)?.key).toBe('5');
+    expect(nodeNearPx(0.5, 0.5, 339, 147)).toBeNull();
+    // never ambiguous: each of the nine is the nearest to its own point
+    for (const n of NODES) expect(nodeNearPx(n.u, n.v, 339, 147)?.id).toBe(n.id);
   });
 });

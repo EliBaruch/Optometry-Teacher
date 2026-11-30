@@ -442,7 +442,8 @@ export function Game({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDone }
                 <Dial id="php-axis" fine label={t.axis} value={lens.axis} min={1} max={180} rotation={90 - lens.axis} dragSign={-1} mark="line" display={`${ax3(lens.axis)}°`} onStep={onAxis} disabled={busy || lens.cyl === 0} sub={lens.cyl === 0 ? t.axisNoCyl : t.axisSub} accent="#7dd3fc" />
               </div>
             </div>
-            <div class="php-tools" {...guideTarget(`${single}:axis`, `${single}:power`, `${single}:duo`)}>
+            {/* the cross-cylinder and duochrome switches; also the control of the sphere steps while a tool must be turned off first */}
+            <div class="php-tools" {...guideTarget(`${single}:axis`, `${single}:power`, `${single}:duo`, ...(s.jcc || s.duo ? [`${single}:fog`, `${single}:sphere`] : []))}>
               <div class="php-seg php-seg--sm" role="group" aria-label={t.crossCyl} dir="ltr">
                 <span class="php-seg__k">JCC</span>
                 {([[null, t.off], ['axis', t.axisBtn], ['power', t.power]] as const).map(([m, l]) => (
@@ -452,11 +453,11 @@ export function Game({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDone }
               <button type="button" class={`php-toggle php-toggle--duo${s.duo ? ' is-on' : ''}`} aria-pressed={s.duo} onClick={toggleDuo} disabled={busy}>
                 <span class="php-duo-swatch" aria-hidden="true" /> {t.duochrome} <Kbd>D</Kbd>
               </button>
-              {s.jcc && (
-                <p class="php-jccdots" dir="ltr">
-                  <i aria-hidden="true" /> <bdi dir={loc === 'he' ? 'rtl' : 'ltr'}>{t.jccDots(ax3(jccRedAxis(s.jcc, lens.axis, 1)), ax3(jccRedAxis(s.jcc, lens.axis, 2)))}</bdi>
-                </p>
-              )}
+              {/* where the red dot sits on each flip (the refractor head shows it too, but not on a phone).
+                  The line keeps its place while JCC is off, so switching JCC on never pushes the switches out of view. */}
+              <p class={`php-jccdots${s.jcc ? '' : ' is-off'}`} dir="ltr" aria-hidden={s.jcc ? undefined : 'true'}>
+                <i aria-hidden="true" /> <bdi dir={loc === 'he' ? 'rtl' : 'ltr'}>{t.jccDots(ax3(jccRedAxis(s.jcc ?? 'axis', lens.axis, 1)), ax3(jccRedAxis(s.jcc ?? 'axis', lens.axis, 2)))}</bdi>
+              </p>
             </div>
             <div class="php-ou">
               <button type="button" class="php-toggle" onClick={() => setBattery('OU')} disabled={busy}>{t.ouEnter}</button>

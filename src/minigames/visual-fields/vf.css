@@ -15,7 +15,7 @@
   --lm-guide-view-share: 44%;
 }
 /* phones, reading the plots: two small plots above, the pattern list or the pathway (the tall controls) below */
-.vf--interpret { --lm-guide-view-share: 33%; }
+.vf--interpret { --lm-guide-view-share: 30%; }
 
 .vf__stage { position: relative; min-width: 0; min-height: 0; display: grid; padding: 2px; }
 
@@ -349,7 +349,8 @@
 @container lm-guide (max-height: 660px) {
   .vf-printwrap { gap: 6px; }
   .vf-print { padding: 7px 10px 6px; }
-  .vf-console { padding: 10px 12px; gap: 7px; }
+  .vf-console { padding: 8px 12px; gap: 6px; }
+  .vf-console__row--instr { padding: 0 2px; }
   .vf-console__hint { display: none; }
   .vf-section { padding: 10px 12px; }
   .vf-section h3 { margin-bottom: 6px; }
@@ -370,9 +371,16 @@
   .vf-buzzer__lamp { width: 30px; height: 30px; }
   /* decorative captions around the bowl give their room to the bowl (the readout and the lamp stay) */
   .vf-monitor__label, .vf-buzzer span { display: none; }
-  .vf__plots-row { gap: 10px; }
-  .vf-print { padding: 6px 6px 5px; }
+  .vf__plots-row { gap: 8px; }
+  .vf-print { padding: 4px 6px 4px; gap: 2px; }
   .vf-print__head span { display: none; }
+  /* the point counters and the key hint repeat what the next-step line and the plot already show; on a phone the room goes to the plot */
+  .vf__plots .vf-print__foot, .vf-review__plots .vf-print__foot, .vf__plots-key { display: none; }
+  .vf__plots { gap: 4px; padding: 2px; }
+  .vf__plots-note { font-size: 10px; line-height: 1.25; }
+  /* the pattern list: names only, one line each (the descriptions stay in each tile's title and in the debrief) */
+  .vf-chip__text small { display: none; }
+  .vf-chip { min-height: 34px; }
   .vf-printwrap { flex-direction: row; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px; }
   .vf-viewtoggle button { padding: 4px 10px; }
   .vf-console { padding: 10px 12px; gap: 8px; }
@@ -382,12 +390,13 @@
   .vf-picker { gap: 6px; }
   .vf-picker__grid { gap: 4px; }
   .vf-chip { padding: 3px 6px 3px 4px; gap: 6px; }
-  .vf-chip__text small { font-size: 9.5px; }
   .vf-picker__sides { padding-top: 6px; }
-  .vf-path__svg { max-height: 84px; }
+  .vf-path__svg { max-height: 68px; }
+  .vf-path { gap: 6px; }
   .vf-path__opts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
   .vf-loc { padding: 4px 8px; flex-direction: column; align-items: flex-start; gap: 0; }
-  .vf-loc small { white-space: normal; }
+  .vf-loc strong { font-size: 11.5px; line-height: 1.2; }
+  .vf-loc small { white-space: nowrap; font-size: 9.5px; }
   /* the review: plots on top, the text under them, Done always in view */
   .vf-review { padding: 8px; }
   .vf-review__card {

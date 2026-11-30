@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 
 /** The size of an element, kept up to date (null until it has been measured). */
-export function useBox(ref: { current: HTMLElement | null }): { w: number; h: number } {
+export function useBox(ref: { current: HTMLElement | null }, key: unknown = null): { w: number; h: number } {
   const [box, setBox] = useState({ w: 0, h: 0 });
   useEffect(() => {
     const el = ref.current;
@@ -14,7 +14,7 @@ export function useBox(ref: { current: HTMLElement | null }): { w: number; h: nu
     const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
     ro?.observe(el);
     return () => ro?.disconnect();
-  }, []);
+  }, [key]);
   return box;
 }
 
@@ -22,7 +22,7 @@ export function useBox(ref: { current: HTMLElement | null }): { w: number; h: nu
 export function livePlotSize(stage: { w: number; h: number }): number {
   if (!stage.w) return 200;
   if (stage.w <= 720) return 128;
-  return stage.h <= 660 ? 168 : 232;
+  return stage.h <= 660 ? 148 : 232;
 }
 
 /**
@@ -31,7 +31,9 @@ export function livePlotSize(stage: { w: number; h: number }): number {
  */
 export function readPlotSize(area: { w: number; h: number }, gap = 22, caption = 28): number {
   if (!area.w) return 160;
-  const across = Math.floor((area.w - gap - 2 * 48) / 2);
-  const down = Math.floor(area.h - 104 - caption);
-  return Math.max(84, Math.min(330, across, down));
+  // a phone-width area shows plots without their counters (see vf.css): less paper margin to allow for
+  const phone = area.w <= 420;
+  const across = Math.floor((area.w - gap - 2 * (phone ? 34 : 48)) / 2);
+  const down = Math.floor(area.h - (phone ? 52 : 104) - caption);
+  return Math.max(phone ? 64 : 84, Math.min(330, across, down));
 }
