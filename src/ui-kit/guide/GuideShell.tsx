@@ -158,25 +158,37 @@ export function GuideShell(p: GuideShellProps) {
   });
 
   // ── the how-to: focus goes into it when it opens (its own button, so Escape and Enter work at once)
-  // and back to the test when it closes, wherever it was opened from.
-  const howToWas = useRef(howTo.open);
+  // and back to the test when it closes, wherever it was opened from. A how-to that is already open
+  // when the test mounts (first run) counts as opening: the host's dialog takes focus for its close
+  // button after we mount, so the move is repeated on the next frame.
+  const howToWas = useRef(false);
   useEffect(() => {
     const root = ownRoot.current;
     const was = howToWas.current;
     howToWas.current = howTo.open;
     if (!root || typeof document === 'undefined') return;
-    const active = document.activeElement as HTMLElement | null;
     const main = root.querySelector('.lm-guide__main');
     if (howTo.open && !was) {
-      // focus already inside the how-to (a game that focuses its own button): leave it
-      if (active && active !== root && root.contains(active) && !main?.contains(active)) return;
-      const inside = Array.from(root.children).filter((c) => c !== main && !c.classList.contains('lm-guide__gate'));
-      const pick = (sel: string) => inside.map((c) => (c.matches(sel) ? c : c.querySelector(sel))).find(Boolean) as HTMLElement | undefined;
-      const el = pick('[autofocus]') ?? pick('.lm-btn--primary') ?? pick(FOCUSABLE);
-      (el ?? root).focus({ preventScroll: true });
+      const intoHowTo = () => {
+        if (!howToWas.current || !root.isConnected) return;
+        const active = document.activeElement as HTMLElement | null;
+        // focus already inside the how-to (a game that focuses its own button): leave it
+        if (active && active !== root && root.contains(active) && !main?.contains(active)) return;
+        const inside = Array.from(root.children).filter((c) => c !== main && !c.classList.contains('lm-guide__gate'));
+        const pick = (sel: string) => inside.map((c) => (c.matches(sel) ? c : c.querySelector(sel))).find(Boolean) as HTMLElement | undefined;
+        const el = pick('[autofocus]') ?? pick('.lm-btn--primary') ?? pick(FOCUSABLE);
+        (el ?? root).focus({ preventScroll: true });
+      };
+      intoHowTo();
+      if (typeof requestAnimationFrame === 'function') {
+        const raf = requestAnimationFrame(intoHowTo);
+        return () => cancelAnimationFrame(raf);
+      }
     } else if (!howTo.open && was) {
+      const active = document.activeElement as HTMLElement | null;
       if (!active || active === document.body) root.focus({ preventScroll: true });
     }
+    return undefined;
   }, [howTo.open]);
 
   // ── actions
