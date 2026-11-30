@@ -523,6 +523,7 @@ export function SlitLamp({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDo
   const techL = (x: Technique) => techniqueLabel(x, locale);
   const side = temporalSide(eye);
   const stickSize = view.h < 300 ? 74 : 96;
+  const dialSize = view.w < 560 ? 42 : 50;
   const whyLid = `sl-why-lid-${eye}`;
   const whyFilter = `sl-why-filter-${eye}`;
 
@@ -628,7 +629,17 @@ export function SlitLamp({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDo
       </section>
 
       <section class="sl-sec">
-        <h4 class="sl-sec__t">{t.beam}</h4>
+        {/* the room lights sit with the beam: the chamber step needs both, and they must be seen together on a phone */}
+        <div class="sl-sec__head">
+          <h4 class="sl-sec__t">{t.beam}</h4>
+          <div class="sl-lights" {...guideTarget(...need('chamber'))}>
+            <span class="sl-sec__t" aria-hidden="true">{t.roomLights}</span>
+            <div class="sl-seg sl-seg--sm" role="radiogroup" aria-label={t.roomLights}>
+              <button type="button" role="radio" aria-checked={!setting.lightsOff} class={`sl-seg__b${!setting.lightsOff ? ' is-on' : ''}`} disabled={busy} onClick={() => setting.lightsOff && toggleLights()}>{t.lightsOn}</button>
+              <button type="button" role="radio" aria-checked={setting.lightsOff} class={`sl-seg__b${setting.lightsOff ? ' is-on' : ''}`} disabled={busy} onClick={() => !setting.lightsOff && toggleLights()}>{t.lightsOff}</button>
+            </div>
+          </div>
+        </div>
         <div class="sl-presets" role="radiogroup" aria-label={t.techniqueAria} {...guideTarget(...need('lids', 'cornea', 'vh', 'chamber', 'iris', 'lens'), ...(lidFirst || filterFirst ? [] : [`${eye}:tarsal`]))}>
           {TECHNIQUES.map((tq, i) => (
             <button key={tq} type="button" role="radio" aria-checked={tech === tq} class={`sl-preset${tech === tq ? ' is-on' : ''}`} disabled={busy} onClick={() => pickTechnique(tq)} title={`${techL(tq)} (${i + 1})`}>
@@ -638,26 +649,19 @@ export function SlitLamp({ ctx, done }: { ctx: MiniGameContext; done: MiniGameDo
           ))}
         </div>
         <div class="sl-dials" dir="ltr">
-          <Dial size={50} label={t.width} value={setting.widthMm} min={0.05} max={12} log snap={snapWidth} step={0.12}
+          <Dial size={dialSize} label={t.width} value={setting.widthMm} min={0.05} max={12} log snap={snapWidth} step={0.12}
             format={(v) => (tech === 'conical' ? '1 × 1 mm' : fmtWidth(v, t.diffuser))}
             disabled={busy || tech === 'conical'} onChange={(v) => setLamp({ widthMm: v, short: false })} onDetent={() => sfx('dial', 1, 0.3)} />
           <div class="sl-dialwrap" {...guideTarget(...need('vh'))}>
-            <Dial size={50} label={t.armAngle} value={setting.angle} min={-75} max={75} step={5} snap={(v) => Math.round(v / 5) * 5}
+            <Dial size={dialSize} label={t.armAngle} value={setting.angle} min={-75} max={75} step={5} snap={(v) => Math.round(v / 5) * 5}
               format={(v) => iso(locale, `${Math.abs(v)}° ${Math.sign(v) === side || v === 0 ? t.temporal : t.nasal}`)}
               disabled={busy} onChange={(v) => setLamp({ angle: v || 5 })} onDetent={() => sfx('dial', 1.1, 0.3)} />
           </div>
         </div>
       </section>
 
-      <section class="sl-sec sl-sec--row">
-        <div class="sl-sub" {...guideTarget(...need('chamber'))}>
-          <h4 class="sl-sec__t">{t.roomLights}</h4>
-          <div class="sl-seg sl-seg--sm" role="radiogroup" aria-label={t.roomLights}>
-            <button type="button" role="radio" aria-checked={!setting.lightsOff} class={`sl-seg__b${!setting.lightsOff ? ' is-on' : ''}`} disabled={busy} onClick={() => setting.lightsOff && toggleLights()}>{t.lightsOn}</button>
-            <button type="button" role="radio" aria-checked={setting.lightsOff} class={`sl-seg__b${setting.lightsOff ? ' is-on' : ''}`} disabled={busy} onClick={() => !setting.lightsOff && toggleLights()}>{t.lightsOff}</button>
-          </div>
-        </div>
-        <div class="sl-sub sl-sub--grow" {...guideTarget(...filterIds)}>
+      <section class="sl-sec">
+        <div class="sl-sub" {...guideTarget(...filterIds)}>
           <h4 class="sl-sec__t">{t.filter}</h4>
           <div class="sl-seg sl-seg--sm sl-seg--wide" role="radiogroup" aria-label={t.filterAria} aria-describedby={filterFirst ? whyFilter : undefined}>
             {(['white', 'cobalt', 'redfree'] as FilterId[]).map((id) => (

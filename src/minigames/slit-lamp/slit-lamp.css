@@ -36,7 +36,7 @@
 .sl-reticle::after { top: 8px; left: 0; height: 1px; width: 18px; }
 .sl-hud { position: absolute; left: 50%; top: 5.5%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 4px 12px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.18); backdrop-filter: blur(6px); font: 600 0.72rem/1 var(--lm-font-num); letter-spacing: 0.06em; color: var(--sl-gold); white-space: nowrap; pointer-events: none; }
 .sl-hud i { width: 3px; height: 3px; border-radius: 50%; }
-.sl-pos { position: absolute; right: 16%; bottom: 13%; font: 500 0.66rem/1 var(--lm-font-num); color: rgba(255, 255, 255, 0.5); pointer-events: none; }
+.sl-pos { position: absolute; right: 11%; bottom: 22%; font: 500 0.66rem/1 var(--lm-font-num); color: rgba(255, 255, 255, 0.5); pointer-events: none; }
 .sl-toast { position: absolute; left: 50%; top: 13%; transform: translateX(-50%); width: max-content; max-width: 78%; padding: 9px 14px; border-radius: 14px; font-size: 0.82rem; line-height: 1.4; text-align: center; color: var(--lm-ink); z-index: 5; pointer-events: none; backdrop-filter: blur(10px); box-shadow: 0 14px 40px -12px rgba(10, 22, 51, 0.3); animation: sl-toast-in 320ms var(--lm-ease-out) both; }
 .sl-toast--warn { border-color: rgba(251, 191, 36, 0.6); }
 .sl-toast--bad { border-color: rgba(244, 63, 94, 0.65); }
@@ -327,7 +327,7 @@
 /* ── phones and narrow stages (the shell stacks the view over the controls; only sizes change here) ── */
 @container lm-guide (max-width: 720px) {
   .sl-view { gap: 4px; }
-  .sl-side { gap: 8px; padding: 2px 0; }
+  .sl-side { gap: 8px; padding: 8px 0; }
   .sl-seg--vert .sl-seg__b { min-height: 28px; min-width: 46px; }
   .sl-sec { padding: 8px 10px 9px; border-radius: 18px; }
   .sl-sec__t { margin-bottom: 4px; }
@@ -339,7 +339,7 @@
   .sl-pat { padding: 2px; }
   /* a small eyepiece: the readouts on it shrink so they stay inside the circle (they repeat the controls) */
   .sl-hud { gap: 5px; padding: 3px 8px; font-size: 0.6rem; letter-spacing: 0.02em; top: 7%; }
-  .sl-pos { font-size: 0.56rem; right: 14%; bottom: 12%; }
+  .sl-pos { font-size: 0.56rem; right: 11%; bottom: 23%; }
   .sl-ocular__eye { font-size: 0.85rem; }
   .sl-toast { max-width: 88%; padding: 6px 10px; font-size: 0.74rem; }
 }
@@ -347,3 +347,6 @@
 :lang(he) .sl-root .sl-sec__t, :lang(he) .sl-root .sl-eyebrow { letter-spacing: 0; }
 /* magnifications and other Latin readouts read left to right in both editions ("16×", never "×16") */
 .sl-num, .sl-hud, .sl-pos, .sl-seg--vert .sl-seg__b { direction: ltr; unicode-bidi: isolate; }
+.sl-sec__head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 10px; margin-bottom: 5px; }
+.sl-sec__head .sl-sec__t { margin: 0; }
+.sl-lights { display: flex; align-items: center; gap: 8px; }

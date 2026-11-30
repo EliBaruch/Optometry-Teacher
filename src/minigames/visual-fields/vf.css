@@ -404,3 +404,14 @@
     grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 34%) minmax(0, 1fr) auto; grid-template-areas: 'plots' 'body' 'done';
   }
 }
+
+/* ── a short phone stage (a small phone, or the sandbox frame): the pattern list and the pathway still fit their step ── */
+@container lm-guide (max-width: 720px) and (max-height: 700px) {
+  .vf--interpret { --lm-guide-view-share: 27%; }
+  .vf-glyph { width: 24px; height: 24px; }
+  .vf-chip { min-height: 28px; padding: 2px 5px 2px 3px; gap: 5px; }
+  .vf-picker__grid { gap: 3px; }
+  .vf-side { padding: 2px 8px 2px 3px; }
+  /* the pathway drawing is a second way to pick the same options: it gives its room to the option buttons */
+  .vf-path__svg { display: none; }
+}

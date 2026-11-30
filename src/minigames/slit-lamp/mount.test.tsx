@@ -205,7 +205,7 @@ describe('slit lamp in the guidance frame', () => {
     expect(host.querySelector('[data-testid="guide-gate"]')).toBeNull();
     expect(recorded).toHaveLength(0);
     // after a first look at the lids the gate lists exactly what is left in OD, Van Herick included
-    await flush(1500);
+    for (let i = 0; i < 40 && !next(host).includes('then draw the lower lid down'); i++) await flush(150);
     record.click();
     await flush(30);
     const gate2 = host.querySelector('[data-testid="guide-gate"]')!.textContent ?? '';
@@ -231,8 +231,8 @@ describe('slit lamp in the guidance frame', () => {
     const { host, cleanup } = mount(slitLamp, ctxFor('slit-lamp', 'practice'));
     await flush(60);
     expect(next(host)).toContain('Scan the lids and lashes');
-    // diffuse light at 10× covers the lids and the bulbar conjunctiva in about a second
-    await flush(1700);
+    // diffuse light at 10× covers the lids and the bulbar conjunctiva in about a second (of real time, however slow the frames)
+    for (let i = 0; i < 40 && !next(host).includes('then draw the lower lid down'); i++) await flush(150);
     expect(next(host)).toContain('Examine the conjunctiva, then draw the lower lid down');
     expect(next(host)).toContain('Draw the lower lid down');
     expect(host.querySelector('[data-guide-current] [aria-label="Lower lid"]')).toBeTruthy();

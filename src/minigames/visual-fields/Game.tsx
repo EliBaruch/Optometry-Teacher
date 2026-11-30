@@ -324,18 +324,23 @@ export function Game({ ctx, done }: GameProps) {
     ? (EYES.find((e) => !patternDone(picks[e])) ?? eye)
     : openHere(eye) ? eye : openHere(otherEye(eye)) ? otherEye(eye) : eye;
   const guide = buildGuide({ steps, eye: guideEye });
+  // The pathway joins the list once both patterns are named, and then stays (a later change of pattern must not make it flicker away).
+  const shown = useRef(false);
+  if (EYES.every((e) => patternDone(picks[e])) || loc) shown.current = true;
+  const pathwayShown = shown.current;
   const cur = guide.current;
   const curEye = cur?.eye === 'OD' || cur?.eye === 'OS' ? cur.eye : null;
 
-  // Choosing a pattern can add a row (the sides) that pushes the pathway down just as the lesion becomes the next
-  // step: once the layout has settled, bring the pathway into view again so the last choice never waits below the fold.
+  // Choosing a family adds a row (the sides) under the list, and finishing the pattern makes the lesion the next
+  // step: the shell reveals a control once, when the step changes, before that row has settled the layout. So once
+  // it has, bring the control of the next step into view again: the side row and the pathway never wait below the fold.
   const curId = guide.current?.id ?? null;
   useEffect(() => {
-    if (curId !== 'loc' || phase !== 'interpret') return;
+    if (!curId || phase !== 'interpret') return;
     let r2 = 0;
     const r1 = requestAnimationFrame(() => {
       r2 = requestAnimationFrame(() => {
-        const els = Array.from(rootRef.current?.querySelectorAll<HTMLElement>('[data-guide-step~="loc"]') ?? []);
+        const els = Array.from(rootRef.current?.querySelectorAll<HTMLElement>('[data-guide-step]') ?? []).filter((el) => (el.getAttribute('data-guide-step') ?? '').split(/\s+/).includes(curId));
         if (els.length) revealInScroll(els, { smooth: !ctx.reducedMotion });
       });
     });
@@ -433,7 +438,7 @@ export function Game({ ctx, done }: GameProps) {
             />
           </>
         ) : (
-          <InterpretPane eye={eye} picks={picks} loc={loc} practice={practice} onPick={pickPattern} onLoc={pickLoc} />
+          <InterpretPane eye={eye} picks={picks} loc={loc} practice={practice} showPathway={pathwayShown} onPick={pickPattern} onLoc={pickLoc} />
         )}
       </GuideShell>
     </VfLocale.Provider>
